@@ -3,12 +3,13 @@
 This file is the **single source of instructions** for any AI coding agent working in this repo. Don't add tool-specific instruction files or agent config folders to the repo. If your tool needs a pointer to this file, keep it outside version control (for example in `.git/info/exclude` or your global config).
 
 ## Read first, in this order
-1. `docs/plan.md`: where we are, scope cuts, who owns what, timeline.
+0. `KICKOFF.md`: what the early context files at the repo root are, and that they are temporary.
+1. `plan.md`: where we are, scope cuts, who owns what, timeline.
 2. `docs/spec.md`: **the contract**: architecture, API, game rules, data model, conventions.
 3. `docs/compliance-matrix.md`: every assignment requirement and its status.
 4. The GitHub issue you're working on (user story + acceptance criteria).
 
-The assignment PDFs are the final authority. If the spec disagrees with them, stop and tell the human.
+The assignment PDFs (`Group_Assignment.pdf`, `a2-azure-deployment-guide.pdf`, at the repo root) are the final authority. `game-design.md` is the creative direction for the game. If the spec disagrees with them, stop and tell the human.
 
 ## Hard rules (graded or deadline-critical)
 - **Exactly two backend services** (`services/progression`, `services/catalog`), each with its own DB. No third container, no other database, cache, queue, auth provider or cloud service.
@@ -35,4 +36,4 @@ The assignment PDFs are the final authority. If the spec disagrees with them, st
 - The person who opens a PR must be able to explain every line of it in the review Q&A. Keep the code simple enough for that.
 
 ## Scope discipline
-If an idea is not in `docs/plan.md` §3 "In", it waits until the MVP is deployed and documented. Pipeline and compliance work comes before visual polish, every time.
+If an idea is not in `plan.md` §3 "In", it waits until the MVP is deployed and documented. Pipeline and compliance work comes before visual polish, every time.

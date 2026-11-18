@@ -1,7 +1,7 @@
 # DEVOLUTION: Plan, Scope Cuts and Work Split
 
-> Status: **draft, written on 2026-11-18**. The team confirms or changes it at the next Sprint Planning.
-> Source of truth for requirements: `Group_Assignment.pdf` and `a2-azure-deployment-guide.pdf` (the group section at the end). Where this file disagrees with them, they win.
+> **Early context file (see `KICKOFF.md`)**, a draft written on 2026-11-18. The team confirms or changes it at the next Sprint Planning, and it will most likely be deleted later.
+> Source of truth for requirements: `Group_Assignment.pdf` and `a2-azure-deployment-guide.pdf` (both at the repo root; the group section at the end of the guide). Where this file disagrees with them, they win.
 
 ## 1. Where we really are
 
@@ -91,3 +91,11 @@ Everyone presents a part at the review (§8) and must be able to explain it. **D
 - [ ] Confirm `sdd-<class>-g<N>-github` exists. Its client ID goes in a GitHub secret. The group guide says to use this managed identity with OIDC. If the professor instead sent a service principal secret, follow the group assignment PDF and keep that secret in a GitHub secret only.
 - [ ] Full names and GitHub usernames of all members (README + collaborator invites).
 - [ ] Who has the `GRADING_RUBRIC.md` the assignment mentions? Add it to `docs/` if we can share it.
+
+## 7. Team setup: current state (2026-11-18)
+
+- **Repo:** https://github.com/Kiril-P/devolution (private). Teammates must be invited. The owner runs `gh api -X PUT repos/Kiril-P/devolution/collaborators/<github-username> -f permission=push` (or uses Settings → Collaborators), and each invitee accepts the email.
+- **Branch protection on `main`:** PR required, **1 approval**, stale approvals dismissed, no force-push or delete, and it **applies to admins**, so nobody can merge their own PR. *Exception, recorded honestly:* this kickoff-context PR was merged by the repo owner before any teammate had joined, by briefly relaxing admin enforcement and turning it back on straight after.
+- **Required status checks:** none yet. Once `ci.yml` exists (#16), add its job names under Settings → Branches → `main`.
+- **Backlog:** issues #1–#20 with labels `ws-A`…`ws-G` and the milestone "Sprint 2 (19–24 Nov)". **The GitHub Project board doesn't exist yet** (#19). Create it in the web UI, or with `gh auth refresh -s project` and then `gh project create`, and add every issue to it.
+- **Local agent pointers:** keep tool-specific pointer files untracked (`*.local.md` is gitignored). `AGENTS.md` is the shared instruction file.

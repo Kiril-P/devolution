@@ -4,7 +4,7 @@ An idle/clicker game about how software engineering devolves, from one tired dev
 
 Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
 
-> **Status:** project kickoff. Nothing is deployed yet. See [`docs/plan.md`](docs/plan.md).
+> **Status:** project kickoff. Nothing is deployed yet. See [`plan.md`](plan.md).
 
 **Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
 
@@ -56,7 +56,9 @@ docker compose up --build
 ## Repository docs
 
 - [`AGENTS.md`](AGENTS.md): working rules for humans and AI agents
-- [`docs/plan.md`](docs/plan.md): scope, work split, timeline
+- [`KICKOFF.md`](KICKOFF.md): the early context files at the root (temporary)
+- [`plan.md`](plan.md): scope, work split, timeline
+- [`game-design.md`](game-design.md): game concept, eras, upgrades, look and feel
 - [`docs/spec.md`](docs/spec.md): API, game rules, data model, conventions
 - [`docs/compliance-matrix.md`](docs/compliance-matrix.md): every requirement and its status
 - [`docs/decisions.md`](docs/decisions.md), [`docs/data-model.md`](docs/data-model.md), [`docs/scrum/`](docs/scrum/), [`AI_USAGE.md`](AI_USAGE.md)

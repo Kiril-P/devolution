@@ -1,0 +1,62 @@
+# DEVOLUTION
+
+An idle/clicker game about how software engineering devolves, from one tired developer in a basement to an AI that writes code nobody reads.
+
+Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
+
+> **Status:** project kickoff. Nothing is deployed yet. See [`docs/plan.md`](docs/plan.md).
+
+**Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
+
+## Architecture
+
+```
+ Browser ── static UI (Azure Static Web Apps)
+   ├──► progression service (Container App, FastAPI) ── progression DB (Azure SQL serverless)
+   │         │ HTTP, only for purchases (2 s timeout)
+   └──► catalog service (Container App, FastAPI) ────── catalog DB (Azure SQL serverless)
+```
+
+- **progression** owns the game saves, the LOC balance, production, technical debt, eras and purchases.
+- **catalog** owns upgrade definitions (full CRUD, editor page in the UI).
+
+Details are in [`docs/spec.md`](docs/spec.md). `TODO(G)`: replace this with a diagram that matches the deployment.
+
+## Run locally
+
+`TODO(C)`: once compose exists.
+```bash
+cp .env.example .env
+docker compose up --build
+# UI: http://localhost:5173  progression: http://localhost:8001/health  catalog: http://localhost:8002/health
+```
+
+## Run the tests
+
+`TODO(F)`
+
+## Reproduce the Azure setup
+
+`TODO(A)`: the commands in `infrastructure/azure/provision.sh`, step by step, with no passwords.
+
+## Deployment
+
+`TODO(A)`: every merge to `main` runs CI → pushes `:<sha>` images to GHCR → deploys both Container Apps + the UI → waits for `/health` to return 200.
+
+## Monitoring
+
+`TODO(F)`: dashboard link, queries in `monitoring/`, SLO.
+
+## Team
+
+| Name | GitHub | Workstreams |
+|---|---|---|
+| TODO | @TODO | |
+
+## Repository docs
+
+- [`AGENTS.md`](AGENTS.md): working rules for humans and AI agents
+- [`docs/plan.md`](docs/plan.md): scope, work split, timeline
+- [`docs/spec.md`](docs/spec.md): API, game rules, data model, conventions
+- [`docs/compliance-matrix.md`](docs/compliance-matrix.md): every requirement and its status
+- [`docs/decisions.md`](docs/decisions.md), [`docs/data-model.md`](docs/data-model.md), [`docs/scrum/`](docs/scrum/), [`AI_USAGE.md`](AI_USAGE.md)

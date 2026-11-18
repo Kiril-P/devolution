@@ -1,0 +1,93 @@
+# DEVOLUTION: Plan, Scope Cuts and Work Split
+
+> Status: **draft, written on 2026-11-18**. The team confirms or changes it at the next Sprint Planning.
+> Source of truth for requirements: `Group_Assignment.pdf` and `a2-azure-deployment-guide.pdf` (the group section at the end). Where this file disagrees with them, they win.
+
+## 1. Where we really are
+
+- **Today is 18 Nov, the last day of Sprint 1. Hand-in is 24 Nov at 23:59. That leaves 6 days.**
+- Sprint 0 (4–10 Nov) asked for a repo, a backlog, a Definition of Done and a `docker compose up` skeleton. None of it existed until today.
+- Sprint 1 (11–18 Nov) asked for the skeleton deployed to Azure by the pipeline, plus the first feature end to end. That is not done either.
+- We **do not invent** Sprint 0 and Sprint 1 meetings that didn't happen. `sprint-0.md` and `sprint-1.md` record what really happened, the late start included, plus a retro agreement about it. An honest late start costs less than a made-up one that the git history disproves.
+
+**What this means:** every day from here has one deliverable, and the deployed pipeline comes before anything fun.
+
+## 2. Harsh review of the original handoff
+
+What was good: the theme is fun, the two-service split (game state vs. upgrade catalog) is natural, putting the backend in charge of state is right, and computing idle progress from a timestamp is right.
+
+What was wrong or risky, and what we do instead:
+
+| # | Problem in the handoff | Decision |
+|---|---|---|
+| 1 | Scope fit for a 3-week project. We have 6 days. | MVP = 3 eras, about 12 seeded upgrades, one game screen, one editor page. No sounds, no art pipeline, no prestige, no achievements, no eras 4–6. |
+| 2 | **Technical debt that piles up over time while you play** makes the production rate change over time. Offline progress then needs an integral, which is hard to test and full of off-by-one bugs. | **Debt is worked out from what you own, not from time.** Each upgrade adds or removes a fixed number of debt points. The production rate stays the same between two actions, so `offline LOC = rate × seconds` is exact. It's still the same idea: "shipping fast creates debt, refactoring pays it back". |
+| 3 | One POST for every click. A fast clicker sends 10+ requests a second. That floods the logs (the assignment says to keep log volume low) and the SLO numbers. | The browser **groups clicks** and sends `POST /games/{id}/code {clicks:n}` about every 2 s, and also before a purchase or when the tab closes. The server caps `n` per request. |
+| 4 | A public CRUD editor for the game's economy. Anyone with the URL can delete every upgrade in the middle of the demo. | Write requests (POST/PUT/DELETE) to the catalog need an `X-Admin-Key` header. The key is a GitHub secret passed to the container as an environment variable, and the person using the editor types it in. It is never built into the UI. The assignment allows this as a "simple mechanism". |
+| 5 | SQLAlchemy + Alembic + pyodbc. pyodbc needs the Microsoft ODBC driver installed in the image, which makes the Dockerfile bigger and slower and can break. | **pymssql** (comes as a ready wheel, no ODBC driver), **plain SQL**, and a migration runner of about 40 lines that applies numbered `.sql` files and tracks them in `schema_migrations`. Fewer moving parts, and anyone can explain it at the review. |
+| 6 | `GET /games/{id}/stats` as a separate endpoint. | Cut. The game state response already includes the derived stats. |
+| 7 | "Unlock conditions" were left open-ended. | An unlock condition is **only** `required_era`. Eras come from `total_loc_earned` crossing fixed thresholds. |
+| 8 | Many numeric precision worries. | Store LOC as SQL `FLOAT` (64-bit). Whole numbers are exact up to about 9×10^15, far beyond what the MVP reaches. Prices are `ceil`'d. That is simple and documented. |
+| 9 | "Service principal" in the handoff. | The group guide says the identity `sdd-<class>-g<N>-github` **already exists**. We only add the **federated credential** (OIDC) and the GitHub secrets. We don't create a service principal or a resource group, and we don't assign roles. |
+| 10 | Each era having its own visual theme was a large art task. | Eras are **CSS themes only** (palette, font, ASCII/emoji desk art). There are no image assets. |
+| 11 | The handoff barely covers what happens when a catalog upgrade is changed or deleted after players bought it. | **Snapshot policy** (spec §4): progression keeps a copy of each owned upgrade's effects. Catalog edits only affect purchases made after the edit. A deleted upgrade leaves the shop, but players who own it keep its effect. |
+| 12 | Branch protection on a **private repo of a personal account** needs GitHub Pro. | Check right after the repo is created. If it isn't enforced, either make the repo public (there are no secrets in it) or turn on Pro through the Student Developer Pack. "No direct pushes to main" is graded. |
+| 13 | It listed everything and ranked nothing. | We rank by what the grade depends on: **pipeline + deploy (35%)** comes before game polish. If time runs out, the game ends at era 2 and the pipeline still ships. |
+
+## 3. MVP scope (the product)
+
+**In:**
+- Start a new game. Its id is kept in `localStorage`; the server stores the real state.
+- WRITE CODE button (clicks sent in groups) and a LOC counter that animates in the browser between syncs.
+- Shop: upgrades unlocked by era, price shown, buy one at a time.
+- Production per second, offline progress (capped at 8 h), technical debt shown as an efficiency %.
+- 3 eras with CSS themes, a progress bar to the next era, and short joke status messages.
+- Upgrade editor page: list, create, edit, delete (needs the admin key).
+- Partial failure: if the catalog is down, coding still works and the shop says "Catalog offline". If progression is down, the game shows "Game server waking up / offline" and the editor still works.
+
+**Out (never before a submission tag exists):** eras 4–6, prestige, achievements, sound, leaderboards, accounts, an LLM, i18n.
+
+**Nice to have, only once the full MVP is deployed and documented:** a smoke test against the live URL in CD (credited), release tags `v0.x` (credited), Bicep (credited), a canary using revisions (credited), confetti when a new era is reached.
+
+## 4. Work split
+
+The work is split into **workstreams**, not people, because the team size (3–7) isn't confirmed yet. Assign people to them at planning. Each workstream owns its folders, so PRs rarely touch the same files.
+
+| WS | Workstream | Owns | Critical path? |
+|---|---|---|---|
+| **A** | Azure + CD | `infrastructure/azure/`, `.github/workflows/cd.yml`, README "Azure setup" | **Yes, start today.** Ideally the member whose A2 deploy already works. |
+| **B** | Progression service | `services/progression/` | Yes (game loop) |
+| **C** | Catalog service + shared service template | `services/catalog/`, `docker-compose.yml` | **Yes, first.** C builds the template (health, logging, migrations runner, Dockerfile) and B copies it. |
+| **D** | Frontend: game screen | `frontend/src/game/`, `frontend/` setup | Yes |
+| **E** | Frontend: editor, eras, failure UX | `frontend/src/editor/`, `frontend/src/theme/` | No |
+| **F** | CI, monitoring, SLO | `.github/workflows/ci.yml`, `monitoring/` | CI is critical, monitoring is not |
+| **G** | Scrum, docs, review | `docs/`, `AI_USAGE.md`, GitHub Project | Ongoing |
+
+**How to merge workstreams by team size**
+- **3 people:** (A+F), (C+B), (D+E+G)
+- **4 people:** (A+F), B, (C+G), (D+E)
+- **5 people:** A, B, C, (D+E), (F+G)
+- **6 people:** A, B, C, D, E, (F+G)
+- **7 people:** one each
+
+Everyone presents a part at the review (§8) and must be able to explain it. **Don't let an agent write something you can't defend in Q&A.**
+
+## 5. Day-by-day timeline
+
+| Day | Goal by end of day | Owners |
+|---|---|---|
+| **Wed 18** | Repo created, everyone invited, branch protection on, roles for Sprint 2 picked, issues assigned. A: Azure access confirmed (`az login --tenant …`, resource group visible). C: template service with `/health` running in compose. | All, A, C |
+| **Thu 19** (S30) | Sprint 1 Review/Retro + Sprint 2 Planning **in class**: write `sprint-1.md` and the Sprint 2 section. Both services + UI skeleton run in `docker compose up`. CI green on PRs. A: Azure resources provisioned by script. | All |
+| **Fri 20** | **Hello World deployed by the pipeline**: both `/health` return 200 on Azure, the UI is on Static Web Apps, CD health check is green. **This is the milestone everything else depends on.** | A, F |
+| **Sat 21** | Catalog CRUD + seed deployed. Progression: create game, code, view state deployed. | B, C, D |
+| **Sun 22** | Purchase across services, offline progress, debt, eras deployed. Editor page deployed. | B, D, E |
+| **Mon 23** | Monitoring queries + dashboard + SLO. Partial-failure demo checked on Azure. Coverage ≥70% per service. Docs: decisions, data model, README diagram. | F, G, all |
+| **Tue 24** | **Code freeze at 18:00.** Rehearse the review. Fill in AI_USAGE. Tag `submission` on main before 23:59. Each member submits their contribution statement **individually on Blackboard**. | All |
+
+## 6. Info we still need (blocks workstream A)
+
+- [ ] Class and group number → prefix `sdd-<class>-g<N>` (e.g. `sdd-3a-g3`), resource group `rg-sdd-<class>-g<N>`.
+- [ ] Every member accepted the Microsoft Invitations email from IE and can run `az login --tenant 5ca2bc70-353c-4d1f-b7d7-7f2b2259df68`.
+- [ ] Confirm `sdd-<class>-g<N>-github` exists. Its client ID goes in a GitHub secret. The group guide says to use this managed identity with OIDC. If the professor instead sent a service principal secret, follow the group assignment PDF and keep that secret in a GitHub secret only.
+- [ ] Full names and GitHub usernames of all members (README + collaborator invites).
+- [ ] Who has the `GRADING_RUBRIC.md` the assignment mentions? Add it to `docs/` if we can share it.

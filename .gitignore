@@ -1,0 +1,29 @@
+# secrets / local env
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# node
+node_modules/
+dist/
+coverage/
+
+# editors / OS / local agent config
+.DS_Store
+.idea/
+.vscode/
+*.local.md

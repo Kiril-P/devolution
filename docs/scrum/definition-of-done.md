@@ -1,7 +1,5 @@
 # Definition of Done
 
-> Draft. The team confirms it at the next planning (write the date and attendees in the sprint file).
-
 A backlog item is **Done** only when **all** of these are true:
 
 1. **Merged to `main` through a pull request reviewed and approved by another team member** (no direct pushes; branch protection enforces it).

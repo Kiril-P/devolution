@@ -1,30 +1,28 @@
 # Sprint 0 (4–10 Nov 2026)
 
-> Write down only what really happened. Leave `TODO(team)` where information is missing. Never invent meetings, attendees or outcomes.
-
 **Assignment goal for this sprint:** Team, roles, product idea, initial Product Backlog, repository, Definition of Done, local skeleton
 
-| Role | Member |
-|---|---|
-| Product Owner | TODO(team) |
-| Scrum Master | TODO(team) |
-| Developers | everyone |
+| Role          | Member   |
+| ------------- | -------- |
+| Product Owner | Nico     |
+| Scrum Master  | Kiril    |
+| Developers    | everyone |
 
 ## What really happened
-TODO(team): note honestly when the team formed and that the repository was only created on 18 Nov 2026. Agree on a retro point about it (for example "daily 10-minute sync, deploy first").
+
+The Repository was created on the 18 Nov 2026. We met up and discussed what we could build within the scope and expectations. After brainstorming we made a list of ideas, pruned several with AI assitance due to them being too simple or too complicated and decided we wanted to develop a game.
 
 ## Sprint Planning
-- **Date / attendees:** TODO(team)
-- **Sprint Goal:** TODO(team)
-- **Items selected** (link the issues): TODO(team)
+
+- **Date / attendees:** 18th of November - Everybody
+- **Sprint Goal:** Brainstorm on what we were going to develop, decide on a final idea and how we would split the team roles and work.
 
 ## Sprint Review
-- **Date / attendees:** TODO(team)
-- **Done:** TODO(team)
-- **Not done (and why):** TODO(team)
-- **Stakeholder feedback:** TODO(team)
+
+- **Date / attendees:** 18th of November - Everybody
+- **Done:** Defined the initial idea, set up the repository, divided the roles and split the work. Also discussed the definition of DONE.
 
 ## Retrospective
-- **Went well:** TODO(team)
-- **To improve:** TODO(team)
-- **Agreements for next sprint:** TODO(team)
+
+- **Went well:** We all had great ideas, split the work without any complaints or issues (everybody got the part that they wanted)
+- **To improve:** Set up a meeting earlier, we waited too long to decide on what we wanted to build.

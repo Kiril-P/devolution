@@ -24,12 +24,15 @@ Details are in [`docs/spec.md`](docs/spec.md). `TODO(G)`: replace this with a di
 
 ## Run locally
 
-`TODO(C)`: once compose exists.
+Needs Docker (Docker Desktop on macOS/Windows). From a clean clone:
 ```bash
-cp .env.example .env
+cp .env.example .env          # fake local values only
 docker compose up --build
-# UI: http://localhost:5173  progression: http://localhost:8001/health  catalog: http://localhost:8002/health
+# progression: http://localhost:8001/health   catalog: http://localhost:8002/health
 ```
+This starts two SQL Server 2022 containers (one per service), then both services. Each service creates its database on first start (`DB_AUTO_CREATE=true`, local only) and applies its migrations. The first start takes about a minute while SQL Server boots. `docker compose down -v` deletes the local data.
+
+The UI (http://localhost:5173) joins compose with #11.
 
 ## Run the tests
 

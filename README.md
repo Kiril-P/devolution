@@ -28,11 +28,15 @@ Needs Docker (Docker Desktop on macOS/Windows). From a clean clone:
 ```bash
 cp .env.example .env          # fake local values only
 docker compose up --build
-# progression: http://localhost:8001/health   catalog: http://localhost:8002/health
+# UI: http://localhost:5173   progression: http://localhost:8001/health   catalog: http://localhost:8002/health
 ```
-This starts two SQL Server 2022 containers (one per service), then both services. Each service creates its database on first start (`DB_AUTO_CREATE=true`, local only) and applies its migrations. The first start takes about a minute while SQL Server boots. `docker compose down -v` deletes the local data.
+This starts two SQL Server 2022 containers (one per service), both services and the UI (built once and served by nginx). Each service creates its database on first start (`DB_AUTO_CREATE=true`, local only) and applies its migrations. The first start takes about a minute while SQL Server boots. `docker compose down -v` deletes the local data.
 
-The UI (http://localhost:5173) joins compose with #11.
+For frontend work with hot reload, run only the backend in compose and Vite on your machine:
+```bash
+docker compose up --build progression catalog
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
 
 ## Run the tests
 

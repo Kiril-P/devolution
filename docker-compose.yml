@@ -1,5 +1,5 @@
 # Whole system locally: cp .env.example .env && docker compose up --build
-# progression: http://localhost:8001/health   catalog: http://localhost:8002/health
+# UI: http://localhost:5173   progression: http://localhost:8001/health   catalog: http://localhost:8002/health
 
 x-mssql: &mssql
   image: mcr.microsoft.com/mssql/server:2022-latest
@@ -62,6 +62,14 @@ services:
     depends_on:
       catalog-db:
         condition: service_healthy
+
+  ui:
+    build: ./frontend
+    ports:
+      - "5173:8080"
+    depends_on:
+      - progression
+      - catalog
 
 volumes:
   progression-db:

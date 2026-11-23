@@ -2,7 +2,7 @@
 // cat. Everything random is derived from the clock tick with a hash, so a render never
 // changes what's on screen; only the tick does.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** A counter that ticks every `ms` (0 = stopped). */
 export function useTicker(ms: number) {
@@ -87,6 +87,11 @@ export function useRoamingCat(
     left: false,
   });
   const [wander, setWander] = useState(0);
+  // The latest spots, read when a walk starts (a stage change mid-walk can't go stale).
+  const spots = useRef({ home, floorY, target, wanderXs });
+  useEffect(() => {
+    spots.current = { home, floorY, target, wanderXs };
+  });
 
   // An occasional stroll even when nothing is bought.
   useEffect(() => {
@@ -98,6 +103,7 @@ export function useRoamingCat(
     if (nonce === 0 && wander === 0) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduce) return;
+    const { home, floorY, target, wanderXs } = spots.current;
     const dest: Spot = target ?? {
       x: Math.round(wanderXs[0] + hash(wander * 5.1 + nonce) * (wanderXs[1] - wanderXs[0])),
       y: floorY,
@@ -140,8 +146,6 @@ export function useRoamingCat(
     go({ x: home.x, y: home.y }, "walk", HOP_MS);
     timers.push(window.setTimeout(() => setPose((p) => ({ ...p, away: false })), at));
     return () => timers.forEach((t) => window.clearTimeout(t));
-    // Only a new purchase or a wander restarts the walk; the spots are stable per stage.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce, wander]);
 
   return pose;

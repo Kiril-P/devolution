@@ -1,18 +1,20 @@
 import { formatMoney } from "../format";
 import type { Catalog, GameState } from "../game/types";
+import { useDisplay, type LiveSource } from "../game/useGame";
 import { Icon } from "./Icon";
 import { tip } from "./Tooltip";
 
 interface PermitProps {
   catalog: Catalog;
   state: GameState;
-  cash: number;
+  live: LiveSource;
   busy: boolean;
   onExpand(stage: number): void;
 }
 
 /** The next stage as a compact card; the details live in its tooltip (spec §8). */
-export function PermitCard({ catalog, state, cash, busy, onExpand }: PermitProps) {
+export function PermitCard({ catalog, state, live, busy, onExpand }: PermitProps) {
+  const { cash } = useDisplay(live);
   const next = catalog.stages.find((s) => s.number === state.stage + 1);
   if (!next)
     return (

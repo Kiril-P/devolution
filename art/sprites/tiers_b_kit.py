@@ -123,13 +123,18 @@ def run_standalone(render, composites, gifs):
 
 
 # -- stage 5 composite (preview only) ----------------------------------------
-# station top-left in the 480x270 scene, from frontend/src/scene/layout.ts
-STAGE5 = [("singularity", "singularity", 180, 112),
-          ("mike", "mike", 250, 112),
-          ("agent_swarm", "agent-swarm", 92, 150),
-          ("agent_swarm", "agent-swarm", 142, 150),
-          ("quantum_farm", "quantum-farm", 196, 150),
-          ("alien", "alien", 250, 150)]
+# station top-left in the 480x270 scene, from frontend/src/scene/layout.json
+sys.path.insert(0, os.path.dirname(HERE))
+from layout import slot  # noqa: E402
+
+STAGE5 = [(mod, slug, *slot(5, slug, i)) for mod, slug, i in (
+    ("singularity", "singularity", 0),
+    ("mike", "mike", 0),
+    ("agent_swarm", "agent-swarm", 0),
+    ("agent_swarm", "agent-swarm", 1),
+    ("quantum_farm", "quantum-farm", 0),
+    ("alien", "alien", 0),
+)]
 CROP = (84, 96, 306, 196)     # x0, y0, x1, y1 in scene pixels
 
 

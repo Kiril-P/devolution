@@ -1,13 +1,14 @@
 import type { Ref } from "react";
 import { formatCashRate, formatDuration, formatMoney, formatNumber, formatRate } from "../format";
-import type { DisplayValues } from "../game/useGame";
+import { useDisplay, type LiveSource } from "../game/useGame";
 import type { GameState } from "../game/types";
 import { Icon } from "./Icon";
 import { tip } from "./Tooltip";
 
 interface Props {
   state: GameState;
-  display: DisplayValues;
+  /** Live counters; this component re-renders on their clock, not the whole app. */
+  live: LiveSource;
   /** Changes on every click, to bump the LoC counter. */
   locPulse: number;
   /** Changes when a flying coin lands, to bump the cash counter. */
@@ -17,7 +18,8 @@ interface Props {
 }
 
 /** The top status bar: two LCD wells for LoC and cash, their rates, and the payroll alarm. */
-export function Header({ state, display, locPulse, cashPulse, cashRef }: Props) {
+export function Header({ state, live, locPulse, cashPulse, cashRef }: Props) {
+  const display = useDisplay(live);
   const losing = state.cash_per_second < 0;
   return (
     <header className="hud">

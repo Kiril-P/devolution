@@ -1,6 +1,7 @@
 import { formatMoney, formatRate } from "../format";
 import { QUIET_QUITTING_FACTOR, hirePrice } from "../game/economy";
 import type { Catalog, GameState, StaffRow, Tier } from "../game/types";
+import { useDisplay, type LiveSource } from "../game/useGame";
 import * as art from "../scene/assets";
 import { Icon } from "./Icon";
 import { tip } from "./Tooltip";
@@ -8,14 +9,15 @@ import { tip } from "./Tooltip";
 interface Props {
   catalog: Catalog;
   state: GameState;
-  cash: number;
+  live: LiveSource;
   busy: boolean;
   onHire(tierId: string): void;
   onLayOff(tierId: string): void;
 }
 
 /** Every unlocked tier as a card, plus the next locked one as a silhouette. */
-export function Roster({ catalog, state, cash, busy, onHire, onLayOff }: Props) {
+export function Roster({ catalog, state, live, busy, onHire, onLayOff }: Props) {
+  const { cash } = useDisplay(live);
   const tiers = [...catalog.tiers].sort((a, b) => a.display_order - b.display_order);
   const stageName = (n: number) => catalog.stages.find((s) => s.number === n)?.name ?? `Stage ${n}`;
   const firstLocked = tiers.findIndex((t) => t.unlock_stage > state.stage);

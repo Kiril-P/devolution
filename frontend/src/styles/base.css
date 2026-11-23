@@ -1,0 +1,104 @@
+/*
+ * Night Shift UI (spec §9). The scene fills the window; the UI floats over it as pixel
+ * "OS windows" built from the 9-slice kit in assets/ui (art/ui/README.md). Every size is a
+ * multiple of --px, the UI pixel (2 or 3 screen px), so chrome and text sit on the same
+ * crisp grid as the art. Text uses three sizes only: label (8), body (10), digits (12).
+ * Colours come from theme/palette.css.
+ */
+
+/* Devo bitmap fonts (art/fonts): every font pixel is a square on a 100-unit grid, so at
+   font-size = em × --px each one lands on exactly one UI pixel. Use only those sizes. */
+@font-face {
+  font-family: "Devo Body";
+  src: url("../assets/fonts/devo-body.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Devo Label";
+  src: url("../assets/fonts/devo-label.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Devo Digits";
+  src: url("../assets/fonts/devo-digits.woff2") format("woff2");
+  font-display: block;
+}
+
+:root {
+  --px: 2px;
+  --font-label: "Devo Label", ui-monospace, monospace;
+  --font-body: "Devo Body", ui-monospace, monospace;
+  --font-digits: "Devo Digits", "Devo Body", ui-monospace, monospace;
+  --t-label: calc(var(--px) * 8);
+  --t-body: calc(var(--px) * 10);
+  --t-digits: calc(var(--px) * 12);
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: var(--px) solid var(--cyan-3);
+  outline-offset: var(--px);
+}
+
+.muted {
+  color: var(--beige-2);
+}
+.loc {
+  color: var(--loc);
+}
+.money {
+  color: var(--money);
+}
+.good {
+  color: var(--good);
+}
+.bad {
+  color: var(--bad);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.icon {
+  width: calc(var(--px) * 12);
+  height: calc(var(--px) * 12);
+  image-rendering: pixelated;
+  flex: none;
+  vertical-align: middle;
+}
+
+.icon--text {
+  display: inline-grid;
+  place-items: center;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-2);
+}

@@ -1,0 +1,438 @@
+/* ==== a living room ======================================================= */
+
+/* Camera moves (punch-in on a purchase, a new stage) step instead of gliding, so the
+   pixels never smear. */
+.scene__canvas {
+  transition: transform 0.36s steps(4);
+}
+
+/* Rooms bigger than the view drift slowly to show the rest, one scene pixel a step. */
+.scene__canvas--pan {
+  animation: pan 36s steps(var(--pan-steps)) infinite alternate;
+}
+
+@keyframes pan {
+  0%,
+  12% {
+    translate: 0 0;
+  }
+  88%,
+  100% {
+    translate: var(--pan-x) var(--pan-y);
+  }
+}
+
+.scene__actors--3 {
+  filter: brightness(0.92) hue-rotate(-4deg) saturate(0.95);
+}
+
+.scene__actors--4 {
+  filter: brightness(0.94) saturate(0.95);
+}
+
+.scene__actors--5 {
+  filter: brightness(0.93) hue-rotate(6deg) saturate(0.92);
+}
+
+/* A person (character only), so the office can hop without the desks moving. */
+.scene__body {
+  position: absolute;
+  inset: 0;
+}
+
+/* Hover target over a station: shows the person's card. */
+.scene__hit {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.scene__prop--hover {
+  pointer-events: auto;
+}
+
+.scene__prop--hover:hover,
+.scene__hit:hover ~ .scene__body .character {
+  filter: drop-shadow(1px 0 0 var(--cyan-2)) drop-shadow(-1px 0 0 var(--cyan-2))
+    drop-shadow(0 1px 0 var(--cyan-2)) drop-shadow(0 -1px 0 var(--cyan-2));
+}
+
+/* Payroll bounced: the lights go off desk by desk. When it's paid, they come back on. */
+.scene__canvas--quiet .scene__staff {
+  animation: lights-off 0.3s steps(2) calc(var(--i, 0) * 0.22s) both;
+}
+
+.scene__canvas--recover .scene__staff {
+  animation: lights-on 0.4s steps(3) calc(var(--i, 0) * 0.18s) both;
+}
+
+@keyframes lights-off {
+  to {
+    filter: brightness(0.45) saturate(0.4);
+  }
+}
+
+@keyframes lights-on {
+  0% {
+    filter: brightness(0.45) saturate(0.4);
+  }
+  40% {
+    filter: brightness(1.5);
+  }
+  100% {
+    filter: none;
+  }
+}
+
+.scene__canvas--quiet .prop--hourly-rates,
+.scene__canvas--quiet .prop--ci-pipeline {
+  animation: none;
+  filter: brightness(0.35) saturate(0.2);
+}
+
+/* A milestone: everyone hops twice. Two identical keyframes so each new one restarts. */
+.scene__canvas--cheer-0 .scene__body {
+  animation: cheer-a 0.5s steps(2) calc(var(--i, 0) * 0.05s) 3;
+}
+
+.scene__canvas--cheer-1 .scene__body {
+  animation: cheer-b 0.5s steps(2) calc(var(--i, 0) * 0.05s) 3;
+}
+
+@keyframes cheer-a {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes cheer-b {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* The cat on a walk: moves one scene pixel per step, mirrored when heading left. */
+.scene__roam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.scene__roamcat {
+  position: relative;
+  display: block;
+}
+
+.scene__roamcat--left {
+  transform: scaleX(-1);
+}
+
+/* Speech bubbles (ui/bubble.png, slices 3) with the label font at its own em. */
+.scene__bubble {
+  position: absolute;
+  z-index: 2;
+  padding: 0 1px;
+  border-style: solid;
+  border-width: 3px;
+  border-image: url("../assets/ui/bubble.png") 3 fill stretch;
+  image-rendering: pixelated;
+  font: 8px / 8px var(--font-label);
+  color: var(--night-1);
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+  animation: bubble 3.4s steps(1) both;
+}
+
+.scene__bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 5px;
+  height: 4px;
+  margin-left: -2px;
+  background: url("../assets/ui/bubble-tail.png") 0 0 / 100% 100% no-repeat;
+}
+
+@keyframes bubble {
+  0% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+  4% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Commit messages float up from the CRT and fade. */
+.scene__commit {
+  color: var(--cyan-0);
+  animation: commit 2.2s steps(22) both;
+}
+
+@keyframes commit {
+  0% {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+}
+
+/* Ambient loops: play once per period, move in whole pixels, glow with screen. */
+.amb--screen {
+  mix-blend-mode: screen;
+}
+
+.amb--once {
+  animation: anim-strip var(--dur) steps(var(--n)) forwards;
+}
+
+.amb--move {
+  animation:
+    anim-strip var(--dur) steps(var(--n)) infinite,
+    amb-move var(--mdur) steps(var(--msteps)) forwards;
+}
+
+@keyframes amb-move {
+  0% {
+    translate: 0 0;
+    visibility: visible;
+  }
+  99.9% {
+    translate: var(--dx) var(--dy);
+    visibility: visible;
+  }
+  100% {
+    translate: var(--dx) var(--dy);
+    visibility: hidden;
+  }
+}
+
+/* Milestone plate (ui/banner-milestone.png): same shape as the alarm, gold. */
+.banner--milestone {
+  z-index: 6;
+  border-image-source: url("../assets/ui/banner-milestone.png");
+  animation: milestone 3.4s steps(1) both;
+}
+
+.banner--low {
+  top: calc(var(--px) * 66);
+}
+
+@keyframes milestone {
+  0% {
+    transform: translateY(calc(var(--px) * -8));
+    opacity: 0;
+  }
+  5% {
+    transform: none;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti__bit {
+  position: absolute;
+  top: calc(var(--px) * 40);
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+  background: url("../assets/fx/code-particle.png") calc(var(--frame) * var(--px) * -8) 0 /
+    calc(var(--px) * 64) 100% no-repeat;
+  image-rendering: pixelated;
+  animation: confetti 1.8s steps(18) both;
+}
+
+.confetti__bit--coin {
+  background-image: url("../assets/fx/coin.png");
+  background-size: calc(var(--px) * 48) 100%;
+  background-position: 0 0;
+}
+
+@keyframes confetti {
+  0% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--fx), var(--fy));
+    opacity: 0;
+  }
+}
+
+/* Moving day: a dark stage, a stack of boxes, the founder carrying the cat across. */
+.moving {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(var(--px) * 6);
+  background: var(--night-0);
+  animation: card 3.6s steps(18) forwards;
+  pointer-events: none;
+}
+
+.moving .transition {
+  position: static;
+  background: none;
+  animation: none;
+}
+
+.moving__strip {
+  position: relative;
+  width: calc(160px * var(--s));
+  height: calc(52px * var(--s));
+  overflow: hidden;
+}
+
+.moving__boxes,
+.moving__founder,
+.moving__floor {
+  position: absolute;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.moving__boxes {
+  left: calc(56px * var(--s));
+  bottom: calc(4px * var(--s));
+  width: calc(48px * var(--s));
+  height: calc(32px * var(--s));
+  background-image: url("../assets/fx/moving-boxes.png");
+  background-size: 100% 100%;
+}
+
+.moving__floor {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(4px * var(--s));
+  background: var(--night-2);
+  box-shadow: inset 0 var(--s) 0 var(--night-4);
+}
+
+.moving__walk {
+  position: absolute;
+  left: calc(-32px * var(--s));
+  bottom: calc(4px * var(--s));
+  width: calc(32px * var(--s));
+  height: calc(48px * var(--s));
+  animation: walk-across 3s steps(96) 0.3s both;
+}
+
+.moving__founder {
+  inset: 0;
+  background-image: url("../assets/fx/moving-founder.png");
+  background-size: calc(256px * var(--s)) 100%;
+  animation: walk-cycle 0.8s steps(8) infinite;
+}
+
+@keyframes walk-across {
+  to {
+    transform: translateX(calc(192px * var(--s)));
+  }
+}
+
+@keyframes walk-cycle {
+  to {
+    background-position-x: calc(-256px * var(--s));
+  }
+}
+
+/* A portrait beside the text when hovering someone in the room. */
+.tooltip:has(.tooltip__img) {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  align-items: flex-start;
+}
+
+.tooltip__img {
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.tile__grain {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__canvas,
+  .scene__canvas--pan,
+  .scene__staff,
+  .scene__body,
+  .scene__bubble,
+  .scene__commit,
+  .moving__walk,
+  .moving__founder,
+  .confetti__bit,
+  .banner--milestone {
+    animation: none !important;
+    transition: none !important;
+  }
+  .confetti,
+  .amb--move {
+    display: none;
+  }
+}
+
+/* Nothing pokes through the moving-day screen. */
+.game--transition .tooltip {
+  display: none;
+}
+
+.taskbar__mute {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.taskbar__mute:hover .icon {
+  filter: brightness(1.3);
+}
+
+.taskbar__mute[aria-pressed="true"] .icon {
+  opacity: 0.8;
+}

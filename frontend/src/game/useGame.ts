@@ -12,17 +12,28 @@ export interface DisplayValues {
   payrollIn: number | null;
 }
 
+/**
+ * What the counters are computed from: the last state the server sent, when it arrived,
+ * and the clicks it hasn't confirmed yet. Changes only on events, never on the clock.
+ */
+export interface LiveSource {
+  received: Received | null;
+  unconfirmed: number;
+}
+
 export interface Game {
   catalog: Catalog | null;
   state: GameState | null;
-  display: DisplayValues;
+  /** Pass to useDisplay() in the components that show live numbers. */
+  live: LiveSource;
   notice: string | null;
   busy: boolean;
   writeCode(): void;
-  hire(tierId: string): void;
-  layOff(tierId: string): void;
-  buyUpgrade(upgradeId: string): void;
-  expand(stage: number): void;
+  /** Purchases resolve to true when the server accepted them. */
+  hire(tierId: string): Promise<boolean>;
+  layOff(tierId: string): Promise<boolean>;
+  buyUpgrade(upgradeId: string): Promise<boolean>;
+  expand(stage: number): Promise<boolean>;
 }
 
 interface Received {
@@ -30,12 +41,40 @@ interface Received {
   at: number; // performance.now() when it arrived
 }
 
+/** The counters at time `now`: settled locally between server updates. */
+export function displayAt(live: LiveSource, now: number): DisplayValues {
+  const { received, unconfirmed } = live;
+  if (!received) return { loc: 0, cash: 0, payrollIn: null };
+  const s = received.state;
+  const elapsed = Math.max(0, (now - received.at) / 1000);
+  const clickLoc = unconfirmed * s.loc_per_click;
+  const runsOut = s.payroll_runs_out_in;
+  const cash = runsOut !== null && elapsed >= runsOut ? 0 : s.cash + s.cash_per_second * elapsed;
+  return {
+    loc: s.loc + s.loc_per_second * elapsed + clickLoc,
+    cash: Math.max(0, cash) + clickLoc * s.billing_rate,
+    payrollIn: runsOut === null ? null : Math.max(0, runsOut - elapsed),
+  };
+}
+
+/**
+ * Live counters for one component. Only the components that call this re-render on the
+ * 100 ms clock; the rest of the app (and the scene) re-render only when the state changes.
+ */
+export function useDisplay(live: LiveSource): DisplayValues {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(performance.now()), TICK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  return displayAt(live, now);
+}
+
 export function useGame(api: GameApi): Game {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [received, setReceived] = useState<Received | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(() => performance.now());
   // Clicks the server hasn't confirmed yet (unsent or in flight) still count on screen.
   const [unconfirmed, setUnconfirmed] = useState(0);
   const unsentRef = useRef(0);
@@ -79,9 +118,8 @@ export function useGame(api: GameApi): Game {
     };
   }, [api, accept, report]);
 
-  // Clock for the animated counters, and the 2 s click flush.
+  // The 2 s click flush.
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(performance.now()), TICK_MS);
     const flusher = window.setInterval(() => void flush(), FLUSH_MS);
     const onHide = () => {
       if (document.visibilityState === "hidden") void flush();
@@ -89,7 +127,6 @@ export function useGame(api: GameApi): Game {
     document.addEventListener("visibilitychange", onHide);
     window.addEventListener("pagehide", onHide);
     return () => {
-      window.clearInterval(tick);
       window.clearInterval(flusher);
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onHide);
@@ -110,19 +147,7 @@ export function useGame(api: GameApi): Game {
     return () => window.clearTimeout(id);
   }, [notice]);
 
-  const display = useMemo<DisplayValues>(() => {
-    if (!received) return { loc: 0, cash: 0, payrollIn: null };
-    const s = received.state;
-    const elapsed = Math.max(0, (now - received.at) / 1000);
-    const clickLoc = unconfirmed * s.loc_per_click;
-    const runsOut = s.payroll_runs_out_in;
-    const cash = runsOut !== null && elapsed >= runsOut ? 0 : s.cash + s.cash_per_second * elapsed;
-    return {
-      loc: s.loc + s.loc_per_second * elapsed + clickLoc,
-      cash: Math.max(0, cash) + clickLoc * s.billing_rate,
-      payrollIn: runsOut === null ? null : Math.max(0, runsOut - elapsed),
-    };
-  }, [received, now, unconfirmed]);
+  const live = useMemo<LiveSource>(() => ({ received, unconfirmed }), [received, unconfirmed]);
 
   const writeCode = useCallback(() => {
     unsentRef.current += 1;
@@ -131,13 +156,15 @@ export function useGame(api: GameApi): Game {
   }, [flush]);
 
   const act = useCallback(
-    async (call: () => Promise<GameState>) => {
+    async (call: () => Promise<GameState>): Promise<boolean> => {
       setBusy(true);
       try {
         await flush(); // spec §8: send clicks before any purchase
         accept(await call());
+        return true;
       } catch (e) {
         report(e);
+        return false;
       } finally {
         setBusy(false);
       }
@@ -148,13 +175,13 @@ export function useGame(api: GameApi): Game {
   return {
     catalog,
     state: received?.state ?? null,
-    display,
+    live,
     notice,
     busy,
     writeCode,
-    hire: (id) => void act(() => api.hire(id)),
-    layOff: (id) => void act(() => api.layOff(id)),
-    buyUpgrade: (id) => void act(() => api.buyUpgrade(id)),
-    expand: (stage) => void act(() => api.expand(stage)),
+    hire: (id) => act(() => api.hire(id)),
+    layOff: (id) => act(() => api.layOff(id)),
+    buyUpgrade: (id) => act(() => api.buyUpgrade(id)),
+    expand: (stage) => act(() => api.expand(stage)),
   };
 }

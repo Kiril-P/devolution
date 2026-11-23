@@ -1,0 +1,112 @@
+/* ---- taskbar ---------------------------------------------------------- */
+
+.taskbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--px) * 30);
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: 0 calc(var(--px) * 2);
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 2) var(--px);
+  border-image: url("../assets/ui/taskbar.png") 3 2 1 2 fill stretch;
+  image-rendering: pixelated;
+}
+
+/* Taskbar buttons (taskbar-button*.png, slices 2 2 3 2). The logo uses the sunken
+   "active" frame with its amber line, like a start button that is always on. */
+.taskbar__logo,
+.taskbar__item {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  padding: var(--px) calc(var(--px) * 3) 0 var(--px);
+  border-style: solid;
+  border-width: calc(var(--px) * 2) calc(var(--px) * 2) calc(var(--px) * 3);
+  border-image: url("../assets/ui/taskbar-button.png") 2 2 3 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  color: var(--beige-2);
+}
+
+.taskbar__logo,
+.taskbar__item--on {
+  padding-top: calc(var(--px) * 2);
+  padding-bottom: 0;
+  border-image-source: url("../assets/ui/taskbar-button-active.png");
+}
+
+.taskbar__logo {
+  color: var(--amber-3);
+}
+
+.taskbar__items {
+  display: flex;
+  gap: calc(var(--px) * 2);
+}
+
+.taskbar__item:hover {
+  border-image-source: url("../assets/ui/taskbar-button-hover.png");
+  color: var(--ivory);
+}
+
+.taskbar__item--on,
+.taskbar__item--on:hover {
+  border-image-source: url("../assets/ui/taskbar-button-active.png");
+  color: var(--amber-4);
+}
+
+/* The keycap sits in the middle of the taskbar and rises above it. */
+.taskbar__key {
+  align-self: end;
+  margin-bottom: calc(var(--px) * 2);
+}
+
+.taskbar__tray {
+  grid-column: 5;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: var(--px) calc(var(--px) * 4) 0 calc(var(--px) * 2);
+  border-style: solid;
+  border-width: var(--px);
+  border-image: url("../assets/ui/hud-well.png") 1 fill stretch;
+  image-rendering: pixelated;
+  color: var(--beige-2);
+}
+
+.taskbar__clock {
+  font: var(--t-digits) / var(--t-digits) var(--font-digits);
+  color: var(--beige-2);
+}
+
+/* ---- tabs (compact layout) -------------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: var(--px);
+  margin-bottom: calc(var(--px) * 3);
+}
+
+.tabs__tab {
+  flex: 1;
+  padding: 0;
+  border-style: solid;
+  border-width: calc(var(--px) * 5) calc(var(--px) * 3) calc(var(--px) * 2);
+  border-image: url("../assets/ui/tab.png") 5 3 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--night-5);
+}
+
+.tabs__tab--on {
+  border-image-source: url("../assets/ui/tab-active.png");
+  color: var(--amber-4);
+}

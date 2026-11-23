@@ -15,20 +15,9 @@ import {
   SCENE_H,
   SCENE_W,
   STATION,
-  characterAt,
 } from "./layout";
-import {
-  TV_GAP,
-  TV_MAX_TILES,
-  TV_TILE,
-  deskProps,
-  faceUrl,
-  propUrl,
-  remoteStaff,
-  roomProps,
-  stationProps,
-  tvProps,
-} from "./props";
+import { largeFace, seating, tvLayout } from "./model";
+import { deskProps, faceUrl, propUrl, roomProps, stationProps, tvProps } from "./props";
 
 const SCALE = 3;
 const BORDER = 8 * SCALE;
@@ -87,19 +76,17 @@ export async function renderRoom(state: GameState): Promise<HTMLCanvasElement> {
   for (const r of rooms) {
     frameAt(g, await load(propUrl(r.art.file)), 0, r.art.w, r.art.h, r.x, r.y);
     if (r.id !== "tv") continue;
-    const screen = r.art.screen ?? { x: 4, y: 4, w: r.art.w - 8, h: r.art.h - 8 };
-    const cols = Math.floor((screen.w + TV_GAP) / (TV_TILE + TV_GAP));
-    const people = remoteStaff(state).flatMap((s) => Array(s.quantity).fill(s.tier_id));
-    const tiles = people.slice(0, TV_MAX_TILES);
-    for (const [n, tier] of tiles.entries())
+    // Same tiles as the scene draws (model.ts), first frame, no grain.
+    const tv = tvLayout(r.art, r.x, r.y, state);
+    for (const t of tv.tiles)
       frameAt(
         g,
-        await load(faceUrl(tier)),
+        await load(tv.big ? largeFace(t.tier) : faceUrl(t.tier)),
         0,
-        TV_TILE,
-        TV_TILE,
-        r.x + screen.x + 1 + (n % cols) * (TV_TILE + TV_GAP),
-        r.y + screen.y + 1 + Math.floor(n / cols) * (TV_TILE + TV_GAP),
+        tv.tile,
+        tv.tile,
+        t.x,
+        t.y,
       );
     for (const p of tvProps(state))
       frameAt(
@@ -114,35 +101,22 @@ export async function renderRoom(state: GameState): Promise<HTMLCanvasElement> {
   }
 
   const shadow = await img("ui/shadow-desk.png");
-  for (const s of state.staff) {
-    const p = layout.stations[s.tier_id];
-    if (!s.supervised || !p) continue;
-    for (let i = 0; i < Math.min(s.quantity, p.slots); i++) {
-      const x = p.x + i * p.dx;
-      const ch = characterAt(x, p.y);
-      if (shadow) g.drawImage(shadow, x - 4, p.y + STATION.h - 4);
-      frameAt(g, await img(`tiers/${s.tier_id}/station.png`), 0, STATION.w, STATION.h, x, p.y);
-      for (const o of stationProps(state, s.tier_id))
-        frameAt(
-          g,
-          await load(propUrl(o.art.file)),
-          0,
-          o.art.w,
-          o.art.h,
-          x + (o.art.x ?? 0),
-          p.y + (o.art.y ?? 0),
-        );
-      const slack = state.quiet_quitting && s.wages_per_second > 0;
+  for (const m of seating(state, layout).seats) {
+    if (shadow) g.drawImage(shadow, m.x - 4, m.y + STATION.h - 4);
+    frameAt(g, await img(`tiers/${m.tier}/station.png`), 0, STATION.w, STATION.h, m.x, m.y);
+    for (const o of stationProps(state, m.tier))
       frameAt(
         g,
-        await img(`tiers/${s.tier_id}/sheet.png`),
-        slack ? 6 : 2 + (i % 4),
-        CHARACTER.w,
-        CHARACTER.h,
-        ch.x,
-        ch.y,
+        await load(propUrl(o.art.file)),
+        0,
+        o.art.w,
+        o.art.h,
+        m.x + (o.art.x ?? 0),
+        m.y + (o.art.y ?? 0),
       );
-    }
+    const slack = state.quiet_quitting && m.paid;
+    const sheet = await img(`tiers/${m.tier}/sheet.png`);
+    frameAt(g, sheet, slack ? 6 : 2 + (m.i % 4), CHARACTER.w, CHARACTER.h, m.cx, m.cy);
   }
 
   if (shadow) g.drawImage(shadow, desk.x + 14, desk.y + FOUNDER_DESK.h - 4);

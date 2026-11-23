@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "fonts"))
 
 from PIL import Image  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(HERE))
+from layout import founder  # noqa: E402
+
 import icons  # noqa: E402
 import kit  # noqa: E402
 from bitmapfont import load as load_font  # noqa: E402
@@ -354,7 +357,7 @@ def stage1_life(imgs, frame_cat_walk=0, cat_x=300, sit_frame=0):
     glow = Image.composite(light.convert("RGB"), Image.new("RGB", light.size, (0, 0, 0)),
                            light.getchannel("A"))
     sc = ImageChops.screen(base.convert("RGB"), glow).convert("RGBA")
-    dx, dy = 200, 172                                      # LAYOUT[1].founder
+    dx, dy = founder(1)                                    # layout.json, stage 1
     sc.alpha_composite(imgs["shadow-desk"], (dx + 6, dy + 60))
     sc.alpha_composite(load("founder/desk.png"), (dx, dy))
     sc.alpha_composite(load("founder/sheet.png").crop((64, 0, 96, 48)), (dx + 12, dy + 16))

@@ -1,0 +1,150 @@
+/* ---- stats and settings ----------------------------------------------- */
+
+.stats {
+  display: flex;
+  gap: calc(var(--px) * 3);
+  height: 100%;
+  margin: 0;
+  overflow-x: auto;
+}
+
+.stats__row {
+  flex: none;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  gap: calc(var(--px) * 4);
+  min-width: calc(var(--px) * 72);
+  padding: calc(var(--px) * 4);
+  border-style: solid;
+  border-width: calc(var(--px) * 2);
+  border-image: url("../assets/ui/panel.png") 2 fill stretch;
+  image-rendering: pixelated;
+}
+
+.stats__row dt {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.stats__row dd {
+  margin: 0;
+  font: var(--t-body) / 1 var(--font-body);
+  color: var(--ivory);
+}
+
+.stats__row dd.stats__num {
+  font: var(--t-digits) / 1 var(--font-digits);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(var(--px) * 3) calc(var(--px) * 8);
+  align-content: start;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.settings p {
+  margin: 0;
+  line-height: calc(var(--px) * 12);
+  color: var(--beige-2);
+}
+
+.settings__heading {
+  margin: 0;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.services {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: calc(var(--px) * 2);
+}
+
+.service {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--px) calc(var(--px) * 4);
+  align-items: center;
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 2);
+  border-image: url("../assets/ui/panel.png") 2 fill stretch;
+  image-rendering: pixelated;
+}
+
+.service__dot {
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  background: var(--dusk-3);
+}
+
+.service--ok .service__dot {
+  background: var(--good);
+}
+.service--degraded .service__dot {
+  background: var(--warn);
+}
+.service--offline .service__dot {
+  background: var(--bad);
+}
+
+.service__url {
+  grid-column: 2 / -1;
+  color: var(--beige-1);
+  overflow-wrap: anywhere;
+}
+
+/* ---- tooltip ---------------------------------------------------------- */
+
+.tooltip {
+  position: fixed;
+  z-index: 10;
+  transform: translateY(calc(-100% - var(--px) * 5));
+  max-width: calc(var(--px) * 150);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 2);
+  border-image: url("../assets/ui/tooltip.png") 2 fill stretch;
+  image-rendering: pixelated;
+  filter: drop-shadow(calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0));
+  pointer-events: none;
+}
+
+/* The tail's top row sits on the bubble's bottom rim, so the two flow together. */
+.tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--tail, 50%);
+  width: calc(var(--px) * 5);
+  height: calc(var(--px) * 4);
+  margin-left: calc(var(--px) * -2);
+  background: url("../assets/ui/tooltip-tail.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.tooltip p {
+  margin: 0;
+  line-height: calc(var(--px) * 12);
+}
+
+.tooltip__title {
+  margin-bottom: calc(var(--px) * 3) !important;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+.tooltip__line {
+  color: var(--ivory);
+}
+
+.tooltip__line + .tooltip__line {
+  margin-top: calc(var(--px) * 2) !important;
+  color: var(--beige-2);
+}

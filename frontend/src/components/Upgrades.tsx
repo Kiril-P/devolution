@@ -1,18 +1,20 @@
 import { formatNumber } from "../format";
 import type { Catalog, GameState, Upgrade } from "../game/types";
+import { useDisplay, type LiveSource } from "../game/useGame";
 import { Icon } from "./Icon";
 import { tip } from "./Tooltip";
 
 interface Props {
   catalog: Catalog;
   state: GameState;
-  loc: number;
+  live: LiveSource;
   busy: boolean;
   onBuy(upgradeId: string): void;
 }
 
 /** Upgrades as cards: available now, then next stage's as previews, then owned ones as chips. */
-export function Upgrades({ catalog, state, loc, busy, onBuy }: Props) {
+export function Upgrades({ catalog, state, live, busy, onBuy }: Props) {
+  const { loc } = useDisplay(live);
   const owned = new Set(state.upgrades);
   const shop = catalog.upgrades
     .filter((u) => !owned.has(u.id) && u.required_stage <= state.stage + 1)

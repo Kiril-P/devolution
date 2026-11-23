@@ -1,4 +1,8 @@
-"""Night Shift palette. Same colours as art/palette.gpl and frontend/src/theme/palette.css."""
+"""Night Shift palette: the only place colours are defined.
+
+Run python3 art/palette_export.py after any change; it writes art/palette.gpl and
+frontend/src/theme/palette.css from this file.
+"""
 
 PALETTE = {
     "night-0": "#050a22",

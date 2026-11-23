@@ -18,6 +18,8 @@
 
 ## ADR-3: Idle progress from a timestamp; technical debt worked out from what you own
 
+> **Partly superseded by ADR-7 (2026-11-23):** idle progress from a timestamp stays; technical debt is removed from the game.
+
 - **Context:** Idle games produce resources while the tab is closed. The assignment forbids always-on compute and background workers.
 - **Decision:** Store `last_settled_at`. Every request first "settles" `rate × elapsed` (capped at 8 h). Debt depends only on owned upgrades, so the rate is constant between actions and the calculation is exact.
 - **Alternatives:** Debt that grows over time needs integration and is hard to test. Ticks from the browser are trust-the-client and send far too many requests. A background worker is not allowed.
@@ -43,3 +45,17 @@
 - **Decision:** Vite + React + TypeScript built to static files, with runtime `config.js` for service URLs. Era themes are pure CSS. Catalog writes need an `X-Admin-Key` header, which the editor asks the user for and keeps in `sessionStorage`.
 - **Alternatives:** Plain HTML/JS: fewer tools, but managing state is harder for the shop and editor. Real auth is out of scope (GA §3c).
 - **Consequences:** CI also has to lint and build the frontend. The admin key is a GitHub secret that we rotate if it leaks.
+
+## ADR-7: Core loop v1: cash, wages and supervision instead of technical debt
+
+- **Context:** The hand-in moved to December, which leaves time for the game the team actually designed (`game_design_document.md`): cash, 11 staff tiers with wages, quiet quitting, and buildings that give staff a desk. The first spec was a smaller LoC + debt game picked for a 6-day deadline.
+- **Decision:** v1 is the core loop in spec v2: LoC is billed into cash, staff cost wages, a tier works remote at 50% until the next stage gives it a desk (100%), and when cash hits $0 paid staff drop to 20% ("quiet quitting"). Technical debt is dropped. Contracts and app launches (v2) and The Big Exit (v3) come after v1 is deployed. Catalog now defines tiers, stages and upgrades; progression snapshots what it needs at purchase.
+- **Alternatives:** Keep the LoC + debt game and reskin later: less work, but not the game the team wants. Build the whole GDD at once: contracts and decaying viral income make rates change over time, which breaks the exact offline math and risks the pipeline work.
+- **Consequences:** Rates are still constant between actions, but cash can run out mid-way, so settling splits the elapsed time at the moment payroll bounces (spec §4.4). That stays exact and is easy to test. The catalog API and seed data grow from one resource to three.
+
+## ADR-8: Night Shift pixel art; UI in HTML/CSS; art as layered sprites
+
+- **Context:** The team compared four art directions as real, buildable game screens (`dist/devolution-direction-pick/`). Paperwork and Pocket Studio lost their identity when drawn as real sprites; Warm Cozy and Night Shift are the same style with a different palette. A research test showed Claude draws small props well in code, but full rooms come out flat compared with cleaned-up generated images.
+- **Decision:** Night Shift (dark, rainy, CRT-lit pixel art; chill and quietly bleak). UI chrome is HTML/CSS with colours in one palette file. The scene is a 480×270 native canvas scaled by whole numbers, built from a background per stage, a station sprite per supervised tier and small sprite sheets (spec §9). Props, stations and icons are drawn in code; stage backgrounds and characters come from generated images snapped to the pixel grid and palette, then cleaned by hand. Every AI asset is logged in `AI_USAGE.md`.
+- **Alternatives:** One generated image per stage (can't change when staff are added). Everything hand-drawn (most consistent, too slow). CSS-only eras from the first spec (no room that grows).
+- **Consequences:** Code never waits for art (placeholder boxes of the right size). A new tier needs its art and one layout entry, no code change. The art pipeline is extra work the first spec avoided, so it runs alongside the pipeline work, never ahead of it.

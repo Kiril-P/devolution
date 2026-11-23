@@ -27,7 +27,7 @@
 
 - **Context:** Group resource group in the IE subscription, a pre-created managed identity, GHCR, Container Apps, Static Web Apps.
 - **Decision:** `ci.yml` (lint, format, tests with ≥70% coverage per service, image build, pip-audit/npm audit) runs on every PR/push. `cd.yml` runs on main: it calls `ci.yml`, pushes `:<sha>` images, runs `az containerapp update --image`, deploys the UI to SWA with the token it reads through `az`, and checks `/health` for up to about 5 min. OIDC federated credential, no stored Azure password. The initial setup is an idempotent `az` CLI script.
-- **Alternatives:** Bicep (credited, but slower to get working in 6 days, so it's an extra if time allows). Storage static website (the A2 approach): the group assignment requires SWA.
+- **Alternatives:** Bicep (credited, but slower to get working than the CLI script, so it's an extra if time allows). Storage static website (the A2 approach): the group assignment requires SWA.
 - **Consequences:** Every deploy can be traced to a commit. Migrations run when the new revision starts.
 
 ## ADR-5: Monitoring and failure isolation

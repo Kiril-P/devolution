@@ -5,7 +5,7 @@
 
 ## 1. Where we really are
 
-- **Today is 18 Nov, the last day of Sprint 1. Hand-in is 24 Nov at 23:59. That leaves 6 days.**
+- **Hand-in is in December 2026** (`TODO(team)`: exact date from Blackboard). *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
 - Sprint 0 (4–10 Nov) asked for a repo, a backlog, a Definition of Done and a `docker compose up` skeleton. None of it existed until today.
 - Sprint 1 (11–18 Nov) asked for the skeleton deployed to Azure by the pipeline, plus the first feature end to end. That is not done either.
 - We **do not invent** Sprint 0 and Sprint 1 meetings that didn't happen. `sprint-0.md` and `sprint-1.md` record what really happened, the late start included, plus a retro agreement about it. An honest late start costs less than a made-up one that the git history disproves.
@@ -20,7 +20,7 @@ What was wrong or risky, and what we do instead:
 
 | # | Problem in the handoff | Decision |
 |---|---|---|
-| 1 | Scope fit for a 3-week project. We have 6 days. | MVP = 3 eras, about 12 seeded upgrades, one game screen, one editor page. No sounds, no art pipeline, no prestige, no achievements, no eras 4–6. |
+| 1 | Scope fit for a 3-week project, on a late start. | MVP = 3 eras, about 12 seeded upgrades, one game screen, one editor page. No sounds, no art pipeline, no prestige, no achievements, no eras 4–6. |
 | 2 | **Technical debt that piles up over time while you play** makes the production rate change over time. Offline progress then needs an integral, which is hard to test and full of off-by-one bugs. | **Debt is worked out from what you own, not from time.** Each upgrade adds or removes a fixed number of debt points. The production rate stays the same between two actions, so `offline LOC = rate × seconds` is exact. It's still the same idea: "shipping fast creates debt, refactoring pays it back". |
 | 3 | One POST for every click. A fast clicker sends 10+ requests a second. That floods the logs (the assignment says to keep log volume low) and the SLO numbers. | The browser **groups clicks** and sends `POST /games/{id}/code {clicks:n}` about every 2 s, and also before a purchase or when the tab closes. The server caps `n` per request. |
 | 4 | A public CRUD editor for the game's economy. Anyone with the URL can delete every upgrade in the middle of the demo. | Write requests (POST/PUT/DELETE) to the catalog need an `X-Admin-Key` header. The key is a GitHub secret passed to the container as an environment variable, and the person using the editor types it in. It is never built into the UI. The assignment allows this as a "simple mechanism". |
@@ -73,6 +73,8 @@ The work is split into **workstreams**, not people, because the team size (3–7
 Everyone presents a part at the review (§8) and must be able to explain it. **Don't let an agent write something you can't defend in Q&A.**
 
 ## 5. Day-by-day timeline
+
+> Written for the old 24 Nov deadline. The order of work still holds (pipeline first); the dates are re-planned at Sprint Planning now that hand-in is in December.
 
 | Day | Goal by end of day | Owners |
 |---|---|---|

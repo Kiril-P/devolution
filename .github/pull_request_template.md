@@ -1,12 +1,15 @@
 Closes #
 
 ## What changed
+
 <!-- one or two sentences -->
 
 ## How I checked it
+
 <!-- commands you ran, screenshots, URL -->
 
 ## Definition of Done
+
 - [ ] Another member reviewed and approved
 - [ ] CI green (lint, format, tests, coverage ≥70% per service, image build)
 - [ ] No secrets added; new config in `.env.example` / README

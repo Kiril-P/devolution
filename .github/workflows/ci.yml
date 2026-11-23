@@ -15,7 +15,6 @@ concurrency:
 jobs:
   service:
     name: ${{ matrix.service }} checks
-    if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -27,7 +26,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Skip missing service during repository bootstrap
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) == '' }}
+        working-directory: .
+        run: echo "services/${{ matrix.service }} is not present yet; service checks will run once it is added."
+
       - name: Set up Python
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -35,25 +40,32 @@ jobs:
           cache-dependency-path: services/${{ matrix.service }}/requirements.txt
 
       - name: Install dependencies
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
       - name: Lint
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: ruff check .
 
       - name: Format check
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: ruff format --check .
 
       - name: Tests and domain coverage
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: pytest --cov=app/domain --cov-report=term-missing --cov-fail-under=70
 
       - name: Dependency audit
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         continue-on-error: true
         run: pip-audit -r requirements.txt
 
       - name: Set up Docker Buildx
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         uses: docker/setup-buildx-action@v3
 
       - name: Build image
+        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         uses: docker/build-push-action@v6
         with:
           context: services/${{ matrix.service }}
@@ -65,7 +77,6 @@ jobs:
 
   frontend:
     name: frontend checks
-    if: ${{ hashFiles('frontend/package-lock.json') != '' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -73,7 +84,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Skip missing frontend during repository bootstrap
+        if: ${{ hashFiles('frontend/package-lock.json') == '' }}
+        working-directory: .
+        run: echo 'frontend/package-lock.json is not present yet; frontend checks will run once the UI is added.'
+
       - name: Set up Node
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -81,20 +98,26 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm ci
 
       - name: Lint
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run lint
 
       - name: Format check
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run format:check
 
       - name: Tests
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm test -- --run
 
       - name: Build
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run build
 
       - name: Dependency audit
+        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         continue-on-error: true
         run: npm audit --audit-level=high

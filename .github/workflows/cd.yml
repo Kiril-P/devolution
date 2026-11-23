@@ -56,6 +56,10 @@ jobs:
     needs: [ci, publish-images]
     if: ${{ needs.ci.result == 'success' && needs.publish-images.result == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     env:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -72,7 +76,7 @@ jobs:
       - name: Validate deployment configuration
         run: |
           set -euo pipefail
-          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP AZURE_PROGRESSION_APP AZURE_CATALOG_APP AZURE_PROGRESSION_URL AZURE_CATALOG_URL AZURE_STATIC_WEB_APPS_API_TOKEN; do
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_RESOURCE_GROUP PROGRESSION_APP CATALOG_APP PROGRESSION_URL CATALOG_URL AZURE_STATIC_WEB_APPS_API_TOKEN; do
             if [ -z "${!name:-}" ]; then
               echo "Missing required GitHub secret: $name" >&2
               exit 1

@@ -28,7 +28,7 @@ BOOTSTRAP_IMAGE="${BOOTSTRAP_IMAGE:-mcr.microsoft.com/azuredocs/containerapps-he
 
 az account set --subscription "$AZURE_SUBSCRIPTION_ID"
 
-az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --tags app=devolution managed-by=provision.sh
+az group show --name "$RESOURCE_GROUP" --output none
 
 az monitor log-analytics workspace create \
   --resource-group "$RESOURCE_GROUP" \
@@ -85,7 +85,12 @@ az staticwebapp create \
 
 CATALOG_DB_HOST="${CATALOG_SQL_SERVER}.database.windows.net"
 PROGRESSION_DB_HOST="${PROGRESSION_SQL_SERVER}.database.windows.net"
-UI_ORIGIN="https://${UI_NAME}.azurestaticapps.net"
+UI_HOSTNAME=$(az staticwebapp show \
+  --name "$UI_NAME" \
+  --resource-group "$RESOURCE_GROUP" \
+  --query defaultHostname \
+  --output tsv)
+UI_ORIGIN="https://${UI_HOSTNAME}"
 
 az containerapp create \
   --name "$CATALOG_APP" \

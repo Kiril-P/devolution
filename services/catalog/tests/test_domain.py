@@ -13,7 +13,7 @@ def test_health_degraded():
 
 
 def test_parse_version():
-    assert parse_version("0001_create_upgrades.sql") == 1
+    assert parse_version("0001_create_definitions.sql") == 1
     assert parse_version("0012_seed.sql") == 12
     assert parse_version("README.md") is None
     assert parse_version("1_bad.sql") is None

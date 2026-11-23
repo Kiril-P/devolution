@@ -14,7 +14,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §2 | Every change via PR approved by another member; no direct push | Branch protection: 1 approval, required checks, no bypass | A | pending |
 | GA §3a | Static UI on Azure Static Web Apps | `frontend/` → SWA `<prefix>-ui` | D/A | pending |
 | GA §3a | One entity with full CRUD | Catalog `upgrades` + editor page | C/E | pending |
-| GA §3a | One feature beyond CRUD | Idle-economy calculation (production, debt, offline progress, eras) + purchase checks across services | B | pending |
+| GA §3a | One feature beyond CRUD | Idle-economy calculation (billing, wages, supervision, quiet quitting, exact offline progress) + purchase checks across services | B | pending |
 | GA §3a | Python FastAPI backend, static frontend | spec §2 | B/C/D | pending |
 | GA §3a | Exactly two services, own container + own DB, HTTP between them | spec §1 | B/C | pending |
 | GA §3a | CORS restricted to UI origin, in code | `CORS_ORIGINS` env + FastAPI CORSMiddleware (AG step 5: **not** ingress CORS) | B/C | pending |

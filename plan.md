@@ -36,16 +36,20 @@ What was wrong or risky, and what we do instead:
 
 ## 3. MVP scope (the product)
 
-**In:**
-- Start a new game. Its id is kept in `localStorage`; the server stores the real state.
-- WRITE CODE button (clicks sent in groups) and a LOC counter that animates in the browser between syncs.
-- Shop: upgrades unlocked by era, price shown, buy one at a time.
-- Production per second, offline progress (capped at 8 h), technical debt shown as an efficiency %.
-- 3 eras with CSS themes, a progress bar to the next era, and short joke status messages.
-- Upgrade editor page: list, create, edit, delete (needs the admin key).
-- Partial failure: if the catalog is down, coding still works and the shop says "Catalog offline". If progression is down, the game shows "Game server waking up / offline" and the editor still works.
+> **Updated 2026-11-23** (spec v2, ADR-7, ADR-8). The rules are in `docs/spec.md`; this list is the scope.
 
-**Out (never before a submission tag exists):** eras 4–6, prestige, achievements, sound, leaderboards, accounts, an LLM, i18n.
+**In (v1, the core loop):**
+- Start a new game. Its id is kept in `localStorage`; the server stores the real state.
+- Write code by clicking (clicks sent in groups); LoC and cash counters that animate in the browser between syncs.
+- Billing (LoC → cash), 11 staff tiers with hire prices and wages, lay-offs, quiet quitting at $0.
+- 5 stages (Basement → Garage → Coworking Space → Tech Campus → Orbital HQ) with the supervision mechanic: remote 50% until the stage that gives the tier a desk, then 100%.
+- One-time upgrades bought with LoC (click, billing, wages, remote efficiency, tier output).
+- Offline progress (capped at 8 h), exact, including payroll running out while away.
+- Night Shift pixel-art scene that grows with the stages (placeholders first, art as it's ready).
+- Editor page: tiers and upgrades CRUD, stage costs (needs the admin key).
+- Partial failure: if catalog is down, coding, billing and wages still work and buying says "Catalog offline". If progression is down, the game shows "Servers are waking up / offline" and the editor still works.
+
+**Out until v1 is deployed and documented:** contracts and app launches (v2), The Big Exit and Angel Investor Shares (v3), tier special effects, achievements, sound, leaderboards, accounts, an LLM, i18n.
 
 **Nice to have, only once the full MVP is deployed and documented:** a smoke test against the live URL in CD (credited), release tags `v0.x` (credited), Bicep (credited), a canary using revisions (credited), confetti when a new era is reached.
 

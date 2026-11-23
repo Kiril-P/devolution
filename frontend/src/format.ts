@@ -15,3 +15,35 @@ export function formatNumber(value: number): string {
   const truncated = Math.floor(n * 10) / 10;
   return `${sign}${truncated.toFixed(1)}${SUFFIXES[tier]}`;
 }
+
+/** Rates: "11", "1.25", "12.3" below 1 000, then the same suffixes as formatNumber. */
+export function formatRate(value: number): string {
+  const n = Math.abs(value);
+  if (n >= 1000) return formatNumber(value);
+  if (Number.isInteger(value)) return value.toString();
+  return Number(value.toFixed(n < 10 ? 2 : 1)).toString();
+}
+
+/** "$1,280" below a million (cash is what players watch), then "$1.2M". */
+export function formatMoney(value: number): string {
+  const sign = value < 0 ? "−" : "";
+  const n = Math.abs(value);
+  if (n < 1_000_000) return `${sign}$${Math.floor(n).toLocaleString("en-US")}`;
+  return `${sign}$${formatNumber(n)}`;
+}
+
+/** Net cash per second for the header: "+$2.50/s", "−$1.50/s". */
+export function formatCashRate(value: number): string {
+  const sign = value < 0 ? "−" : "+";
+  const n = Math.abs(value);
+  return `${sign}$${n < 1000 ? n.toFixed(2) : formatNumber(n)}/s`;
+}
+
+/** 853.3 → "14:13", 4000 → "1:06:40". */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}

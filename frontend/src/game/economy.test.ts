@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_CATALOG } from "./defaults";
+import {
+  GameRuleError,
+  buyUpgrade,
+  expand,
+  hire,
+  hirePrice,
+  layOff,
+  newGame,
+  rates,
+  settle,
+  toGameState,
+  writeCode,
+  type GameModel,
+} from "./economy";
+
+const tier = (id: string) => DEFAULT_CATALOG.tiers.find((t) => t.id === id)!;
+const upgrade = (id: string) => DEFAULT_CATALOG.upgrades.find((u) => u.id === id)!;
+
+/** The GameState example in spec §6: stage 2, one supervised intern, two remote juniors. */
+function specExample(): GameModel {
+  const g = newGame("g", 0);
+  return {
+    ...g,
+    stage: 2,
+    loc: 2460,
+    cash: 1280,
+    tiers: {
+      intern: {
+        name: "Unpaid Intern",
+        quantity: 1,
+        lps: 1,
+        wage: 0,
+        home_stage: 2,
+        global_mult: 1,
+      },
+      "junior-dev": {
+        name: "Junior Developer",
+        quantity: 2,
+        lps: 10,
+        wage: 3.5,
+        home_stage: 3,
+        global_mult: 1,
+      },
+    },
+  };
+}
+
+describe("rates", () => {
+  it("matches the spec §6 example", () => {
+    const s = toGameState(specExample());
+    expect(s.loc_per_second).toBe(11);
+    expect(s.wages_per_second).toBe(7);
+    expect(s.cash_per_second).toBe(-1.5);
+    expect(s.payroll_runs_out_in).toBeCloseTo(853.3, 1);
+    expect(s.staff.map((r) => r.supervised)).toEqual([true, false]);
+  });
+
+  it("applies upgrades: click, billing, remote and tier multipliers", () => {
+    let g = { ...specExample(), loc: 1e6 };
+    for (const id of [
+      "mech-keyboard",
+      "second-monitor",
+      "invoice-template",
+      "slack-huddles",
+      "stack-overflow",
+    ])
+      g = buyUpgrade(g, upgrade(id));
+    const r = rates(g);
+    expect(r.loc_per_click).toBe(4); // (1 + 1) · 2
+    expect(r.billing_rate).toBe(0.75);
+    expect(r.remote_efficiency).toBe(0.65);
+    expect(r.lps_full).toBeCloseTo(1 + 2 * 10 * 0.65 * 2);
+  });
+
+  it("Mike doubles everyone", () => {
+    const g = specExample();
+    g.tiers.mike = { name: "Mike", quantity: 1, lps: 0, wage: 0, home_stage: 1, global_mult: 2 };
+    expect(rates(g).lps_full).toBe(22);
+  });
+});
+
+describe("settle", () => {
+  it("is exact while payroll holds", () => {
+    const s = settle(specExample(), 100_000);
+    expect(s.loc).toBeCloseTo(2460 + 1100);
+    expect(s.cash).toBeCloseTo(1280 - 150);
+  });
+
+  it("splits at the moment cash runs out, then quiet quits", () => {
+    const g = specExample();
+    const t0 = 1280 / 1.5;
+    const s = settle(g, (t0 + 100) * 1000);
+    expect(s.cash).toBe(0);
+    // juniors drop to 20 %, the unpaid intern keeps going
+    expect(s.loc).toBeCloseTo(2460 + 11 * t0 + (1 + 10 * 0.2) * 100);
+    const state = toGameState(s);
+    expect(state.quiet_quitting).toBe(true);
+    expect(state.cash_per_second).toBe(0);
+    expect(state.payroll_runs_out_in).toBeNull();
+  });
+
+  it("caps offline time at 8 hours", () => {
+    const s = settle(specExample(), 24 * 3600 * 1000);
+    const capped = settle(specExample(), 8 * 3600 * 1000);
+    expect(s.loc).toBe(capped.loc);
+  });
+
+  it("two settles equal one", () => {
+    const once = settle(specExample(), 2_000_000);
+    const twice = settle(settle(specExample(), 700_000), 2_000_000);
+    expect(twice.loc).toBeCloseTo(once.loc, 6);
+    expect(twice.cash).toBeCloseTo(once.cash, 6);
+  });
+});
+
+describe("actions", () => {
+  it("prices match the spec layout ($18 intern, $159 junior)", () => {
+    expect(hirePrice(tier("intern"), 1)).toBe(18);
+    expect(hirePrice(tier("junior-dev"), 2)).toBe(159);
+  });
+
+  it("writes code, clamped to 60 clicks, billed into cash", () => {
+    const g = writeCode(newGame("g", 0), 100);
+    expect(g.loc).toBe(60);
+    expect(g.cash).toBe(30);
+  });
+
+  it("hires, refuses locked and unaffordable tiers", () => {
+    const g = { ...newGame("g", 0), cash: 100 };
+    expect(hire(g, tier("intern")).tiers.intern.quantity).toBe(1);
+    expect(() => hire(g, tier("junior-dev"))).toThrow(GameRuleError);
+    expect(() => hire({ ...g, cash: 1 }, tier("intern"))).toThrow("Not enough cash.");
+  });
+
+  it("lays off without refund", () => {
+    const g = layOff(specExample(), "junior-dev");
+    expect(g.tiers["junior-dev"].quantity).toBe(1);
+    expect(g.cash).toBe(1280);
+    expect(() => layOff(newGame("g", 0), "intern")).toThrow(GameRuleError);
+  });
+
+  it("expands only to the next stage", () => {
+    const g = { ...newGame("g", 0), cash: 600 };
+    expect(expand(g, DEFAULT_CATALOG, 2).stage).toBe(2);
+    expect(() => expand(g, DEFAULT_CATALOG, 3)).toThrow(GameRuleError);
+  });
+});

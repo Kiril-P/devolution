@@ -1,62 +1,1510 @@
-:root {
-  --bg: #1d1a24;
-  --panel: #2a2533;
-  --text: #f3ead8;
-  --muted: #a89f8f;
-  --ok: #6fbf73;
-  --warn: #e8b04b;
-  --bad: #d9604c;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  color: var(--text);
-  background: var(--bg);
+/*
+ * Night Shift UI (spec §9). The scene fills the window; the UI floats over it as pixel
+ * "OS windows" built from the 9-slice kit in assets/ui (art/ui/README.md). Every size is a
+ * multiple of --px, the UI pixel (2 or 3 screen px), so chrome and text sit on the same
+ * crisp grid as the art. Text uses three sizes only: label (8), body (10), digits (12).
+ * Colours come from theme/palette.css.
+ */
+
+/* Devo bitmap fonts (art/fonts): every font pixel is a square on a 100-unit grid, so at
+   font-size = em × --px each one lands on exactly one UI pixel. Use only those sizes. */
+@font-face {
+  font-family: "Devo Body";
+  src: url("./assets/fonts/devo-body.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Devo Label";
+  src: url("./assets/fonts/devo-label.woff2") format("woff2");
+  font-display: block;
+}
+@font-face {
+  font-family: "Devo Digits";
+  src: url("./assets/fonts/devo-digits.woff2") format("woff2");
+  font-display: block;
 }
 
+:root {
+  --px: 2px;
+  --font-label: "Devo Label", ui-monospace, monospace;
+  --font-body: "Devo Body", ui-monospace, monospace;
+  --font-digits: "Devo Digits", "Devo Body", ui-monospace, monospace;
+  --t-label: calc(var(--px) * 8);
+  --t-body: calc(var(--px) * 10);
+  --t-digits: calc(var(--px) * 12);
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
 body {
   margin: 0;
   background: var(--bg);
 }
 
-.app {
-  max-width: 640px;
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: var(--px) solid var(--cyan-3);
+  outline-offset: var(--px);
+}
+
+.muted {
+  color: var(--beige-2);
+}
+.loc {
+  color: var(--loc);
+}
+.money {
+  color: var(--money);
+}
+.good {
+  color: var(--good);
+}
+.bad {
+  color: var(--bad);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.icon {
+  width: calc(var(--px) * 12);
+  height: calc(var(--px) * 12);
+  image-rendering: pixelated;
+  flex: none;
+  vertical-align: middle;
+}
+
+.icon--text {
+  display: inline-grid;
+  place-items: center;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-2);
+}
+
+/* ---- the game frame --------------------------------------------------- */
+
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-size: var(--t-body);
+  line-height: 1;
+  cursor:
+    url("./assets/ui/cursor.png") 0 0,
+    default;
+}
+
+.game button:not(:disabled),
+.game summary {
+  cursor:
+    url("./assets/ui/cursor-hand.png") 6 1,
+    pointer;
+}
+
+.stage-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--night-0);
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 80% 80% at 50% 45%,
+    transparent 60%,
+    color-mix(in srgb, var(--night-0) 65%, transparent) 100%
+  );
+}
+
+.game--transition .stage-view {
+  animation: shake 0.45s steps(6) 0.15s;
+}
+
+@keyframes shake {
+  20% {
+    transform: translate(calc(var(--px) * 2), 0);
+  }
+  40% {
+    transform: translate(calc(var(--px) * -2), var(--px));
+  }
+  60% {
+    transform: translate(var(--px), calc(var(--px) * -1));
+  }
+  80% {
+    transform: translate(calc(var(--px) * -1), 0);
+  }
+}
+
+/* Quiet quitting: the room loses its colour and the lights stutter. */
+.game--quiet .scene__canvas {
+  filter: saturate(0.35) brightness(0.8);
+}
+
+.game--quiet .scene__light {
+  animation-duration: 1.7s;
+}
+
+/* ---- windows ---------------------------------------------------------- */
+
+/* 9-slice window: slices 14 7 7 5, title bar on rows 2–11, body from row 14. */
+.win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-style: solid;
+  border-width: calc(var(--px) * 14) calc(var(--px) * 7) calc(var(--px) * 7) calc(var(--px) * 5);
+  border-image: url("./assets/ui/window-active.png") 14 7 7 5 fill stretch;
+  image-rendering: pixelated;
+}
+
+.win__bar {
+  position: absolute;
+  top: calc(var(--px) * -12);
+  left: var(--px);
+  right: 0;
+  height: calc(var(--px) * 10);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.win__title {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-4);
+  text-shadow: var(--px) var(--px) 0 var(--night-0);
+}
+
+.win__buttons {
+  display: flex;
+  margin-right: calc(var(--px) * 3);
+}
+
+.win__lights {
+  width: calc(var(--px) * 13);
+  height: calc(var(--px) * 5);
+  padding: 0;
+  border: 0;
+  background: url("./assets/ui/window-lights.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.win__lights:hover {
+  filter: brightness(1.35);
+}
+
+.win__body {
+  flex: 1;
+  min-height: 0;
+  padding: calc(var(--px) * 2);
+}
+
+/* Bottom dock (mockup B): the windows live along the bottom and never cover the middle of
+   the room. The tab window takes the width, the permit sits on the right. */
+.win--dock {
+  left: calc(var(--px) * 4);
+  right: calc(var(--px) * 158);
+  bottom: calc(var(--px) * 34);
+  height: calc(var(--px) * 92);
+}
+
+.win--dock .win__body {
+  overflow: hidden;
+}
+
+.win--permit {
+  right: calc(var(--px) * 4);
+  bottom: calc(var(--px) * 34);
+  width: calc(var(--px) * 150);
+  height: calc(var(--px) * 92);
+}
+
+/* ---- HUD -------------------------------------------------------------- */
+
+/* 9-slice status strip (hud.png, slices 3 5 6 3): the visible bar ends 2 px before the
+   right and bottom edges, where its hard drop shadow sits. */
+.hud {
+  position: absolute;
+  top: calc(var(--px) * 2);
+  left: calc(var(--px) * 3);
+  right: calc(var(--px) * 1);
+  height: calc(var(--px) * 26);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 12);
+  padding: 0 calc(var(--px) * 5);
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 5) calc(var(--px) * 6) calc(var(--px) * 3);
+  border-image: url("./assets/ui/hud.png") 3 5 6 3 fill stretch;
+  image-rendering: pixelated;
+}
+
+.hud__title {
+  margin: 0 calc(var(--px) * 6) 0 0;
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  color: var(--amber-3);
+}
+
+.hud__counter {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+/* Sunken LCD well for the counters (hud-well.png, slice 1). Digits sit with 2 px of glass
+   above the numerals. */
+.hud__well {
+  min-width: calc(var(--px) * 54);
+  padding: var(--px) calc(var(--px) * 3) 0;
+  border-style: solid;
+  border-width: var(--px);
+  border-image: url("./assets/ui/hud-well.png") 1 fill stretch;
+  image-rendering: pixelated;
+  text-align: right;
+}
+
+.hud__num {
+  display: inline-block;
+  font: var(--t-digits) / var(--t-digits) var(--font-digits);
+}
+
+.hud__num.loc {
+  text-shadow: 0 0 calc(var(--px) * 4) color-mix(in srgb, var(--cyan-2) 60%, transparent);
+}
+
+.hud__num.money {
+  text-shadow: 0 0 calc(var(--px) * 4) color-mix(in srgb, var(--amber-2) 60%, transparent);
+}
+
+.hud__rate {
+  font-size: var(--t-body);
+}
+
+.bump {
+  animation: bump 0.2s steps(2);
+}
+
+@keyframes bump {
+  0% {
+    transform: translateY(calc(var(--px) * -1));
+    filter: brightness(1.6);
+  }
+}
+
+.hud__alarm {
+  margin: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  padding: var(--px) calc(var(--px) * 4);
+  color: var(--bad);
+  background: var(--wine-0);
+  box-shadow: 0 0 0 var(--px) var(--wine-2);
+  animation: blink 1.2s steps(2) infinite;
+}
+
+.hud__alarm b {
+  font: var(--t-digits) / 1 var(--font-digits);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* "Payroll bounced" alarm plate (banner-quiet.png, slices 7 9 9 7, hazard tape in the
+   corners). Centred with auto margins, not a -50% transform, so it stays on whole pixels. */
+.banner {
+  position: absolute;
+  top: calc(var(--px) * 32);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 2);
   margin: 0 auto;
-  padding: 48px 16px;
+  padding: 0 calc(var(--px) * 4);
+  border-style: solid;
+  border-width: calc(var(--px) * 7) calc(var(--px) * 9) calc(var(--px) * 9) calc(var(--px) * 7);
+  border-image: url("./assets/ui/banner-quiet.png") 7 9 9 7 fill stretch;
+  image-rendering: pixelated;
+  color: var(--ivory);
+  white-space: nowrap;
 }
 
-h1 {
+.banner__title {
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  color: var(--amber-4);
+}
+
+/* ---- scene ------------------------------------------------------------ */
+
+.scene__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  image-rendering: pixelated;
+  background: var(--night-2);
+}
+
+.sprite {
+  position: absolute;
+  display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sprite--placeholder {
+  display: grid;
+  place-items: center;
+  outline: 1px dashed var(--dusk-3);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--dusk-1) 55%, transparent);
+  color: var(--beige-1);
+  font:
+    6px/1.2 ui-monospace,
+    monospace;
+  text-align: center;
+}
+
+.scene__bg.sprite--placeholder {
+  background: linear-gradient(var(--night-3) 0 70%, var(--dusk-0) 70%);
+  font-size: 10px;
+}
+
+.scene__light {
+  top: 0;
+  left: 0;
+  width: 480px;
+  height: 270px;
+  mix-blend-mode: screen;
+  animation: flicker 7s steps(1) infinite;
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  31% {
+    opacity: 0.86;
+  }
+  32% {
+    opacity: 1;
+  }
+  63% {
+    opacity: 0.93;
+  }
+  64% {
+    opacity: 1;
+  }
+  64.8% {
+    opacity: 0.8;
+  }
+  65.5% {
+    opacity: 1;
+  }
+}
+
+.scene__fg {
+  top: 0;
+  left: 0;
+  width: 480px;
+  height: 270px;
+}
+
+.scene__founder {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.scene__founder:active {
+  transform: translateY(1px);
+}
+
+.scene__founder:focus-visible {
+  outline: 1px solid var(--cyan-3);
+  outline-offset: 1px;
+}
+
+/* Anything just bought: drops in from a few pixels up (scene pixels, so it stays crisp). */
+.scene__item {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scene__item--new {
+  animation: drop-in 0.4s steps(4) both;
+}
+
+@keyframes drop-in {
+  0% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Looping sprite strips from the props manifest: --w frame width, --n frames, --dur. */
+.anim--loop {
+  animation: anim-strip var(--dur) steps(var(--n)) infinite;
+}
+
+@keyframes anim-strip {
+  to {
+    background-position-x: calc(var(--w) * var(--n) * -1);
+  }
+}
+
+/* The purchase sparkle plays once over the new thing, then hides. */
+.scene__sparkle {
+  z-index: 1;
+  animation:
+    anim-strip var(--dur) steps(var(--n)) forwards,
+    sparkle-hide 1ms linear var(--dur) forwards;
+}
+
+@keyframes sparkle-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* "+N" over a station row whose slots are full. Label font at its own em (8 scene px). */
+.scene__more {
+  position: absolute;
+  padding: 1px 2px 0;
+  font: 8px / 8px var(--font-label);
+  color: var(--ivory);
+  background: var(--night-0);
+  box-shadow: 0 0 0 1px var(--amber-2);
+  pointer-events: none;
+}
+
+/* Video tiles on the TV: one per remote hire. */
+.tile {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--night-0);
+  font: 8px / 8px var(--font-label);
+  color: var(--beige-2);
+  pointer-events: auto;
+}
+
+.tile img {
+  position: absolute;
+  inset: 0;
+  width: 10px;
+  height: 10px;
+  image-rendering: pixelated;
+}
+
+.tile--grainy img:first-child {
+  filter: saturate(0.5) brightness(0.85) contrast(1.15);
+}
+
+.tile--talking {
+  box-shadow: 0 0 0 1px var(--good);
+  z-index: 1;
+}
+
+/* Stack Overflow: an orange tab in the corner of every junior's tile. */
+.tile--tab::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 3px;
+  height: 2px;
+  background: var(--amber-2);
+}
+
+.tile--new {
+  animation: tile-on 0.5s steps(3) both;
+}
+
+@keyframes tile-on {
+  0% {
+    transform: scaleY(0.1);
+    filter: brightness(3);
+  }
+}
+
+.tile--more {
+  color: var(--amber-3);
+  background: var(--night-1);
+}
+
+.character {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  background-position-x: var(--from);
+}
+
+.character--idle,
+.character--work,
+.character--slack {
+  animation-name: sheet;
+  animation-iteration-count: infinite;
+}
+
+@keyframes sheet {
+  from {
+    background-position-x: var(--from);
+  }
+  to {
+    background-position-x: var(--to);
+  }
+}
+
+.character--placeholder {
+  animation: none;
+}
+
+.character--placeholder::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--skin-1);
+}
+
+.character--placeholder::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 22px;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px 4px 0 0;
+  background: var(--night-5);
+}
+
+.strip {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Cat: 6 frames of 24×16 (art/sprites/README.md): breathe 0/1, tail flick 2-3-2,
+   ear twitch 4, and now and then wake and stretch 5. One 12 s loop. */
+.scene__cat {
+  animation: cat 12s step-end infinite;
+}
+
+@keyframes cat {
+  0% {
+    background-position-x: 0;
+  }
+  5.8% {
+    background-position-x: -24px;
+  }
+  11.7% {
+    background-position-x: 0;
+  }
+  17.5% {
+    background-position-x: -24px;
+  }
+  23.3% {
+    background-position-x: 0;
+  }
+  29.2% {
+    background-position-x: -24px;
+  }
+  35% {
+    background-position-x: -48px;
+  }
+  36.3% {
+    background-position-x: -72px;
+  }
+  37.6% {
+    background-position-x: -48px;
+  }
+  38.9% {
+    background-position-x: 0;
+  }
+  44.7% {
+    background-position-x: -24px;
+  }
+  50.5% {
+    background-position-x: 0;
+  }
+  56.3% {
+    background-position-x: -96px;
+  }
+  58% {
+    background-position-x: 0;
+  }
+  63.8% {
+    background-position-x: -24px;
+  }
+  69.6% {
+    background-position-x: 0;
+  }
+  75.4% {
+    background-position-x: -24px;
+  }
+  81.2% {
+    background-position-x: 0;
+  }
+  87% {
+    background-position-x: -120px;
+  }
+  97% {
+    background-position-x: 0;
+  }
+}
+
+/* zzz floats while the cat sleeps, and hides while it stretches (same 12 s clock). */
+.scene__zzz {
+  animation:
+    zzz 1.4s steps(4) infinite,
+    zzz-hide 12s step-end infinite;
+}
+
+@keyframes zzz {
+  to {
+    background-position-x: -32px;
+  }
+}
+
+@keyframes zzz-hide {
+  0% {
+    opacity: 1;
+  }
+  87% {
+    opacity: 0;
+  }
+  97% {
+    opacity: 1;
+  }
+}
+
+.scene__steam {
+  animation: steam 0.72s steps(6) infinite;
+}
+
+@keyframes steam {
+  to {
+    background-position-x: -48px;
+  }
+}
+
+.dust__mote {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  background: var(--amber-4);
+  opacity: 0.35;
+  animation: drift linear infinite;
+}
+
+.dust__mote--bright {
+  background: var(--ivory);
+  opacity: 0.6;
+}
+
+@keyframes drift {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(3px, 5px);
+  }
+  50% {
+    transform: translate(-2px, 11px);
+  }
+  75% {
+    transform: translate(2px, 16px);
+  }
+  100% {
+    transform: translate(0, 22px);
+    opacity: 0;
+  }
+}
+
+.burst {
+  position: absolute;
+  pointer-events: none;
+}
+
+.burst__text {
+  position: absolute;
+  left: -6px;
+  top: -10px;
+  font: 8px/1 var(--font-label);
+  color: var(--cyan-3);
+  text-shadow:
+    1px 0 0 var(--night-0),
+    -1px 0 0 var(--night-0),
+    0 1px 0 var(--night-0),
+    0 -1px 0 var(--night-0);
+  white-space: nowrap;
+  animation: rise 0.9s steps(9) forwards;
+}
+
+@keyframes rise {
+  0% {
+    transform: translateY(2px);
+  }
+  20% {
+    transform: translateY(-6px);
+  }
+  100% {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+}
+
+.burst__p {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-repeat: no-repeat;
+  animation: spray 0.8s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+
+.burst__p:not([style*="background-image"]) {
+  width: 2px;
+  height: 2px;
+  background-color: var(--cyan-2);
+}
+
+@keyframes spray {
+  0% {
+    transform: translate(0, 0);
+  }
+  60% {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), calc(var(--dy) + 10px));
+    opacity: 0;
+  }
+}
+
+.scene__dim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--night-0) 50%, transparent);
+  pointer-events: none;
+}
+
+/* Sprites pick up each room's light: a gentle per-stage grade, the light layer drawn a
+   second time over them at low strength, and contact shadows under desks. */
+.scene__actors--1 {
+  filter: brightness(0.92) sepia(0.12) saturate(1.05);
+}
+
+.scene__actors--2 {
+  filter: brightness(0.9) hue-rotate(-6deg) saturate(0.95);
+}
+
+.scene__light--over {
+  opacity: 0.35;
+}
+
+.scene__shadow {
+  width: 56px;
+  height: 6px;
+}
+
+/* Hovering the founder's desk outlines it, one scene pixel wide. */
+.scene__founder:hover {
+  filter: drop-shadow(1px 0 0 var(--cyan-2)) drop-shadow(-1px 0 0 var(--cyan-2))
+    drop-shadow(0 1px 0 var(--cyan-2)) drop-shadow(0 -1px 0 var(--cyan-2));
+}
+
+.burst__text {
+  font-weight: 400;
+}
+
+/* ---- the WRITE CODE keycap ------------------------------------------- */
+
+.key-write {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 6);
+  padding: 0 calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 7) calc(var(--px) * 5) calc(var(--px) * 10) calc(var(--px) * 6);
+  border-image: url("./assets/ui/button-code.png") 7 5 10 6 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--night-0);
+  filter: drop-shadow(0 0 calc(var(--px) * 6) color-mix(in srgb, var(--cyan-2) 45%, transparent));
+}
+
+.key-write:hover {
+  border-image-source: url("./assets/ui/button-code-hover.png");
+}
+
+.key-write:active {
+  border-image-source: url("./assets/ui/button-code-pressed.png");
+  transform: translateY(calc(var(--px) * 3));
+}
+
+.key-write__cap {
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+.key-write__hint {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--cyan-0);
+}
+
+/* ---- buttons ---------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--px) * 2);
+  padding: 0 calc(var(--px) * 2);
+  border-style: solid;
+  border-width: calc(var(--px) * 4) calc(var(--px) * 3) calc(var(--px) * 5) calc(var(--px) * 3);
+  border-image: url("./assets/ui/button.png") 4 3 5 3 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--amber-0);
+  font: var(--t-body) / 1 var(--font-body);
+  white-space: nowrap;
+}
+
+.btn .icon {
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+}
+
+.btn:not(:disabled):hover {
+  border-image-source: url("./assets/ui/button-hover.png");
+}
+
+.btn:not(:disabled):active {
+  border-image-source: url("./assets/ui/button-pressed.png");
+  transform: translateY(calc(var(--px) * 2));
+}
+
+.btn:disabled {
+  border-image-source: url("./assets/ui/button-disabled.png");
+  color: var(--night-5);
+}
+
+.btn:disabled .icon {
+  filter: saturate(0) brightness(0.6);
+}
+
+.btn--danger {
+  color: var(--amber-0);
+}
+
+/* ---- cards (roster and upgrades) -------------------------------------- */
+
+.cards {
+  display: flex;
+  gap: calc(var(--px) * 3);
+  height: 100%;
   margin: 0;
-  letter-spacing: 0.08em;
+  padding: 0 0 calc(var(--px) * 2);
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--night-4) var(--night-1);
+  scroll-snap-type: x proximity;
 }
 
-.tagline {
-  color: var(--muted);
+/* Raised card (card.png, slices 2 2 3 2; 1 px hard shadow at the bottom). */
+.card {
+  position: relative;
+  flex: none;
+  width: calc(var(--px) * 124);
+  display: grid;
+  grid-template-columns: calc(var(--px) * 32) minmax(0, 1fr);
+  grid-template-rows: min-content min-content 1fr min-content;
+  align-self: start;
+  grid-template-areas:
+    "pic name"
+    "pic badge"
+    "pic rates"
+    "buy buy";
+  gap: calc(var(--px) * 2) calc(var(--px) * 4);
+  padding: calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 2) calc(var(--px) * 2) calc(var(--px) * 3);
+  border-image: url("./assets/ui/card.png") 2 2 3 2 fill stretch;
+  image-rendering: pixelated;
+  scroll-snap-align: start;
+}
+
+.card:hover,
+.card:focus-within {
+  border-image-source: url("./assets/ui/card-hover.png");
+}
+
+/* Locked plate (card-locked.png, slices 4 4 5 4, rivets in the corners). */
+.card--locked {
+  padding: var(--px);
+  border-width: calc(var(--px) * 4) calc(var(--px) * 4) calc(var(--px) * 5);
+  border-image: url("./assets/ui/card-locked.png") 4 4 5 4 fill stretch;
+}
+
+.card--locked:hover,
+.card--locked:focus-within {
+  border-image-source: url("./assets/ui/card-locked.png");
+}
+
+/* Affordable: a lit amber top edge, one UI pixel, inside the frame. */
+.card--ready::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--px) * -1);
+  left: 0;
+  right: 0;
+  height: var(--px);
+  background: var(--amber-3);
+}
+
+.card--locked .card__lock,
+.card--locked .card__cat,
+.card--locked .card__effect {
+  filter: saturate(0.25) brightness(0.7);
+}
+
+.card--locked .card__name {
+  color: var(--beige-1);
+}
+
+.card__pic {
+  grid-area: pic;
+  position: relative;
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+  display: grid;
+  place-items: center;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  background: var(--night-3);
+}
+
+.card__pic img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.card__pic--locked img {
+  filter: brightness(0);
+  opacity: 0.85;
+}
+
+.card__unknown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: calc(var(--px) * 16) / 1 var(--font-label);
+  color: var(--night-4);
+}
+
+.card__owned {
+  position: absolute;
+  top: calc(var(--px) * 2);
+  right: calc(var(--px) * 3);
+  font: var(--t-digits) / 1 var(--font-digits);
+  color: var(--amber-3);
+  text-shadow: var(--px) var(--px) 0 var(--night-0);
+}
+
+/* × is not in the digits font; set it in the label font so it stays on the grid. */
+.card__x {
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+/* Small navy button (button-small.png, slices 3 2 4 2) over the portrait's corner. */
+.card__layoff {
+  position: absolute;
+  top: calc(var(--px) * 24);
+  left: calc(var(--px) * 2);
+  width: calc(var(--px) * 11);
+  height: calc(var(--px) * 12);
+  padding: 0;
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 2) calc(var(--px) * 4);
+  border-image: url("./assets/ui/button-small.png") 3 2 4 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-label) / calc(var(--px) * 6) var(--font-label);
+  color: var(--ivory);
+}
+
+.card__layoff:not(:disabled):hover {
+  border-image-source: url("./assets/ui/button-small-hover.png");
+  color: var(--red);
+}
+
+.card__layoff:not(:disabled):active {
+  border-image-source: url("./assets/ui/button-small-pressed.png");
+  padding-top: var(--px);
+}
+
+.card__name {
+  grid-area: name;
+  min-height: var(--t-body);
+  padding-right: calc(var(--px) * 14);
+  font-size: var(--t-body);
+  color: var(--ivory);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card .badge {
+  grid-area: badge;
+  justify-self: start;
+}
+
+.card__rates {
+  grid-area: rates;
+  display: flex;
+  gap: calc(var(--px) * 4);
+  align-items: end;
+}
+
+.card__buy {
+  grid-area: buy;
+}
+
+.card__lock {
+  grid-area: buy;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--px) * 2);
+  padding: calc(var(--px) * 2);
+  background: var(--night-1);
+}
+
+/* Upgrade cards: category tag, name, effect, price. */
+.card--upgrade {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min-content min-content 1fr min-content;
+  grid-template-areas:
+    "cat"
+    "name"
+    "effect"
+    "buy";
+}
+
+.card__cat {
+  grid-area: cat;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+.card__catname {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+}
+
+.card--upgrade .card__name {
+  padding-right: 0;
+}
+
+.card__effect {
+  grid-area: effect;
+  color: var(--good);
+}
+
+.card--empty,
+.card--owned {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--px) * 4);
+  color: var(--beige-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: grid;
+  padding: var(--px);
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-0);
+}
+
+.badge {
+  padding: 0 var(--px);
+  border-style: solid;
+  border-width: calc(var(--px) * 3);
+  border-image: url("./assets/ui/badge-supervised.png") 3 fill stretch;
+  image-rendering: pixelated;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--cyan-3);
+  white-space: nowrap;
+}
+
+.badge--remote {
+  border-image-source: url("./assets/ui/badge-remote.png");
+  color: var(--amber-4);
+}
+
+.badge--quiet {
+  border-image-source: url("./assets/ui/badge-quiet.png");
+  color: var(--wine-3);
+}
+
+/* ---- permit and stage path -------------------------------------------- */
+
+.permit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "pic text"
+    "buy buy";
+  gap: calc(var(--px) * 3) calc(var(--px) * 4);
+  align-items: center;
+}
+
+.permit__pic {
+  grid-area: pic;
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 20);
+  height: calc(var(--px) * 20);
+  background: var(--night-0);
+  box-shadow: inset var(--px) var(--px) 0 var(--iron);
+}
+
+.permit__text {
+  grid-area: text;
+  display: grid;
+  gap: calc(var(--px) * 2);
+}
+
+.permit__kicker {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-2);
+}
+
+.permit__name {
+  color: var(--ivory);
+}
+
+.permit__buy {
+  grid-area: buy;
+}
+
+.permit--done {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+/* Stage pips (stage-pip*.png, 16×16, the 12×12 icon at 2,2), 11 px apart, joined by a
+   2 px line on pip rows 8–9: cyan into a reached stage, night-4 otherwise. */
+.path ol {
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--px) * 11);
+  margin: calc(var(--px) * 4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path__pip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 16);
+  height: calc(var(--px) * 16);
+  background: url("./assets/ui/stage-pip.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.path__pip + .path__pip::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--px) * 8);
+  right: 100%;
+  width: calc(var(--px) * 11);
+  height: calc(var(--px) * 2);
+  background: linear-gradient(var(--night-4) 50%, var(--night-0) 50%);
+}
+
+.path__pip--done + .path__pip--done::before,
+.path__pip--done + .path__pip--now::before {
+  background: linear-gradient(var(--cyan-2) 50%, var(--night-0) 50%);
+}
+
+.path__pip--next .icon {
+  filter: saturate(0) brightness(0.55);
+}
+
+.path__pip--done {
+  background-image: url("./assets/ui/stage-pip-done.png");
+}
+
+.path__pip--now {
+  background-image: url("./assets/ui/stage-pip-active.png");
+}
+
+/* ---- taskbar ---------------------------------------------------------- */
+
+.taskbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--px) * 30);
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: 0 calc(var(--px) * 2);
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 2) var(--px);
+  border-image: url("./assets/ui/taskbar.png") 3 2 1 2 fill stretch;
+  image-rendering: pixelated;
+}
+
+/* Taskbar buttons (taskbar-button*.png, slices 2 2 3 2). The logo uses the sunken
+   "active" frame with its amber line, like a start button that is always on. */
+.taskbar__logo,
+.taskbar__item {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  padding: var(--px) calc(var(--px) * 3) 0 var(--px);
+  border-style: solid;
+  border-width: calc(var(--px) * 2) calc(var(--px) * 2) calc(var(--px) * 3);
+  border-image: url("./assets/ui/taskbar-button.png") 2 2 3 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  color: var(--beige-2);
+}
+
+.taskbar__logo,
+.taskbar__item--on {
+  padding-top: calc(var(--px) * 2);
+  padding-bottom: 0;
+  border-image-source: url("./assets/ui/taskbar-button-active.png");
+}
+
+.taskbar__logo {
+  color: var(--amber-3);
+}
+
+.taskbar__items {
+  display: flex;
+  gap: calc(var(--px) * 2);
+}
+
+.taskbar__item:hover {
+  border-image-source: url("./assets/ui/taskbar-button-hover.png");
+  color: var(--ivory);
+}
+
+.taskbar__item--on,
+.taskbar__item--on:hover {
+  border-image-source: url("./assets/ui/taskbar-button-active.png");
+  color: var(--amber-4);
+}
+
+/* The keycap sits in the middle of the taskbar and rises above it. */
+.taskbar__key {
+  align-self: end;
+  margin-bottom: calc(var(--px) * 2);
+}
+
+.taskbar__tray {
+  grid-column: 5;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: var(--px) calc(var(--px) * 4) 0 calc(var(--px) * 2);
+  border-style: solid;
+  border-width: var(--px);
+  border-image: url("./assets/ui/hud-well.png") 1 fill stretch;
+  image-rendering: pixelated;
+  color: var(--beige-2);
+}
+
+.taskbar__clock {
+  font: var(--t-digits) / var(--t-digits) var(--font-digits);
+  color: var(--beige-2);
+}
+
+/* ---- tabs (compact layout) -------------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: var(--px);
+  margin-bottom: calc(var(--px) * 3);
+}
+
+.tabs__tab {
+  flex: 1;
+  padding: 0;
+  border-style: solid;
+  border-width: calc(var(--px) * 5) calc(var(--px) * 3) calc(var(--px) * 2);
+  border-image: url("./assets/ui/tab.png") 5 3 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--night-5);
+}
+
+.tabs__tab--on {
+  border-image-source: url("./assets/ui/tab-active.png");
+  color: var(--amber-4);
+}
+
+/* ---- stats and settings ----------------------------------------------- */
+
+.stats {
+  display: flex;
+  gap: calc(var(--px) * 3);
+  height: 100%;
+  margin: 0;
+  overflow-x: auto;
+}
+
+.stats__row {
+  flex: none;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  gap: calc(var(--px) * 4);
+  min-width: calc(var(--px) * 72);
+  padding: calc(var(--px) * 4);
+  border-style: solid;
+  border-width: calc(var(--px) * 2);
+  border-image: url("./assets/ui/panel.png") 2 fill stretch;
+  image-rendering: pixelated;
+}
+
+.stats__row dt {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.stats__row dd {
+  margin: 0;
+  font: var(--t-body) / 1 var(--font-body);
+  color: var(--ivory);
+}
+
+.stats__row dd.stats__num {
+  font: var(--t-digits) / 1 var(--font-digits);
+}
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: calc(var(--px) * 3) calc(var(--px) * 8);
+  align-content: start;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.settings p {
+  margin: 0;
+  line-height: calc(var(--px) * 12);
+  color: var(--beige-2);
+}
+
+.settings__heading {
+  margin: 0;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
 }
 
 .services {
   list-style: none;
   padding: 0;
+  margin: 0;
   display: grid;
-  gap: 8px;
+  gap: calc(var(--px) * 2);
 }
 
 .service {
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 4px 12px;
+  gap: var(--px) calc(var(--px) * 4);
   align-items: center;
-  padding: 12px 16px;
-  background: var(--panel);
-  border-radius: 6px;
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 2);
+  border-image: url("./assets/ui/panel.png") 2 fill stretch;
+  image-rendering: pixelated;
 }
 
 .service__dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--muted);
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  background: var(--dusk-3);
 }
 
 .service--ok .service__dot {
-  background: var(--ok);
+  background: var(--good);
 }
 .service--degraded .service__dot {
   background: var(--warn);
@@ -67,7 +1515,735 @@ h1 {
 
 .service__url {
   grid-column: 2 / -1;
-  color: var(--muted);
-  font-size: 0.8em;
+  color: var(--beige-1);
   overflow-wrap: anywhere;
+}
+
+/* ---- tooltip ---------------------------------------------------------- */
+
+.tooltip {
+  position: fixed;
+  z-index: 10;
+  transform: translateY(calc(-100% - var(--px) * 5));
+  max-width: calc(var(--px) * 150);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 2);
+  border-image: url("./assets/ui/tooltip.png") 2 fill stretch;
+  image-rendering: pixelated;
+  filter: drop-shadow(calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0));
+  pointer-events: none;
+}
+
+/* The tail's top row sits on the bubble's bottom rim, so the two flow together. */
+.tooltip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--tail, 50%);
+  width: calc(var(--px) * 5);
+  height: calc(var(--px) * 4);
+  margin-left: calc(var(--px) * -2);
+  background: url("./assets/ui/tooltip-tail.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.tooltip p {
+  margin: 0;
+  line-height: calc(var(--px) * 12);
+}
+
+.tooltip__title {
+  margin-bottom: calc(var(--px) * 3) !important;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+.tooltip__line {
+  color: var(--ivory);
+}
+
+.tooltip__line + .tooltip__line {
+  margin-top: calc(var(--px) * 2) !important;
+  color: var(--beige-2);
+}
+
+/* ---- flying coins ----------------------------------------------------- */
+
+.coin {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  animation: coin-x 0.65s linear forwards;
+}
+
+.coin__y {
+  display: block;
+  animation: coin-y 0.65s cubic-bezier(0.2, -0.9, 0.8, 1) forwards;
+}
+
+.coin__img {
+  display: block;
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+  margin: calc(var(--px) * -4) 0 0 calc(var(--px) * -4);
+  background: url("./assets/fx/coin.png") 0 0 / calc(var(--px) * 48) 100% no-repeat;
+  image-rendering: pixelated;
+  animation: coin-spin 0.54s steps(6) infinite;
+}
+
+@keyframes coin-x {
+  to {
+    transform: translateX(var(--dx));
+  }
+}
+
+@keyframes coin-y {
+  to {
+    transform: translateY(var(--dy));
+  }
+}
+
+@keyframes coin-spin {
+  to {
+    background-position-x: calc(var(--px) * -48);
+  }
+}
+
+/* ---- overlays --------------------------------------------------------- */
+
+.transition {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(var(--px) * 5);
+  background: var(--night-0);
+  text-align: center;
+  animation: card 2.8s steps(14) forwards;
+  pointer-events: none;
+}
+
+@keyframes card {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.transition p {
+  margin: 0;
+}
+
+.transition__icon .icon {
+  width: calc(var(--px) * 24);
+  height: calc(var(--px) * 24);
+}
+
+.transition__kicker {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.transition__name {
+  font: calc(var(--px) * 16) / 1 var(--font-label);
+  color: var(--amber-3);
+  text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--wine-1);
+}
+
+.transition__desc {
+  font-size: var(--t-body);
+  color: var(--beige-2);
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--px) * 34);
+  z-index: 9;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: calc(var(--px) * 3) calc(var(--px) * 6);
+  background: var(--wine-0);
+  box-shadow:
+    0 0 0 var(--px) var(--wine-2),
+    calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0);
+  color: var(--ivory);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 100vh;
+  gap: 8px;
+  font: 20px/1 var(--font-body);
+  color: var(--beige-1);
+}
+
+.loading h1 {
+  margin: 0;
+  font: 32px/1 var(--font-label);
+  color: var(--amber-3);
+}
+
+/* ---- compact (phones, small tablets) ---------------------------------- */
+
+.game--compact {
+  position: static;
+  overflow: visible;
+  display: grid;
+  gap: calc(var(--px) * 4);
+  padding-bottom: calc(var(--px) * 10);
+}
+
+.game--compact .hud {
+  position: sticky;
+  z-index: 3;
+  order: 1;
+  height: auto;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 3) calc(var(--px) * 6);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4) calc(var(--px) * 4);
+}
+
+.game--compact .hud__title {
+  display: none;
+}
+
+.game--compact .hud__well {
+  min-width: calc(var(--px) * 40);
+}
+
+.game--compact .hud__alarm {
+  margin: 0;
+}
+
+.game--compact .stage-view {
+  position: relative;
+  inset: auto;
+  order: 2;
+  min-width: 0;
+}
+
+.game--compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.game--compact .key-write__hint {
+  display: none;
+}
+
+.game--compact .banner {
+  position: static;
+  transform: none;
+  order: 3;
+  justify-self: center;
+  white-space: normal;
+}
+
+.game--compact .key-write {
+  order: 4;
+  justify-self: center;
+}
+
+.game--compact .win--permit {
+  order: 5;
+}
+
+.game--compact .win--dock {
+  order: 6;
+}
+
+.game--compact .win--permit,
+.game--compact .win--dock {
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0 calc(var(--px) * 4);
+}
+
+.game--compact .cards,
+.game--compact .stats {
+  flex-wrap: wrap;
+  overflow: visible;
+  height: auto;
+}
+
+.game--compact .card {
+  width: 100%;
+}
+
+.game--compact .settings {
+  grid-template-columns: 1fr;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character,
+  .strip,
+  .scene__light,
+  .dust__mote,
+  .hud__alarm,
+  .burst,
+  .coin,
+  .coin *,
+  .game--transition .stage-view {
+    animation: none !important;
+  }
+  .coin,
+  .scene__sparkle {
+    display: none;
+  }
+  .scene__item--new,
+  .tile--new {
+    animation: none !important;
+  }
+}
+
+/* ==== a living room ======================================================= */
+
+/* Camera moves (punch-in on a purchase, a new stage) step instead of gliding, so the
+   pixels never smear. */
+.scene__canvas {
+  transition: transform 0.36s steps(4);
+}
+
+/* Rooms bigger than the view drift slowly to show the rest, one scene pixel a step. */
+.scene__canvas--pan {
+  animation: pan 36s steps(var(--pan-steps)) infinite alternate;
+}
+
+@keyframes pan {
+  0%,
+  12% {
+    translate: 0 0;
+  }
+  88%,
+  100% {
+    translate: var(--pan-x) var(--pan-y);
+  }
+}
+
+.scene__actors--3 {
+  filter: brightness(0.92) hue-rotate(-4deg) saturate(0.95);
+}
+
+.scene__actors--4 {
+  filter: brightness(0.94) saturate(0.95);
+}
+
+.scene__actors--5 {
+  filter: brightness(0.93) hue-rotate(6deg) saturate(0.92);
+}
+
+/* A person (character only), so the office can hop without the desks moving. */
+.scene__body {
+  position: absolute;
+  inset: 0;
+}
+
+/* Hover target over a station: shows the person's card. */
+.scene__hit {
+  position: absolute;
+  z-index: 1;
+  pointer-events: auto;
+}
+
+.scene__prop--hover {
+  pointer-events: auto;
+}
+
+.scene__prop--hover:hover,
+.scene__hit:hover ~ .scene__body .character {
+  filter: drop-shadow(1px 0 0 var(--cyan-2)) drop-shadow(-1px 0 0 var(--cyan-2))
+    drop-shadow(0 1px 0 var(--cyan-2)) drop-shadow(0 -1px 0 var(--cyan-2));
+}
+
+/* Payroll bounced: the lights go off desk by desk. When it's paid, they come back on. */
+.scene__canvas--quiet .scene__staff {
+  animation: lights-off 0.3s steps(2) calc(var(--i, 0) * 0.22s) both;
+}
+
+.scene__canvas--recover .scene__staff {
+  animation: lights-on 0.4s steps(3) calc(var(--i, 0) * 0.18s) both;
+}
+
+@keyframes lights-off {
+  to {
+    filter: brightness(0.45) saturate(0.4);
+  }
+}
+
+@keyframes lights-on {
+  0% {
+    filter: brightness(0.45) saturate(0.4);
+  }
+  40% {
+    filter: brightness(1.5);
+  }
+  100% {
+    filter: none;
+  }
+}
+
+.scene__canvas--quiet .prop--hourly-rates,
+.scene__canvas--quiet .prop--ci-pipeline {
+  animation: none;
+  filter: brightness(0.35) saturate(0.2);
+}
+
+/* A milestone: everyone hops twice. Two identical keyframes so each new one restarts. */
+.scene__canvas--cheer-0 .scene__body {
+  animation: cheer-a 0.5s steps(2) calc(var(--i, 0) * 0.05s) 3;
+}
+
+.scene__canvas--cheer-1 .scene__body {
+  animation: cheer-b 0.5s steps(2) calc(var(--i, 0) * 0.05s) 3;
+}
+
+@keyframes cheer-a {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes cheer-b {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* The cat on a walk: moves one scene pixel per step, mirrored when heading left. */
+.scene__roam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.scene__roamcat {
+  position: relative;
+  display: block;
+}
+
+.scene__roamcat--left {
+  transform: scaleX(-1);
+}
+
+/* Speech bubbles (ui/bubble.png, slices 3) with the label font at its own em. */
+.scene__bubble {
+  position: absolute;
+  z-index: 2;
+  padding: 0 1px;
+  border-style: solid;
+  border-width: 3px;
+  border-image: url("./assets/ui/bubble.png") 3 fill stretch;
+  image-rendering: pixelated;
+  font: 8px / 8px var(--font-label);
+  color: var(--night-1);
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+  animation: bubble 3.4s steps(1) both;
+}
+
+.scene__bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 5px;
+  height: 4px;
+  margin-left: -2px;
+  background: url("./assets/ui/bubble-tail.png") 0 0 / 100% 100% no-repeat;
+}
+
+@keyframes bubble {
+  0% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+  4% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Commit messages float up from the CRT and fade. */
+.scene__commit {
+  color: var(--cyan-0);
+  animation: commit 2.2s steps(22) both;
+}
+
+@keyframes commit {
+  0% {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+}
+
+/* Ambient loops: play once per period, move in whole pixels, glow with screen. */
+.amb--screen {
+  mix-blend-mode: screen;
+}
+
+.amb--once {
+  animation: anim-strip var(--dur) steps(var(--n)) forwards;
+}
+
+.amb--move {
+  animation:
+    anim-strip var(--dur) steps(var(--n)) infinite,
+    amb-move var(--mdur) steps(var(--msteps)) forwards;
+}
+
+@keyframes amb-move {
+  0% {
+    translate: 0 0;
+    visibility: visible;
+  }
+  99.9% {
+    translate: var(--dx) var(--dy);
+    visibility: visible;
+  }
+  100% {
+    translate: var(--dx) var(--dy);
+    visibility: hidden;
+  }
+}
+
+/* Milestone plate (ui/banner-milestone.png): same shape as the alarm, gold. */
+.banner--milestone {
+  z-index: 6;
+  border-image-source: url("./assets/ui/banner-milestone.png");
+  animation: milestone 3.4s steps(1) both;
+}
+
+.banner--low {
+  top: calc(var(--px) * 66);
+}
+
+@keyframes milestone {
+  0% {
+    transform: translateY(calc(var(--px) * -8));
+    opacity: 0;
+  }
+  5% {
+    transform: none;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti__bit {
+  position: absolute;
+  top: calc(var(--px) * 40);
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+  background: url("./assets/fx/code-particle.png") calc(var(--frame) * var(--px) * -8) 0 /
+    calc(var(--px) * 64) 100% no-repeat;
+  image-rendering: pixelated;
+  animation: confetti 1.8s steps(18) both;
+}
+
+.confetti__bit--coin {
+  background-image: url("./assets/fx/coin.png");
+  background-size: calc(var(--px) * 48) 100%;
+  background-position: 0 0;
+}
+
+@keyframes confetti {
+  0% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--fx), var(--fy));
+    opacity: 0;
+  }
+}
+
+/* Moving day: a dark stage, a stack of boxes, the founder carrying the cat across. */
+.moving {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(var(--px) * 6);
+  background: var(--night-0);
+  animation: card 3.6s steps(18) forwards;
+  pointer-events: none;
+}
+
+.moving .transition {
+  position: static;
+  background: none;
+  animation: none;
+}
+
+.moving__strip {
+  position: relative;
+  width: calc(160px * var(--s));
+  height: calc(52px * var(--s));
+  overflow: hidden;
+}
+
+.moving__boxes,
+.moving__founder,
+.moving__floor {
+  position: absolute;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.moving__boxes {
+  left: calc(56px * var(--s));
+  bottom: calc(4px * var(--s));
+  width: calc(48px * var(--s));
+  height: calc(32px * var(--s));
+  background-image: url("./assets/fx/moving-boxes.png");
+  background-size: 100% 100%;
+}
+
+.moving__floor {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(4px * var(--s));
+  background: var(--night-2);
+  box-shadow: inset 0 var(--s) 0 var(--night-4);
+}
+
+.moving__walk {
+  position: absolute;
+  left: calc(-32px * var(--s));
+  bottom: calc(4px * var(--s));
+  width: calc(32px * var(--s));
+  height: calc(48px * var(--s));
+  animation: walk-across 3s steps(96) 0.3s both;
+}
+
+.moving__founder {
+  inset: 0;
+  background-image: url("./assets/fx/moving-founder.png");
+  background-size: calc(256px * var(--s)) 100%;
+  animation: walk-cycle 0.8s steps(8) infinite;
+}
+
+@keyframes walk-across {
+  to {
+    transform: translateX(calc(192px * var(--s)));
+  }
+}
+
+@keyframes walk-cycle {
+  to {
+    background-position-x: calc(-256px * var(--s));
+  }
+}
+
+/* A portrait beside the text when hovering someone in the room. */
+.tooltip:has(.tooltip__img) {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  align-items: flex-start;
+}
+
+.tooltip__img {
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.tile__grain {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__canvas,
+  .scene__canvas--pan,
+  .scene__staff,
+  .scene__body,
+  .scene__bubble,
+  .scene__commit,
+  .moving__walk,
+  .moving__founder,
+  .confetti__bit,
+  .banner--milestone {
+    animation: none !important;
+    transition: none !important;
+  }
+  .confetti,
+  .amb--move {
+    display: none;
+  }
+}
+
+/* Nothing pokes through the moving-day screen. */
+.game--transition .tooltip {
+  display: none;
+}
+
+.taskbar__mute {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.taskbar__mute:hover .icon {
+  filter: brightness(1.3);
+}
+
+.taskbar__mute[aria-pressed="true"] .icon {
+  opacity: 0.8;
 }

@@ -14,7 +14,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §2 | Every change via PR approved by another member; no direct push | Branch protection: 1 approval, required checks, no bypass | A | pending |
 | GA §3a | Static UI on Azure Static Web Apps | `frontend/` → SWA `<prefix>-ui` | D/A | pending |
 | GA §3a | One entity with full CRUD | Catalog `upgrades` + editor page | C/E | pending |
-| GA §3a | One feature beyond CRUD | Idle-economy calculation (production, debt, offline progress, eras) + purchase checks across services | B | pending |
+| GA §3a | One feature beyond CRUD | Idle-economy calculation (billing, wages, supervision, quiet quitting, exact offline progress) + purchase checks across services | B | pending |
 | GA §3a | Python FastAPI backend, static frontend | spec §2 | B/C/D | pending |
 | GA §3a | Exactly two services, own container + own DB, HTTP between them | spec §1 | B/C | pending |
 | GA §3a | CORS restricted to UI origin, in code | `CORS_ORIGINS` env + FastAPI CORSMiddleware (AG step 5: **not** ingress CORS) | B/C | pending |
@@ -48,8 +48,8 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | pending |
 | GA §7 | `docs/scrum/` DoD + one file per sprint | | G | pending |
 | GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Everyone adds rows to it in their own PRs | all | pending |
-| GA §7 | Commit tagged `submission` on `main` before deadline | Tue 24 | G | pending |
-| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse on the 24th | all | pending |
+| GA §7 | Commit tagged `submission` on `main` before deadline | hand-in day | G | pending |
+| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse before the Sprint Review (`TODO(team)`: date once the new hand-in date is confirmed) | all | pending |
 | GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending |
 | AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | pending |
 | AG step 8 | UI handles 503 cold start with a clear message | spec §8 | D | pending |

@@ -1,0 +1,83 @@
+# Whole system locally: cp .env.example .env && docker compose up --build
+# progression: http://localhost:8001/health   catalog: http://localhost:8002/health
+
+x-mssql: &mssql
+  # Pinned to a cumulative update (what 2022-latest was on 2026-11-24): a new CU can't
+  # change local SQL Server for some teammates and not others.
+  image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+  platform: linux/amd64 # no arm64 image; Docker Desktop runs it via Rosetta on Apple Silicon
+  environment:
+    ACCEPT_EULA: "Y"
+    MSSQL_PID: Developer
+    MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?copy .env.example to .env}
+  healthcheck:
+    test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 20s
+
+services:
+  # Each database sits on its own network, so only its own service can reach it
+  # (AGENTS.md: never read or write the other service's database).
+  progression-db:
+    <<: *mssql
+    networks: [progression-data]
+    volumes:
+      - progression-db:/var/opt/mssql
+
+  catalog-db:
+    <<: *mssql
+    networks: [catalog-data]
+    volumes:
+      - catalog-db:/var/opt/mssql
+
+  progression:
+    build: ./services/progression
+    networks: [progression-data, services]
+    ports:
+      - "8001:8000"
+    environment:
+      DB_HOST: progression-db
+      DB_PORT: "1433"
+      DB_NAME: progression
+      DB_USER: sa
+      DB_PASSWORD: ${MSSQL_SA_PASSWORD}
+      DB_AUTO_CREATE: "true"
+      CORS_ORIGINS: http://localhost:5173
+      CATALOG_URL: http://catalog:8000
+      CATALOG_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      progression-db:
+        condition: service_healthy
+
+  catalog:
+    build: ./services/catalog
+    networks: [catalog-data, services]
+    ports:
+      - "8002:8000"
+    environment:
+      DB_HOST: catalog-db
+      DB_PORT: "1433"
+      DB_NAME: catalog
+      DB_USER: sa
+      DB_PASSWORD: ${MSSQL_SA_PASSWORD}
+      DB_AUTO_CREATE: "true"
+      CORS_ORIGINS: http://localhost:5173
+      CATALOG_ADMIN_KEY: ${CATALOG_ADMIN_KEY:?copy .env.example to .env}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+
+  # ui: added by #11 (Vite dev server on 5173; CORS_ORIGINS above already allows it).
+
+networks:
+  progression-data:
+  catalog-data:
+  services: # progression → catalog over HTTP
+
+volumes:
+  progression-db:
+  catalog-db:

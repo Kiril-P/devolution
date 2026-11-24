@@ -25,16 +25,6 @@
   background: var(--night-0);
 }
 
-/* Until the scene lands (#15): the stage background, covering the view. */
-.stage-view__backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  image-rendering: pixelated;
-}
-
 .vignette {
   position: absolute;
   inset: 0;

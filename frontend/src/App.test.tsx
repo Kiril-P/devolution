@@ -39,7 +39,7 @@ describe("App", () => {
     expect(screen.getByLabelText("ROSTER.EXE")).toBeTruthy();
   });
 
-  it("writes code, then hires an intern", async () => {
+  it("writes code, then hires an intern who shows up on the TV", async () => {
     render(<App />);
     await screen.findByText("The Basement");
     for (let i = 0; i < 40; i++) fireEvent.click(writeCode());
@@ -48,6 +48,8 @@ describe("App", () => {
       fireEvent.click(hire);
     });
     expect(await screen.findByLabelText("1 hired")).toBeTruthy();
+    // A remote intern is a video tile on the wall TV.
+    expect(document.querySelectorAll(".tile").length).toBe(1);
   });
 
   it("switches windows from the taskbar", async () => {
@@ -58,7 +60,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: /stats/i, pressed: false }));
     expect(await screen.findByLabelText("STATS.TXT")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /settings/i, pressed: false }));
-    expect(await screen.findByText("Start over")).toBeTruthy();
+    expect(await screen.findByText("Save postcard")).toBeTruthy();
   });
 
   it("asks before starting over", async () => {
@@ -85,7 +87,7 @@ describe("App", () => {
     expect(document.querySelector(".chips")).toBeTruthy();
   });
 
-  it("builds the Garage", async () => {
+  it("builds the Garage: moving day, then the new room", async () => {
     localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), cash: 600 }));
     render(<App />);
     await screen.findByText("The Basement");
@@ -93,7 +95,8 @@ describe("App", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
     });
-    expect((await screen.findAllByText("The Garage")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/moving day/i)).toBeTruthy();
+    expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
   });
 
   it("dims the office when payroll has bounced", async () => {

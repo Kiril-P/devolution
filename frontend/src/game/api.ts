@@ -1,0 +1,113 @@
+import { DEFAULT_CATALOG } from "./defaults";
+import * as eco from "./economy";
+import type { Catalog, GameState } from "./types";
+
+/** What the game screen needs from the backend (spec §5, §6). */
+export interface GameApi {
+  readonly kind: "local" | "http";
+  getCatalog(): Promise<Catalog>;
+  load(): Promise<GameState>;
+  code(clicks: number): Promise<GameState>;
+  /** `owned` is the quantity the browser saw (spec §6: 409 stale_quantity otherwise). */
+  hire(tierId: string, owned?: number): Promise<GameState>;
+  layOff(tierId: string, owned?: number): Promise<GameState>;
+  buyUpgrade(upgradeId: string): Promise<GameState>;
+  expand(stage: number): Promise<GameState>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+const STORAGE_KEY = "devolution.localGame.v1";
+
+/**
+ * Runs the spec rules in the browser, so the screen is playable before the services
+ * exist. Same interface as the HTTP client that replaces it (#9, #10).
+ */
+export class LocalGameApi implements GameApi {
+  readonly kind = "local";
+  private game: eco.GameModel;
+
+  constructor(
+    private readonly catalog: Catalog = DEFAULT_CATALOG,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.game = readSaved() ?? eco.newGame(crypto.randomUUID(), this.now());
+  }
+
+  async getCatalog() {
+    return this.catalog;
+  }
+  async load() {
+    return this.run((g) => g);
+  }
+  async code(clicks: number) {
+    return this.run((g) => eco.writeCode(g, clicks));
+  }
+  async hire(tierId: string, owned?: number) {
+    return this.run((g) =>
+      eco.hire(g, this.find(this.catalog.tiers, tierId, "tier_not_found"), owned),
+    );
+  }
+  async layOff(tierId: string, owned?: number) {
+    return this.run((g) => eco.layOff(g, tierId, owned));
+  }
+  async buyUpgrade(upgradeId: string) {
+    return this.run((g) =>
+      eco.buyUpgrade(g, this.find(this.catalog.upgrades, upgradeId, "upgrade_not_found")),
+    );
+  }
+  async expand(stage: number) {
+    return this.run((g) => eco.expand(g, this.catalog, stage));
+  }
+
+  /** Dev helper: start over. */
+  reset() {
+    this.game = eco.newGame(crypto.randomUUID(), this.now());
+    save(this.game);
+  }
+
+  private run(action: (g: eco.GameModel) => eco.GameModel): GameState {
+    const settled = eco.settle(this.game, this.now());
+    try {
+      this.game = action(settled);
+    } catch (e) {
+      this.game = settled;
+      save(this.game);
+      if (e instanceof eco.GameRuleError) throw new ApiError(e.code, e.message, e.status);
+      throw e;
+    }
+    save(this.game);
+    return eco.toGameState(this.game);
+  }
+
+  private find<T extends { id: string }>(items: T[], id: string, code: string): T {
+    const found = items.find((i) => i.id === id);
+    if (!found) throw new ApiError(code, "That doesn't exist any more.", 404);
+    return found;
+  }
+}
+
+function readSaved(): eco.GameModel | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as eco.GameModel) : null;
+  } catch {
+    return null;
+  }
+}
+
+function save(game: eco.GameModel) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
+  } catch {
+    // Private mode or full storage: the game still works, it just won't survive a reload.
+  }
+}

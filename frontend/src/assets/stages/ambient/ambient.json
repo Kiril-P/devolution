@@ -1,0 +1,288 @@
+{
+  "1": [
+    {
+      "file": "1-mouse.png",
+      "x": 213,
+      "y": 16,
+      "w": 13,
+      "h": 8,
+      "frames": 4,
+      "ms": 90,
+      "layer": "back",
+      "blend": "normal",
+      "period": 30000,
+      "move": {
+        "dx": 52,
+        "dy": 0,
+        "duration": 1750
+      }
+    },
+    {
+      "file": "1-pipe-drip.png",
+      "x": 82,
+      "y": 29,
+      "w": 7,
+      "h": 33,
+      "frames": 10,
+      "ms": 90,
+      "layer": "back",
+      "blend": "normal",
+      "period": 7350
+    },
+    {
+      "file": "1-bulb-left.png",
+      "x": 95,
+      "y": 34,
+      "w": 15,
+      "h": 11,
+      "frames": 7,
+      "ms": 330,
+      "layer": "front",
+      "blend": "screen"
+    },
+    {
+      "file": "1-bulb-middle.png",
+      "x": 166,
+      "y": 46,
+      "w": 15,
+      "h": 11,
+      "frames": 8,
+      "ms": 410,
+      "layer": "front",
+      "blend": "screen"
+    },
+    {
+      "file": "1-bulb-right.png",
+      "x": 309,
+      "y": 55,
+      "w": 15,
+      "h": 11,
+      "frames": 7,
+      "ms": 470,
+      "layer": "front",
+      "blend": "screen"
+    }
+  ],
+  "2": [
+    {
+      "file": "2-door-rain.png",
+      "x": 114,
+      "y": 96,
+      "w": 162,
+      "h": 21,
+      "frames": 18,
+      "ms": 100,
+      "layer": "back",
+      "blend": "normal"
+    },
+    {
+      "file": "2-door-spill.png",
+      "x": 121,
+      "y": 186,
+      "w": 140,
+      "h": 2,
+      "frames": 6,
+      "ms": 130,
+      "layer": "back",
+      "blend": "screen"
+    },
+    {
+      "file": "2-door-ripple-left.png",
+      "x": 144,
+      "y": 190,
+      "w": 2,
+      "h": 1,
+      "frames": 6,
+      "ms": 130,
+      "layer": "back",
+      "blend": "screen"
+    },
+    {
+      "file": "2-door-ripple-middle.png",
+      "x": 194,
+      "y": 190,
+      "w": 2,
+      "h": 1,
+      "frames": 6,
+      "ms": 130,
+      "layer": "back",
+      "blend": "screen"
+    },
+    {
+      "file": "2-door-ripple-right.png",
+      "x": 244,
+      "y": 190,
+      "w": 2,
+      "h": 1,
+      "frames": 6,
+      "ms": 130,
+      "layer": "back",
+      "blend": "screen"
+    },
+    {
+      "file": "2-open-n.png",
+      "x": 354,
+      "y": 71,
+      "w": 9,
+      "h": 11,
+      "frames": 9,
+      "ms": 100,
+      "layer": "back",
+      "blend": "normal",
+      "period": 6400
+    },
+    {
+      "file": "2-basement-light.png",
+      "x": 32,
+      "y": 91,
+      "w": 29,
+      "h": 31,
+      "frames": 12,
+      "ms": 270,
+      "layer": "front",
+      "blend": "screen"
+    }
+  ],
+  "3": [
+    {
+      "file": "3-skyline.png",
+      "x": 132,
+      "y": 71,
+      "w": 231,
+      "h": 13,
+      "frames": 12,
+      "ms": 740,
+      "layer": "back",
+      "blend": "normal"
+    },
+    {
+      "file": "3-glass-rain.png",
+      "x": 93,
+      "y": 45,
+      "w": 293,
+      "h": 44,
+      "frames": 18,
+      "ms": 100,
+      "layer": "back",
+      "blend": "normal"
+    },
+    {
+      "file": "3-booth-light.png",
+      "x": 446,
+      "y": 86,
+      "w": 14,
+      "h": 13,
+      "frames": 27,
+      "ms": 125,
+      "layer": "back",
+      "blend": "normal"
+    }
+  ],
+  "4": [
+    {
+      "file": "4-headlights-left.png",
+      "x": 292,
+      "y": 57,
+      "w": 89,
+      "h": 12,
+      "frames": 32,
+      "ms": 75,
+      "layer": "back",
+      "blend": "screen",
+      "period": 20000
+    },
+    {
+      "file": "4-headlights-middle.png",
+      "x": 385,
+      "y": 57,
+      "w": 59,
+      "h": 12,
+      "frames": 32,
+      "ms": 75,
+      "layer": "back",
+      "blend": "screen",
+      "period": 20000
+    },
+    {
+      "file": "4-headlights-right.png",
+      "x": 448,
+      "y": 57,
+      "w": 31,
+      "h": 12,
+      "frames": 32,
+      "ms": 75,
+      "layer": "back",
+      "blend": "screen",
+      "period": 20000
+    },
+    {
+      "file": "4-car-park-rain.png",
+      "x": 292,
+      "y": 32,
+      "w": 187,
+      "h": 37,
+      "frames": 18,
+      "ms": 100,
+      "layer": "back",
+      "blend": "normal"
+    },
+    {
+      "file": "4-badge-led.png",
+      "x": 274,
+      "y": 57,
+      "w": 2,
+      "h": 5,
+      "frames": 7,
+      "ms": 320,
+      "layer": "back",
+      "blend": "normal"
+    }
+  ],
+  "5": [
+    {
+      "file": "5-earth-cities-west.png",
+      "x": 127,
+      "y": 53,
+      "w": 68,
+      "h": 14,
+      "frames": 20,
+      "ms": 720,
+      "layer": "back",
+      "blend": "normal"
+    },
+    {
+      "file": "5-earth-cities-east.png",
+      "x": 271,
+      "y": 44,
+      "w": 51,
+      "h": 18,
+      "frames": 20,
+      "ms": 720,
+      "layer": "back",
+      "blend": "normal"
+    },
+    {
+      "file": "5-sunrise-rim.png",
+      "x": 318,
+      "y": 29,
+      "w": 78,
+      "h": 8,
+      "frames": 20,
+      "ms": 100,
+      "layer": "back",
+      "blend": "screen",
+      "period": 180000
+    },
+    {
+      "file": "5-hull-indicators.png",
+      "x": 447,
+      "y": 74,
+      "w": 27,
+      "h": 2,
+      "frames": 12,
+      "ms": 310,
+      "layer": "back",
+      "blend": "screen"
+    }
+  ]
+}

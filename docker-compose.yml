@@ -1,0 +1,68 @@
+# Whole system locally: cp .env.example .env && docker compose up --build
+# progression: http://localhost:8001/health   catalog: http://localhost:8002/health
+
+x-mssql: &mssql
+  image: mcr.microsoft.com/mssql/server:2022-latest
+  platform: linux/amd64 # no arm64 image; Docker Desktop runs it via Rosetta on Apple Silicon
+  environment:
+    ACCEPT_EULA: "Y"
+    MSSQL_PID: Developer
+    MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?copy .env.example to .env}
+  healthcheck:
+    test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 20s
+
+services:
+  progression-db:
+    <<: *mssql
+    volumes:
+      - progression-db:/var/opt/mssql
+
+  catalog-db:
+    <<: *mssql
+    volumes:
+      - catalog-db:/var/opt/mssql
+
+  progression:
+    build: ./services/progression
+    ports:
+      - "8001:8000"
+    environment:
+      DB_HOST: progression-db
+      DB_PORT: "1433"
+      DB_NAME: progression
+      DB_USER: sa
+      DB_PASSWORD: ${MSSQL_SA_PASSWORD}
+      DB_AUTO_CREATE: "true"
+      CORS_ORIGINS: http://localhost:5173
+      CATALOG_URL: http://catalog:8000
+      CATALOG_TIMEOUT_SECONDS: "2"
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      progression-db:
+        condition: service_healthy
+
+  catalog:
+    build: ./services/catalog
+    ports:
+      - "8002:8000"
+    environment:
+      DB_HOST: catalog-db
+      DB_PORT: "1433"
+      DB_NAME: catalog
+      DB_USER: sa
+      DB_PASSWORD: ${MSSQL_SA_PASSWORD}
+      DB_AUTO_CREATE: "true"
+      CORS_ORIGINS: http://localhost:5173
+      CATALOG_ADMIN_KEY: ${CATALOG_ADMIN_KEY:?copy .env.example to .env}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      catalog-db:
+        condition: service_healthy
+
+volumes:
+  progression-db:
+  catalog-db:

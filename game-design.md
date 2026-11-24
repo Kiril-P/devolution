@@ -1,6 +1,6 @@
 # DEVOLUTION: Game Design (kickoff draft)
 
-> **Superseded (2026-11-23):** the game is now defined by `docs/spec.md` v2 and `game_design_document.md`. Technical debt, the 3 eras and the CSS-only themes below are no longer the plan. Kept for history until the team deletes it.
+> **Superseded (2026-11-23):** the game is now defined by `docs/spec.md` (revision 2) and `game_design_document.md`. Technical debt, the 3 eras and the CSS-only themes below are no longer the plan. Kept for history until the team deletes it.
 >
 > **Early context file (see `KICKOFF.md`).** This is the creative direction from the team's first brainstorm, written down so every member and agent builds the same game. Where it conflicts with `docs/spec.md` (the rules the code must follow) or `plan.md` (scope), **those win**. Each such conflict is marked "→ MVP". Expect to delete or rewrite this file once the game is built and `README.md` describes the real product.
 

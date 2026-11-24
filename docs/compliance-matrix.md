@@ -49,7 +49,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §7 | `docs/scrum/` DoD + one file per sprint | | G | pending |
 | GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Everyone adds rows to it in their own PRs | all | pending |
 | GA §7 | Commit tagged `submission` on `main` before deadline | hand-in day | G | pending |
-| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse on the 24th | all | pending |
+| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse before the Sprint Review (`TODO(team)`: date once the new hand-in date is confirmed) | all | pending |
 | GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending |
 | AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | pending |
 | AG step 8 | UI handles 503 cold start with a clear message | spec §8 | D | pending |

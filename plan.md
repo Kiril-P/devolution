@@ -5,7 +5,7 @@
 
 ## 1. Where we really are
 
-- **Hand-in is in December 2026** (`TODO(team)`: exact date from Blackboard). *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
+- **Hand-in is in December 2026** (`TODO(Kiril)`: the exact date, and who announced the move, where and when, e.g. "announced by <lecturer> on Blackboard on <date>"; plus the new Sprint Review dates). `Group_Assignment.pdf` still says 24 Nov. *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
 - Sprint 0 (4–10 Nov) asked for a repo, a backlog, a Definition of Done and a `docker compose up` skeleton. None of it existed until today.
 - Sprint 1 (11–18 Nov) asked for the skeleton deployed to Azure by the pipeline, plus the first feature end to end. That is not done either.
 - We **do not invent** Sprint 0 and Sprint 1 meetings that didn't happen. `sprint-0.md` and `sprint-1.md` record what really happened, the late start included, plus a retro agreement about it. An honest late start costs less than a made-up one that the git history disproves.
@@ -20,25 +20,25 @@ What was wrong or risky, and what we do instead:
 
 | # | Problem in the handoff | Decision |
 |---|---|---|
-| 1 | Scope fit for a 3-week project, on a late start. | MVP = 3 eras, about 12 seeded upgrades, one game screen, one editor page. No sounds, no art pipeline, no prestige, no achievements, no eras 4–6. |
-| 2 | **Technical debt that piles up over time while you play** makes the production rate change over time. Offline progress then needs an integral, which is hard to test and full of off-by-one bugs. | **Debt is worked out from what you own, not from time.** Each upgrade adds or removes a fixed number of debt points. The production rate stays the same between two actions, so `offline LOC = rate × seconds` is exact. It's still the same idea: "shipping fast creates debt, refactoring pays it back". |
+| 1 | Scope fit for a 3-week project, on a late start. | MVP = the spec rev 2 core loop: 5 stages, 11 tiers, about 16 seeded upgrades, one game screen, one editor page. Night Shift sprite art with placeholder boxes first (ADR-6), never ahead of the pipeline. No sound, no contracts or apps, no prestige, no achievements. |
+| 2 | **Technical debt that piles up over time while you play** makes the production rate change over time. Offline progress then needs an integral, which is hard to test and full of off-by-one bugs. | **Debt is worked out from what you own, not from time.** Each upgrade adds or removes a fixed number of debt points. The production rate stays the same between two actions, so `offline LOC = rate × seconds` is exact. It's still the same idea: "shipping fast creates debt, refactoring pays it back". **→ superseded by spec rev 2 / ADR-3 and ADR-6.** |
 | 3 | One POST for every click. A fast clicker sends 10+ requests a second. That floods the logs (the assignment says to keep log volume low) and the SLO numbers. | The browser **groups clicks** and sends `POST /games/{id}/code {clicks:n}` about every 2 s, and also before a purchase or when the tab closes. The server caps `n` per request. |
 | 4 | A public CRUD editor for the game's economy. Anyone with the URL can delete every upgrade in the middle of the demo. | Write requests (POST/PUT/DELETE) to the catalog need an `X-Admin-Key` header. The key is a GitHub secret passed to the container as an environment variable, and the person using the editor types it in. It is never built into the UI. The assignment allows this as a "simple mechanism". |
 | 5 | SQLAlchemy + Alembic + pyodbc. pyodbc needs the Microsoft ODBC driver installed in the image, which makes the Dockerfile bigger and slower and can break. | **pymssql** (comes as a ready wheel, no ODBC driver), **plain SQL**, and a migration runner of about 40 lines that applies numbered `.sql` files and tracks them in `schema_migrations`. Fewer moving parts, and anyone can explain it at the review. |
 | 6 | `GET /games/{id}/stats` as a separate endpoint. | Cut. The game state response already includes the derived stats. |
-| 7 | "Unlock conditions" were left open-ended. | An unlock condition is **only** `required_era`. Eras come from `total_loc_earned` crossing fixed thresholds. |
+| 7 | "Unlock conditions" were left open-ended. | An unlock condition is **only** `required_era`. Eras come from `total_loc_earned` crossing fixed thresholds. **→ superseded by spec rev 2 / ADR-3 and ADR-6.** |
 | 8 | Many numeric precision worries. | Store LOC as SQL `FLOAT` (64-bit). Whole numbers are exact up to about 9×10^15, far beyond what the MVP reaches. Prices are `ceil`'d. That is simple and documented. |
 | 9 | "Service principal" in the handoff. | The group guide says the identity `sdd-<class>-g<N>-github` **already exists**. We only add the **federated credential** (OIDC) and the GitHub secrets. We don't create a service principal or a resource group, and we don't assign roles. |
-| 10 | Each era having its own visual theme was a large art task. | Eras are **CSS themes only** (palette, font, ASCII/emoji desk art). There are no image assets. |
+| 10 | Each era having its own visual theme was a large art task. | Eras are **CSS themes only** (palette, font, ASCII/emoji desk art). There are no image assets. **→ superseded by spec rev 2 / ADR-3 and ADR-6.** |
 | 11 | The handoff barely covers what happens when a catalog upgrade is changed or deleted after players bought it. | **Snapshot policy** (spec §4): progression keeps a copy of each owned upgrade's effects. Catalog edits only affect purchases made after the edit. A deleted upgrade leaves the shop, but players who own it keep its effect. |
 | 12 | Branch protection on a **private repo of a personal account** needs GitHub Pro. | Check right after the repo is created. If it isn't enforced, either make the repo public (there are no secrets in it) or turn on Pro through the Student Developer Pack. "No direct pushes to main" is graded. |
-| 13 | It listed everything and ranked nothing. | We rank by what the grade depends on: **pipeline + deploy (35%)** comes before game polish. If time runs out, the game ends at era 2 and the pipeline still ships. |
+| 13 | It listed everything and ranked nothing. | We rank by what the grade depends on: **pipeline + deploy (35%)** comes before game polish. If time runs out, the game ends at era 2 and the pipeline still ships. **→ superseded by spec rev 2 / ADR-3 and ADR-6.** |
 
 ## 3. MVP scope (the product)
 
-> **Updated 2026-11-23** (spec v2, ADR-7, ADR-8). The rules are in `docs/spec.md`; this list is the scope.
+> **Updated 2026-11-23** (spec rev 2, ADR-3, ADR-6). The rules are in `docs/spec.md`; this list is the scope.
 
-**In (v1, the core loop):**
+**In (Release 1, the core loop):**
 - Start a new game. Its id is kept in `localStorage`; the server stores the real state.
 - Write code by clicking (clicks sent in groups); LoC and cash counters that animate in the browser between syncs.
 - Billing (LoC → cash), 11 staff tiers with hire prices and wages, lay-offs, quiet quitting at $0.
@@ -49,9 +49,9 @@ What was wrong or risky, and what we do instead:
 - Editor page: tiers and upgrades CRUD, stage costs (needs the admin key).
 - Partial failure: if catalog is down, coding, billing and wages still work and buying says "Catalog offline". If progression is down, the game shows "Servers are waking up / offline" and the editor still works.
 
-**Out until v1 is deployed and documented:** contracts and app launches (v2), The Big Exit and Angel Investor Shares (v3), tier special effects, achievements, sound, leaderboards, accounts, an LLM, i18n.
+**Out until Release 1 is deployed and documented:** contracts and app launches (Release 2), The Big Exit and Angel Investor Shares (Release 3), tier special effects, achievements, sound, leaderboards, accounts, an LLM, i18n.
 
-**Nice to have, only once the full MVP is deployed and documented:** a smoke test against the live URL in CD (credited), release tags `v0.x` (credited), Bicep (credited), a canary using revisions (credited), confetti when a new era is reached.
+**Nice to have, only once the full MVP is deployed and documented:** a smoke test against the live URL in CD (credited), release tags `v0.x` (credited), Bicep (credited), a canary using revisions (credited), confetti when a new stage is reached.
 
 ## 4. Work split
 
@@ -63,7 +63,7 @@ The work is split into **workstreams**, not people, because the team size (3–7
 | **B** | Progression service | `services/progression/` | Yes (game loop) |
 | **C** | Catalog service + shared service template | `services/catalog/`, `docker-compose.yml` | **Yes, first.** C builds the template (health, logging, migrations runner, Dockerfile) and B copies it. |
 | **D** | Frontend: game screen | `frontend/src/game/`, `frontend/` setup | Yes |
-| **E** | Frontend: editor, eras, failure UX | `frontend/src/editor/`, `frontend/src/theme/` | No |
+| **E** | Frontend: editor, stages, failure UX | `frontend/src/editor/`, `frontend/src/theme/` | No |
 | **F** | CI, monitoring, SLO | `.github/workflows/ci.yml`, `monitoring/` | CI is critical, monitoring is not |
 | **G** | Scrum, docs, review | `docs/`, `AI_USAGE.md`, GitHub Project | Ongoing |
 

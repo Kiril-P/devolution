@@ -1,4 +1,5 @@
-FROM python:3.12-slim
+# Pinned: python:3.12-slim as of 2026-11-24 (same tag spec §3 names), by digest.
+FROM python:3.12.16-slim-trixie@sha256:a0e2dd78cc679ddfffea960fe45ecfcff9ac2f68d67917a0edfcde5c2100151b
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

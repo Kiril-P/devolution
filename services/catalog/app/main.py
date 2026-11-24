@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import health
 from app.config import SERVICE_NAME, load_settings
-from app.errors import register_error_handlers
+from app.errors import CatchAllMiddleware, register_error_handlers
 from app.logging_setup import RequestLogMiddleware, configure_logging
 from app.migrate import run_migrations
 
@@ -27,6 +27,8 @@ def create_app(
     app = FastAPI(title=SERVICE_NAME, lifespan=lifespan)
     app.state.db_ping = db_ping or health.default_db_ping(settings)
 
+    # The middleware added last runs first: RequestLog → CORS → CatchAll → routes.
+    app.add_middleware(CatchAllMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

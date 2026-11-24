@@ -32,6 +32,8 @@ docker compose up --build
 ```
 This starts two SQL Server 2022 containers (one per service), then both services. Each service creates its database on first start (`DB_AUTO_CREATE=true`, local only) and applies its migrations. The first start takes about a minute while SQL Server boots. `docker compose down -v` deletes the local data.
 
+Give Docker at least 5 GB of memory (Settings → Resources): each SQL Server needs 2 GB. On Apple Silicon, turn on *Use Rosetta for x86_64/amd64 emulation* (Settings → General); SQL Server has no arm64 image and crashes under QEMU.
+
 The UI (http://localhost:5173) joins compose with #11.
 
 ## Run the tests

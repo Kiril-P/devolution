@@ -1,0 +1,263 @@
+/* ---- cards (roster and upgrades) -------------------------------------- */
+
+.cards {
+  display: flex;
+  gap: calc(var(--px) * 3);
+  height: 100%;
+  margin: 0;
+  padding: 0 0 calc(var(--px) * 2);
+  list-style: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--night-4) var(--night-1);
+  scroll-snap-type: x proximity;
+}
+
+/* Raised card (card.png, slices 2 2 3 2; 1 px hard shadow at the bottom). */
+.card {
+  position: relative;
+  flex: none;
+  width: calc(var(--px) * 124);
+  display: grid;
+  grid-template-columns: calc(var(--px) * 32) minmax(0, 1fr);
+  grid-template-rows: min-content min-content 1fr min-content;
+  align-self: start;
+  grid-template-areas:
+    "pic name"
+    "pic badge"
+    "pic rates"
+    "buy buy";
+  gap: calc(var(--px) * 2) calc(var(--px) * 4);
+  padding: calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 2) calc(var(--px) * 2) calc(var(--px) * 3);
+  border-image: url("../assets/ui/card.png") 2 2 3 2 fill stretch;
+  image-rendering: pixelated;
+  scroll-snap-align: start;
+}
+
+.card:hover,
+.card:focus-within {
+  border-image-source: url("../assets/ui/card-hover.png");
+}
+
+/* Locked plate (card-locked.png, slices 4 4 5 4, rivets in the corners). */
+.card--locked {
+  padding: var(--px);
+  border-width: calc(var(--px) * 4) calc(var(--px) * 4) calc(var(--px) * 5);
+  border-image: url("../assets/ui/card-locked.png") 4 4 5 4 fill stretch;
+}
+
+.card--locked:hover,
+.card--locked:focus-within {
+  border-image-source: url("../assets/ui/card-locked.png");
+}
+
+/* Affordable: a lit amber top edge, one UI pixel, inside the frame. */
+.card--ready::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--px) * -1);
+  left: 0;
+  right: 0;
+  height: var(--px);
+  background: var(--amber-3);
+}
+
+.card--locked .card__lock,
+.card--locked .card__cat,
+.card--locked .card__effect {
+  filter: saturate(0.25) brightness(0.7);
+}
+
+.card--locked .card__name {
+  color: var(--beige-1);
+}
+
+.card__pic {
+  grid-area: pic;
+  position: relative;
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+  display: grid;
+  place-items: center;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  background: var(--night-3);
+}
+
+.card__pic img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.card__pic--locked img {
+  filter: brightness(0);
+  opacity: 0.85;
+}
+
+.card__unknown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: calc(var(--px) * 16) / 1 var(--font-label);
+  color: var(--night-4);
+}
+
+.card__owned {
+  position: absolute;
+  top: calc(var(--px) * 2);
+  right: calc(var(--px) * 3);
+  font: var(--t-digits) / 1 var(--font-digits);
+  color: var(--amber-3);
+  text-shadow: var(--px) var(--px) 0 var(--night-0);
+}
+
+/* × is not in the digits font; set it in the label font so it stays on the grid. */
+.card__x {
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+/* Small navy button (button-small.png, slices 3 2 4 2) over the portrait's corner. */
+.card__layoff {
+  position: absolute;
+  top: calc(var(--px) * 24);
+  left: calc(var(--px) * 2);
+  width: calc(var(--px) * 11);
+  height: calc(var(--px) * 12);
+  padding: 0;
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 2) calc(var(--px) * 4);
+  border-image: url("../assets/ui/button-small.png") 3 2 4 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-label) / calc(var(--px) * 6) var(--font-label);
+  color: var(--ivory);
+}
+
+.card__layoff:not(:disabled):hover {
+  border-image-source: url("../assets/ui/button-small-hover.png");
+  color: var(--red);
+}
+
+.card__layoff:not(:disabled):active {
+  border-image-source: url("../assets/ui/button-small-pressed.png");
+  padding-top: var(--px);
+}
+
+.card__name {
+  grid-area: name;
+  min-height: var(--t-body);
+  padding-right: calc(var(--px) * 14);
+  font-size: var(--t-body);
+  color: var(--ivory);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card .badge {
+  grid-area: badge;
+  justify-self: start;
+}
+
+.card__rates {
+  grid-area: rates;
+  display: flex;
+  gap: calc(var(--px) * 4);
+  align-items: end;
+}
+
+.card__buy {
+  grid-area: buy;
+}
+
+.card__lock {
+  grid-area: buy;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--px) * 2);
+  padding: calc(var(--px) * 2);
+  background: var(--night-1);
+}
+
+/* Upgrade cards: category tag, name, effect, price. */
+.card--upgrade {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min-content min-content 1fr min-content;
+  grid-template-areas:
+    "cat"
+    "name"
+    "effect"
+    "buy";
+}
+
+.card__cat {
+  grid-area: cat;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+.card__catname {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+}
+
+.card--upgrade .card__name {
+  padding-right: 0;
+}
+
+.card__effect {
+  grid-area: effect;
+  color: var(--good);
+}
+
+.card--empty,
+.card--owned {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--px) * 4);
+  color: var(--beige-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: grid;
+  padding: var(--px);
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-0);
+}
+
+.badge {
+  padding: 0 var(--px);
+  border-style: solid;
+  border-width: calc(var(--px) * 3);
+  border-image: url("../assets/ui/badge-supervised.png") 3 fill stretch;
+  image-rendering: pixelated;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--cyan-3);
+  white-space: nowrap;
+}
+
+.badge--remote {
+  border-image-source: url("../assets/ui/badge-remote.png");
+  color: var(--amber-4);
+}
+
+.badge--quiet {
+  border-image-source: url("../assets/ui/badge-quiet.png");
+  color: var(--wine-3);
+}

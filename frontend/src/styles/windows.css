@@ -1,0 +1,78 @@
+/* ---- windows ---------------------------------------------------------- */
+
+/* 9-slice window: slices 14 7 7 5, title bar on rows 2–11, body from row 14. */
+.win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-style: solid;
+  border-width: calc(var(--px) * 14) calc(var(--px) * 7) calc(var(--px) * 7) calc(var(--px) * 5);
+  border-image: url("../assets/ui/window-active.png") 14 7 7 5 fill stretch;
+  image-rendering: pixelated;
+}
+
+.win__bar {
+  position: absolute;
+  top: calc(var(--px) * -12);
+  left: var(--px);
+  right: 0;
+  height: calc(var(--px) * 10);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.win__title {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-4);
+  text-shadow: var(--px) var(--px) 0 var(--night-0);
+}
+
+.win__buttons {
+  display: flex;
+  margin-right: calc(var(--px) * 3);
+}
+
+.win__lights {
+  width: calc(var(--px) * 13);
+  height: calc(var(--px) * 5);
+  padding: 0;
+  border: 0;
+  background: url("../assets/ui/window-lights.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.win__lights:hover {
+  filter: brightness(1.35);
+}
+
+.win__body {
+  flex: 1;
+  min-height: 0;
+  padding: calc(var(--px) * 2);
+}
+
+/* Bottom dock (mockup B): the windows live along the bottom and never cover the middle of
+   the room. The tab window takes the width, the permit sits on the right. */
+.win--dock {
+  left: calc(var(--px) * 4);
+  right: calc(var(--px) * 4);
+  bottom: calc(var(--px) * 34);
+  height: calc(var(--px) * 92);
+}
+
+.win--dock .win__body {
+  overflow: hidden;
+}
+
+/* With the permit open, the tab window makes room for it on the right. */
+.game--permit .win--dock {
+  right: calc(var(--px) * 158);
+}
+
+.win--permit {
+  right: calc(var(--px) * 4);
+  bottom: calc(var(--px) * 34);
+  width: calc(var(--px) * 150);
+  height: calc(var(--px) * 92);
+}

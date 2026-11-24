@@ -8,7 +8,7 @@ import pymssql
 
 from app.config import Settings
 from app.db import connect
-from app.domain.migrations import pending_migrations
+from app.domain.migrations import pending_migrations, split_batches
 
 log = logging.getLogger(__name__)
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
@@ -53,8 +53,10 @@ def run_migrations(settings: Settings) -> list[int]:
         cur = conn.cursor()
         cur.execute(
             "IF OBJECT_ID('schema_migrations') IS NULL "
-            "CREATE TABLE schema_migrations (version INT PRIMARY KEY, "
-            "applied_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME())"
+            "CREATE TABLE schema_migrations ("
+            "version INT NOT NULL CONSTRAINT pk_schema_migrations PRIMARY KEY, "
+            "applied_at DATETIME2 NOT NULL "
+            "CONSTRAINT df_schema_migrations_applied_at DEFAULT SYSUTCDATETIME())"
         )
         conn.commit()
         cur.execute("SELECT version FROM schema_migrations")
@@ -64,7 +66,10 @@ def run_migrations(settings: Settings) -> list[int]:
         for version, name in pending_migrations(files, applied):
             sql = (MIGRATIONS_DIR / name).read_text(encoding="utf-8")
             try:
-                cur.execute(sql)
+                # Each GO-separated batch runs in the same transaction: a failing
+                # file rolls back as a whole.
+                for batch in split_batches(sql):
+                    cur.execute(batch)
                 cur.execute("INSERT INTO schema_migrations (version) VALUES (%d)", (version,))
                 conn.commit()
             except Exception:

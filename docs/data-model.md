@@ -1,6 +1,6 @@
 # Data Model
 
-> **TODO(B, C):** this is the *target* model from `docs/spec.md` §7 (spec v2). Update it so it matches the real migration files once they're merged. The assignment grades whether this file matches the migrations.
+> **TODO(B, C):** this is the *target* model from `docs/spec.md` §7 (spec rev 2). Update it so it matches the real migration files once they're merged. The assignment grades whether this file matches the migrations.
 
 Two databases, one per service. **catalog** holds definitions (what can exist); **progression** holds games (what one player has). There's no foreign key between them: `owned_tiers.tier_id`, `owned_upgrades.upgrade_id` and `games.stage` refer to catalog **by value**, and the owned rows store a copy of the numbers they need (snapshot policy, spec §4.7).
 

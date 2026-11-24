@@ -2,7 +2,7 @@
 
 > Change this file through a PR that the owners of every affected workstream review. Code that disagrees with this spec is a bug in one or the other: fix whichever is wrong, in the same PR.
 >
-> **Version 2 (2026-11-23).** This replaces the first spec (LoC + technical debt, 3 eras, 12 upgrades). The game is now the **core loop** from `game_design_document.md`: lines of code and cash, 11 staff tiers with wages, 5 stages and the supervision mechanic. Contracts, app launches and The Big Exit are later versions (§10). Why: `docs/decisions.md` ADR-7 and ADR-8.
+> **Spec revision 2 (2026-11-23).** This replaces revision 1 (LoC + technical debt, 3 eras, 12 upgrades). The game is now the **core loop** from `game_design_document.md`: lines of code and cash, 11 staff tiers with wages, 5 stages and the supervision mechanic. This is **Release 1**; contracts and app launches (Release 2) and The Big Exit (Release 3) come later (§10). Why: `docs/decisions.md` ADR-3 and ADR-6.
 
 ## 0. The game in one paragraph
 
@@ -36,7 +36,7 @@ You are a tired developer in a basement at night. You click to write code (LoC).
 | Dependencies | `requirements.txt` = runtime only (goes in the image); `requirements-dev.txt` = `-r requirements.txt` + test/lint tools (CI installs this) |
 | Security scan | pip-audit, npm audit (recommended by the assignment) |
 | Frontend | Vite + React + TypeScript, built to static files; eslint + prettier; vitest |
-| Local DB | `mcr.microsoft.com/mssql/server:2022-latest` in compose |
+| Local DB | `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` in compose (pinned to a cumulative update) |
 | Images | `ghcr.io/<owner>/devolution-progression:<sha>`, `ghcr.io/<owner>/devolution-catalog:<sha>`, built with `provenance: false` |
 
 ## 3. Shared conventions (both services)
@@ -63,11 +63,11 @@ In Azure, `DB_PASSWORD` and `CATALOG_ADMIN_KEY` are Container App secrets (`secr
 ```
 `route` is the path template, which is what the SLO query groups by.
 
-**Errors:** every non-2xx response has the body `{"error":"<snake_code>","message":"<human sentence>"}`. A catch-all handler turns unexpected exceptions into `500 {"error":"internal","message":"Something broke on our side."}` and logs the traceback to stderr (not to the client). Validation errors are `422 validation_error`.
+**Errors:** every non-2xx response has the body `{"error":"<snake_code>","message":"<human sentence>"}`. A catch-all handler turns unexpected exceptions into `500 {"error":"internal","message":"Something broke on our side."}` and logs the traceback to stderr (not to the client). It runs inside the CORS middleware, so the browser can read the error. Validation errors are `422 validation_error`. Database connection failures and timeouts (including Azure SQL resume errors 40613, 20002, 20003) return `503 {"error":"db_unavailable","message":"The database is waking up. Try again in a minute."}`; the browser treats it like any other 503 (retry with backoff).
 
 **Migrations:** `services/<svc>/migrations/NNNN_description.sql`, applied in order at startup by `app/migrate.py`. It records applied versions in `schema_migrations(version INT PRIMARY KEY, applied_at DATETIME2)`, applies each file in a transaction, and retries the DB connection with backoff for up to about 90 s (Azure SQL serverless resume, errors 40613 / 20002 / 20003). **Never edit a migration that has been merged. Add a new one.**
 
-**Container:** `python:3.12-slim`, `COPY requirements.txt` then `COPY app/ migrations/` (no `COPY . .`), runs as non-root user `app`, listens on **8000**.
+**Container:** `python:3.12-slim`, pinned to an exact tag and digest, `COPY requirements.txt` then `COPY app/ migrations/` (no `COPY . .`), runs as non-root user `app`, listens on **8000**.
 
 ## 4. Game rules (progression `app/domain/economy.py`, pure functions)
 
@@ -127,6 +127,8 @@ else:                                                  # cash runs out, then qui
 loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = now
 ```
 
+`now` is the progression server's UTC clock (`datetime.now(timezone.utc)`), read once per request inside the transaction; `last_settled_at` is stored as UTC `DATETIME2`. The browser never sends a time.
+
 - **Quiet quitting** is a derived state, not a stored flag: `quiet_quitting = (cash == 0 and net_full < 0)`.
 - While quiet quitting, billing income is smaller than the wages it pays, so cash stays at 0 and no debt builds up. (Proof: `lps_quiet ≤ lps_full`, so `lps_quiet · billing_rate − wages ≤ net_full < 0`.)
 - The way out is to make `net_full ≥ 0`: lay staff off (§4.5), buy a billing, wage or remote-efficiency upgrade with LoC (LoC still trickles in at 20%), or build the next stage so remote staff become supervised. Clicking still writes LoC and bills cash, but that cash drains again at `net_full`.
@@ -136,13 +138,15 @@ loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = now
 
 | Action | Cost | Valid when (else error) | Effect |
 |---|---|---|---|
-| **Write code** `clicks = n` | — | `n` clamped to `0..60` | `Δloc = n · loc_per_click`; `loc`, `total_loc_earned` += Δloc; `cash`, `total_cash_earned` += `Δloc · billing_rate` |
-| **Hire** one unit of tier | `ceil(tier.base_cost · tier.cost_growth ^ owned)` $ | tier exists (`tier_not_found`); `stage ≥ tier.unlock_stage` (`stage_locked`); `max_quantity` null or `owned < max_quantity` (`max_quantity_reached`); `cash ≥ price` (`insufficient_cash`) | `cash −= price`; `owned += 1`; snapshot refreshed (§4.7) |
-| **Lay off** one unit | — | `owned ≥ 1` (`not_owned`) | `owned −= 1`. No refund. Snapshot kept. Needs no catalog call. |
+| **Write code** `clicks = n` | — | `clicks` must be a JSON integer (else `422 validation_error`); values outside `0..60` are clamped, not rejected | `Δloc = n · loc_per_click`; `loc`, `total_loc_earned` += Δloc; `cash`, `total_cash_earned` += `Δloc · billing_rate` |
+| **Hire** one unit of tier | `ceil(round(tier.base_cost · tier.cost_growth ^ owned, 6))` $ (the `round` drops float noise such as `110.00000000000001`) | the request's `owned` equals the stored quantity (`stale_quantity`, so a retry or double click can't buy twice); tier exists (`tier_not_found`); `stage ≥ tier.unlock_stage` (`stage_locked`); `max_quantity` null or `owned < max_quantity` (`max_quantity_reached`); `cash ≥ price` (`insufficient_cash`) | `cash −= price`; `owned += 1`; snapshot refreshed (§4.7) |
+| **Lay off** one unit | — | the request's `owned` equals the stored quantity (`stale_quantity`); `owned ≥ 1` (`not_owned`) | `owned −= 1`. No refund. Snapshot kept. Needs no catalog call. |
 | **Buy upgrade** (one-time) | `upgrade.cost_loc` LoC | upgrade exists (`upgrade_not_found`); not owned (`already_owned`); `stage ≥ upgrade.required_stage` (`stage_locked`); `loc ≥ cost` (`insufficient_loc`) | `loc −= cost`; row added with a snapshot of its effect |
 | **Expand** to the next stage | `stage.cost` $ | request says `stage = current + 1` (`stale_stage`, so a double click can't buy twice); that stage exists (`stage_not_found`; there is no stage 6); `cash ≥ cost` (`insufficient_cash`) | `cash −= cost`; `stage += 1`. Tiers with `home_stage ≤ stage` become supervised. |
 
 Settle first, then validate, then apply, all in one transaction. Prices never depend on anything the browser sends.
+
+For **Expand**, the body's `stage` must be `current + 1`; anything else is `409 stale_stage` **before** catalog is called (from a plain, unlocked read of the game), so stage 7 from stage 2 is `stale_stage`, not `stage_not_found`. `stale_stage` is checked again inside the transaction.
 
 ### 4.6 Upgrade effects
 
@@ -251,17 +255,17 @@ DELETE is a hard delete (progression's snapshots keep owned copies working).
 | POST | `/games` | | 201 `GameState` |
 | GET | `/games/{id}` | | 200 `GameState` (settled) · 404 `game_not_found` |
 | POST | `/games/{id}/code` | `{"clicks": int}` | 200 `GameState` |
-| POST | `/games/{id}/hires` | `{"tier_id": str}` | 200 · 404 `tier_not_found` · 409 `stage_locked` / `max_quantity_reached` / `insufficient_cash` · 503 `catalog_unavailable` |
-| POST | `/games/{id}/layoffs` | `{"tier_id": str}` | 200 · 409 `not_owned` |
+| POST | `/games/{id}/hires` | `{"tier_id": str, "owned": int}` | 200 · 404 `tier_not_found` · 409 `stale_quantity` / `stage_locked` / `max_quantity_reached` / `insufficient_cash` · 503 `catalog_unavailable` |
+| POST | `/games/{id}/layoffs` | `{"tier_id": str, "owned": int}` | 200 · 409 `stale_quantity` / `not_owned` |
 | POST | `/games/{id}/upgrades` | `{"upgrade_id": str}` | 200 · 404 `upgrade_not_found` · 409 `already_owned` / `stage_locked` / `insufficient_loc` · 503 `catalog_unavailable` |
 | POST | `/games/{id}/expansions` | `{"stage": int}` | 200 · 404 `stage_not_found` · 409 `stale_stage` / `insufficient_cash` · 503 `catalog_unavailable` |
 
-Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown id.
+Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown id. Request bodies validate `tier_id` / `upgrade_id` against `^[a-z0-9-]{2,40}$` and `stage` as `1..255` (`422 validation_error`) before any catalog call, and the id is URL-encoded into the catalog path. `owned` in hires and lay-offs is the quantity the browser saw; the browser never retries a 409, it refreshes from the response. `POST /code` is not idempotent: on a network error the browser drops that batch rather than resending it.
 
 `GameState`:
 ```json
 {"id":"uuid","stage":2,
- "loc":2460.0,"cash":1280.0,"total_loc_earned":9120.0,"total_cash_earned":4400.0,
+ "loc":9070.0,"cash":1280.0,"total_loc_earned":9120.0,"total_cash_earned":4560.0,
  "loc_per_click":2.0,"loc_per_second":11.0,"cash_per_second":-1.5,
  "billing_rate":0.5,"wages_per_second":7.0,"remote_efficiency":0.5,
  "quiet_quitting":false,"payroll_runs_out_in":853.3,
@@ -273,9 +277,13 @@ Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown i
 - `loc_per_second` and `cash_per_second` are the rates **right now**: `lps_quiet` and `0` while quiet quitting, otherwise `lps_full` and `net_full`.
 - `payroll_runs_out_in` is seconds until cash hits 0 at the current rates (`cash / −net_full`), or `null` when `net_full ≥ 0` or already quiet quitting.
 - `staff[].loc_per_second` already includes efficiency, upgrades, Mike and quiet quitting.
+- `staff[]` lists owned tiers with `quantity > 0` only, sorted by `tier_id`; the browser re-sorts by catalog `display_order`. `staff[].wages_per_second = quantity · wage · Π wage_mult`, so the rows add up to `wages_per_second`.
+- Numbers are unrounded floats; the browser formats them (§8). The example shows 853.3 for brevity.
+- `server_time` is the new `last_settled_at`, for information only (see §8 Behaviour).
+- How the example adds up: LoC is only spent on upgrades (`mech-keyboard`, 50), so `loc = 9120 − 50`. Every LoC was billed at 0.5, so `total_cash_earned = 4560`; cash = 4560 − 500 (Garage) − 15 − 120 − 138 (hires) − 2507 (wages paid) = 1280.
 
 **Buying (hire, upgrade, expansion) is concurrency-safe:**
-1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout, **outside** the DB transaction. Timeout, connection error or 5xx → `503 catalog_unavailable`. 404 → the matching `*_not_found`.
+1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout, **outside** the DB transaction. 404 → the matching `*_not_found`. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model) → `503 catalog_unavailable`.
 2. `BEGIN TRAN`; `SELECT … FROM games WITH (UPDLOCK, ROWLOCK) WHERE id=@id`; settle; validate; apply; `COMMIT`.
 3. Two purchases at once on the same game run one after the other because of `UPDLOCK`, so cash or LoC can't be spent twice. Write a test for this.
 
@@ -305,7 +313,7 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 **Game screen layout** (desktop; below 900 px wide the panels stack: header, scene, permit card, panel tabs, stage path):
 
 ```
-┌ DEVOLUTION ───── LoC 2.4K ─── $1,280 ─── +11 LoC/s · −$1.50/s ─────────────┐
+┌ DEVOLUTION ───── LoC 9.0K ─── $1,280 ─── +11 LoC/s · −$1.50/s ─────────────┐
 │                                         │ [Roster] [Upgrades] [Stats] [⚙]  │
 │        SCENE (stage art, §9)            │ Role         Owned  LoC/s  Wage  │
 │   click the founder's desk = write code │ Unpaid Intern  1     1    $0/s   │
@@ -323,12 +331,14 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 - **Write code:** clicking the founder's desk in the scene (and a visible **WRITE CODE** button for keyboard and touch; Space also works). Each click shows `+N LoC` locally at once.
 - **Roster tab:** all tiers in `display_order`. Locked tiers show the stage that unlocks them. Owned tiers show a **Remote 50%** (amber) or **Supervised 100%** (teal) badge, their LoC/s and wage, a Hire button with the next price, and a small Lay off action.
 - **Upgrades tab:** affordable and upcoming upgrades by category, priced in LoC; owned ones collapse into a list.
-- **Permit card:** the next stage, its cost, and which tiers it gives a desk. At stage 5 it shows "Nothing left to build." (The Big Exit takes this spot in v3.)
+- **Permit card:** the next stage, its cost, and which tiers it gives a desk. At stage 5 it shows "Nothing left to build." (The Big Exit takes this spot in Release 3.)
 - **Quiet quitting:** a banner ("Payroll bounced. Your team is quietly quitting."), the scene dims, paid staff switch to their slacking frame, and the roster badges show 20%.
 
 **Behaviour:**
-- Counters animate locally from the last `GameState` (`loc_per_second`, `cash_per_second`, and the switch to quiet quitting at `payroll_runs_out_in`). Every server response resets them to the server's values.
+- Counters animate locally from the last `GameState` (`loc_per_second`, `cash_per_second`, and the switch to quiet quitting at `payroll_runs_out_in`), counting from the moment the response **arrived** (`performance.now()`), never from `server_time` against the browser's own clock. Every server response resets them to the server's values.
 - Clicks are grouped and sent every 2 s, before any purchase, and on `visibilitychange`/`pagehide`.
+- At most one request per game is in flight. A purchase first flushes pending clicks and **awaits** that response, then sends the purchase.
+- The server applies a click batch at request time, after settling (§4.5). The browser adds click LoC and cash to its counters at once and accepts that, near a payroll bounce, the server's values (which win) can be lower by up to one batch interval of production.
 - Displayed prices use the same formula as the server, but the server decides (it returns 409 when the browser's numbers are stale).
 - The game id lives in `localStorage`. The last good `GET /catalog` response is kept in `localStorage` as a **display cache only**, so the roster still renders when catalog is down; Hire, Upgrade and Expand are then disabled with "Catalog offline".
 - Cold start: a `fetch` that fails, or a `503`, shows "Servers are waking up (≈30–60 s)…" and retries with backoff. Never a blank screen or a stack trace.
@@ -336,11 +346,11 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 
 ## 9. Visual direction and art contract
 
-**Direction: Night Shift.** 16-bit pixel art at night: midnight-blue rooms, amber desk lamps, cyan CRT glow, rain on the windows. Chill and cozy, but quietly bleak: the company grows, the founder still sits at the same beige CRT, and the black cat is the only one who stays. Reference: `dist/devolution-direction-pick/night-shift/`.
+**Direction: Night Shift.** 16-bit pixel art at night: midnight-blue rooms, amber desk lamps, cyan CRT glow, rain on the windows. Chill and cozy, but quietly bleak: the company grows, the founder still sits at the same beige CRT, and the black cat is the only one who stays.
 
 **UI chrome is HTML/CSS, not images.** Dark navy panels, ivory monospace text, amber for money and warnings, teal for supervised and positive, red for losses. All colours are CSS variables in `frontend/src/theme/palette.css`; nothing else hard-codes a colour.
 
-**Copy tone:** short, dry, slightly hopeless. "Writes code. Mostly comments." · "Approves its own pull requests." · "Mike." No exclamation marks except "Viral!" (v2).
+**Copy tone:** short, dry, slightly hopeless. "Writes code. Mostly comments." · "Approves its own pull requests." · "Mike." No exclamation marks except "Viral!" (Release 2).
 
 **The scene:**
 - A fixed canvas of **480 × 270 native pixels**, scaled up by a whole number (`image-rendering: pixelated`). It never stretches by a fraction; extra space is letterboxed in the panel colour.
@@ -361,10 +371,10 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 
 Art that isn't ready yet uses a labelled placeholder box of the right size, so code never waits for art. Source files (`.aseprite`, generation prompts, cleanup scripts) live in `art/`, not in `frontend/`. Log every AI-generated asset in `AI_USAGE.md`.
 
-## 10. Later versions (not in v1: don't build before v1 is deployed and documented)
+## 10. Later releases (not in Release 1: don't build before Release 1 is deployed and documented)
 
-New tables and endpoints come as **new migrations** and **additions** to this spec; v1 contracts don't change.
+New tables and endpoints come as **new migrations** and **additions** to this spec; Release 1 contracts don't change.
 
-- **v2 — Contracts and apps.** *Client contracts:* spend LoC on a job, get a fixed cash payout after a fixed time; the safe way out of quiet quitting. *Own apps:* spend LoC to launch; a seeded roll decides flop / success / viral; viral income decays over time. Tier specials arrive here: Senior 10x boosts Juniors, Scrum Team adds contract slots, AI Copilot charges an API fee per launch, Agent Swarm auto-completes small contracts, Quantum improves launch odds, Alien Freelancer wants Stardust, Singularity Core launches viral apps. Decaying income makes rates change over time, so v2 needs its own exact-settle design before coding.
-- **v3 — The Big Exit.** At Orbital HQ, sell the company: reset LoC, cash, staff, upgrades and stage; gain Angel Investor Shares from `total_cash_earned`; shares give permanent bonuses. Needs a `prestige` column and a shares formula.
+- **Release 2: contracts and apps.** *Client contracts:* spend LoC on a job, get a fixed cash payout after a fixed time; the safe way out of quiet quitting. *Own apps:* spend LoC to launch; a seeded roll decides flop / success / viral; viral income decays over time. Tier specials arrive here: Senior 10x boosts Juniors, Scrum Team adds contract slots, AI Copilot charges an API fee per launch, Agent Swarm auto-completes small contracts, Quantum improves launch odds, Alien Freelancer wants Compute Credits, Singularity Core launches viral apps. Decaying income makes rates change over time, so Release 2 needs its own exact-settle design before coding.
+- **Release 3: The Big Exit.** At Orbital HQ, sell the company: reset LoC, cash, staff, upgrades and stage; gain Angel Investor Shares from `total_cash_earned`; shares give permanent bonuses. Needs a `prestige` column and a shares formula.
 - **Polish:** a night/day palette toggle, sound, more stages, achievements.

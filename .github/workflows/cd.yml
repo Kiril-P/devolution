@@ -32,6 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Lowercase image owner
+        id: image-owner
+        run: |
+          image_owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "IMAGE_OWNER=$image_owner" >> "$GITHUB_ENV"
+          echo "value=$image_owner" >> "$GITHUB_OUTPUT"
+
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
@@ -48,7 +55,7 @@ jobs:
           context: services/${{ matrix.service }}
           file: services/${{ matrix.service }}/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/devolution-${{ matrix.service }}:${{ github.sha }}
+          tags: ghcr.io/${{ steps.image-owner.outputs.value }}/devolution-${{ matrix.service }}:${{ github.sha }}
           provenance: false
 
   deploy:
@@ -72,6 +79,9 @@ jobs:
       AZURE_STATIC_WEB_APPS_API_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Lowercase image owner
+        run: echo "IMAGE_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
 
       - name: Validate deployment configuration
         run: |
@@ -98,10 +108,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Update progression Container App
-        run: az containerapp update --name "$PROGRESSION_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/${{ github.repository_owner }}/devolution-progression:${{ github.sha }}"
+        run: az containerapp update --name "$PROGRESSION_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-progression:${{ github.sha }}"
 
       - name: Update catalog Container App
-        run: az containerapp update --name "$CATALOG_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/${{ github.repository_owner }}/devolution-catalog:${{ github.sha }}"
+        run: az containerapp update --name "$CATALOG_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-catalog:${{ github.sha }}"
 
       - name: Write runtime UI configuration
         run: |

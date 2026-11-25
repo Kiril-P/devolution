@@ -4,7 +4,7 @@ An idle/clicker game about how software engineering devolves, from one tired dev
 
 Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
 
-> **Status:** services and frontend are under active development. Azure infrastructure is provisioned; production deployment is pending a successful merge through CI/CD.
+> **Status:** services and frontend are under active development. Nicolas ran the one-time Azure resource provisioning on 2026-11-23; production deployment has not yet been verified by a successful CD run.
 
 **Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
 
@@ -55,7 +55,7 @@ The CI workflow runs on every push and pull request. It installs each service's 
 
 The one-time resource setup is parameterized in [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). Export the required values in your shell first; never put passwords in the repository. It creates the Log Analytics workspace, ACA environment, two serverless SQL databases, exactly two Container Apps and one Static Web App. The initial Container App image is only a bootstrap placeholder; CD replaces it with the SHA-tagged GHCR images.
 
-The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`. Set them in the repository settings, never in a committed file. The owner must also make both GHCR packages public so Azure Container Apps can pull the images without registry credentials.
+The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`. Set them in the repository settings, never in a committed file. On the first deployment, the image pull may fail because the GHCR packages do not exist until publishing is attempted. Following the group guide, make both packages public after that first failed pull, then re-run the failed job. Subsequent deployments can pull the images without registry credentials.
 
 ## Deployment
 

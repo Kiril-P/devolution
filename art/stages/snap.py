@@ -1,4 +1,7 @@
-"""Align the stage plates and produce the in-game PNGs and 3× previews."""
+"""Build the Basement (stage 1) layers from v2/1-raw.png, plus 3× previews.
+
+Stages 2–5 are built by the snap.py in their own v2-* folders.
+"""
 
 import argparse
 from collections import Counter
@@ -11,12 +14,6 @@ STAGES = Path(__file__).resolve().parent
 ASSETS = STAGES.parents[1] / "frontend/src/assets/stages"
 V2 = STAGES / "v2"
 SIZE = (480, 270)
-
-# Stage 2 retains its original registration so its stations stay aligned.
-GARAGE_GUIDES = (
-    ((0, 0), (1465, 441), (1672, 480)),
-    ((0, 0), (313, 123), (674, 190), (941, 270)),
-)
 
 # Added hues cover the neutral masonry and warm textiles between the
 # existing character palette's more saturated colors.
@@ -124,25 +121,6 @@ def snap_clusters(image, colors):
                 if count >= 6:
                     target[x, y] = neighbor
     return clean.convert("RGB")
-
-
-def build_garage(colors):
-    with Image.open(STAGES / "2-raw.png") as raw:
-        aligned = align(raw.convert("RGB"), *GARAGE_GUIDES)
-    # Median filtering keeps the legacy shutter treatment.
-    final = snap(aligned.filter(ImageFilter.MedianFilter(3)), colors)
-    draw = ImageDraw.Draw(final)
-    for y in range(130, 188, 7):
-        draw.line((280, y, 425, y), fill=colors["night-1"])
-        draw.line((280, y + 1, 424, y + 1), fill=colors["night-3"])
-    draw.line((0, 189, 440, 189), fill=colors["night-1"])
-    streaks = ((67, 92, 8), (75, 103, 9), (84, 89, 6), (94, 97, 11),
-               (102, 91, 8), (114, 92, 10), (128, 109, 6), (136, 89, 7),
-               (145, 98, 9), (154, 90, 6))
-    for x, y, length in streaks:
-        draw.line((x, y, x, y + length - 1), fill=colors["night-5"])
-    final.save(ASSETS / "2.png")
-    final.resize((1440, 810), Image.Resampling.NEAREST).save(STAGES / "2-preview.png")
 
 
 def grade_basement(image):
@@ -448,14 +426,11 @@ def build_basement(colors, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("1", "2"), help="Build just one stage.")
-    args = parser.parse_args()
+    parser.add_argument("--stage", choices=("1",), help="Kept for old commands; only stage 1.")
+    parser.parse_args()
     colors = read_palette()
     ASSETS.mkdir(parents=True, exist_ok=True)
-    if args.stage in (None, "1"):
-        build_basement(colors, ASSETS)
-    if args.stage in (None, "2"):
-        build_garage(colors)
+    build_basement(colors, ASSETS)
 
 
 if __name__ == "__main__":

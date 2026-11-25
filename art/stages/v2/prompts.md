@@ -1,6 +1,6 @@
 # Night Shift v2 ImageGen prompts
 
-All three inputs came from the built-in ImageGen tool. The mockups were resized to 1920×1080 with nearest-neighbor sampling. Mockup B supplied the centered composition, low ceiling, rain and warm desk-light reference for the in-game plate.
+All three inputs came from the built-in ImageGen tool. The mockups were resized to 1920×1080 with nearest-neighbor sampling. Mockup B supplied the centered composition, low ceiling, rain and warm desk-light reference for the in-game plate. Only that plate (`1-raw.png`) is kept in the repo; the mockups were references and are not needed to rebuild anything.
 
 ## Mockup A · Right-hand windows
 

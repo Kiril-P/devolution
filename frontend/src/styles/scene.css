@@ -1,0 +1,500 @@
+/* ---- scene ------------------------------------------------------------ */
+
+.scene__canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  image-rendering: pixelated;
+  background: var(--night-2);
+}
+
+.sprite {
+  position: absolute;
+  display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+
+.sprite--placeholder {
+  display: grid;
+  place-items: center;
+  outline: 1px dashed var(--dusk-3);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--dusk-1) 55%, transparent);
+  color: var(--beige-1);
+  font:
+    6px/1.2 ui-monospace,
+    monospace;
+  text-align: center;
+}
+
+.scene__bg.sprite--placeholder {
+  background: linear-gradient(var(--night-3) 0 70%, var(--dusk-0) 70%);
+  font-size: 10px;
+}
+
+.scene__light {
+  top: 0;
+  left: 0;
+  width: 480px;
+  height: 270px;
+  mix-blend-mode: screen;
+  animation: flicker 7s steps(1) infinite;
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  31% {
+    opacity: 0.86;
+  }
+  32% {
+    opacity: 1;
+  }
+  63% {
+    opacity: 0.93;
+  }
+  64% {
+    opacity: 1;
+  }
+  64.8% {
+    opacity: 0.8;
+  }
+  65.5% {
+    opacity: 1;
+  }
+}
+
+.scene__fg {
+  top: 0;
+  left: 0;
+  width: 480px;
+  height: 270px;
+}
+
+.scene__founder {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.scene__founder:active {
+  transform: translateY(1px);
+}
+
+.scene__founder:focus-visible {
+  outline: 1px solid var(--cyan-3);
+  outline-offset: 1px;
+}
+
+/* Anything just bought: drops in from a few pixels up (scene pixels, so it stays crisp). */
+.scene__item {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scene__item--new {
+  animation: drop-in 0.4s steps(4) both;
+}
+
+@keyframes drop-in {
+  0% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Looping sprite strips from the props manifest: --w frame width, --n frames, --dur. */
+.anim--loop {
+  animation: anim-strip var(--dur) steps(var(--n)) infinite;
+}
+
+@keyframes anim-strip {
+  to {
+    background-position-x: calc(var(--w) * var(--n) * -1);
+  }
+}
+
+/* The purchase sparkle plays once over the new thing, then hides. */
+.scene__sparkle {
+  z-index: 1;
+  animation:
+    anim-strip var(--dur) steps(var(--n)) forwards,
+    sparkle-hide 1ms linear var(--dur) forwards;
+}
+
+@keyframes sparkle-hide {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* "+N" over a station row whose slots are full. Label font at its own em (8 scene px). */
+.scene__more {
+  position: absolute;
+  padding: 1px 2px 0;
+  font: 8px / 8px var(--font-label);
+  color: var(--ivory);
+  background: var(--night-0);
+  box-shadow: 0 0 0 1px var(--amber-2);
+  pointer-events: none;
+}
+
+/* Video tiles on the TV: one per remote hire. */
+.tile {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--night-0);
+  font: 8px / 8px var(--font-label);
+  color: var(--beige-2);
+  pointer-events: auto;
+}
+
+.tile img {
+  position: absolute;
+  inset: 0;
+  width: 10px;
+  height: 10px;
+  image-rendering: pixelated;
+}
+
+.tile--grainy img:first-child {
+  filter: saturate(0.5) brightness(0.85) contrast(1.15);
+}
+
+.tile--talking {
+  box-shadow: 0 0 0 1px var(--good);
+  z-index: 1;
+}
+
+/* Stack Overflow: an orange tab in the corner of every junior's tile. */
+.tile--tab::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 3px;
+  height: 2px;
+  background: var(--amber-2);
+}
+
+.tile--new {
+  animation: tile-on 0.5s steps(3) both;
+}
+
+@keyframes tile-on {
+  0% {
+    transform: scaleY(0.1);
+    filter: brightness(3);
+  }
+}
+
+.tile--more {
+  color: var(--amber-3);
+  background: var(--night-1);
+}
+
+.character {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+  background-position-x: var(--from);
+}
+
+.character--idle,
+.character--work,
+.character--slack {
+  animation-name: sheet;
+  animation-iteration-count: infinite;
+}
+
+@keyframes sheet {
+  from {
+    background-position-x: var(--from);
+  }
+  to {
+    background-position-x: var(--to);
+  }
+}
+
+.character--placeholder {
+  animation: none;
+}
+
+.character--placeholder::before {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--skin-1);
+}
+
+.character--placeholder::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 22px;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px 4px 0 0;
+  background: var(--night-5);
+}
+
+.strip {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+/* Cat: 6 frames of 24×16 (art/sprites/README.md): breathe 0/1, tail flick 2-3-2,
+   ear twitch 4, and now and then wake and stretch 5. One 12 s loop. */
+.scene__cat {
+  animation: cat 12s step-end infinite;
+}
+
+@keyframes cat {
+  0% {
+    background-position-x: 0;
+  }
+  5.8% {
+    background-position-x: -24px;
+  }
+  11.7% {
+    background-position-x: 0;
+  }
+  17.5% {
+    background-position-x: -24px;
+  }
+  23.3% {
+    background-position-x: 0;
+  }
+  29.2% {
+    background-position-x: -24px;
+  }
+  35% {
+    background-position-x: -48px;
+  }
+  36.3% {
+    background-position-x: -72px;
+  }
+  37.6% {
+    background-position-x: -48px;
+  }
+  38.9% {
+    background-position-x: 0;
+  }
+  44.7% {
+    background-position-x: -24px;
+  }
+  50.5% {
+    background-position-x: 0;
+  }
+  56.3% {
+    background-position-x: -96px;
+  }
+  58% {
+    background-position-x: 0;
+  }
+  63.8% {
+    background-position-x: -24px;
+  }
+  69.6% {
+    background-position-x: 0;
+  }
+  75.4% {
+    background-position-x: -24px;
+  }
+  81.2% {
+    background-position-x: 0;
+  }
+  87% {
+    background-position-x: -120px;
+  }
+  97% {
+    background-position-x: 0;
+  }
+}
+
+/* zzz floats while the cat sleeps, and hides while it stretches (same 12 s clock). */
+.scene__zzz {
+  animation:
+    zzz 1.4s steps(4) infinite,
+    zzz-hide 12s step-end infinite;
+}
+
+@keyframes zzz {
+  to {
+    background-position-x: -32px;
+  }
+}
+
+@keyframes zzz-hide {
+  0% {
+    opacity: 1;
+  }
+  87% {
+    opacity: 0;
+  }
+  97% {
+    opacity: 1;
+  }
+}
+
+.scene__steam {
+  animation: steam 0.72s steps(6) infinite;
+}
+
+@keyframes steam {
+  to {
+    background-position-x: -48px;
+  }
+}
+
+.dust__mote {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  background: var(--amber-4);
+  opacity: 0.35;
+  animation: drift linear infinite;
+}
+
+.dust__mote--bright {
+  background: var(--ivory);
+  opacity: 0.6;
+}
+
+@keyframes drift {
+  0% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(3px, 5px);
+  }
+  50% {
+    transform: translate(-2px, 11px);
+  }
+  75% {
+    transform: translate(2px, 16px);
+  }
+  100% {
+    transform: translate(0, 22px);
+    opacity: 0;
+  }
+}
+
+.burst {
+  position: absolute;
+  pointer-events: none;
+}
+
+.burst__text {
+  position: absolute;
+  left: -6px;
+  top: -10px;
+  font: 8px/1 var(--font-label);
+  color: var(--cyan-3);
+  text-shadow:
+    1px 0 0 var(--night-0),
+    -1px 0 0 var(--night-0),
+    0 1px 0 var(--night-0),
+    0 -1px 0 var(--night-0);
+  white-space: nowrap;
+  animation: rise 0.9s steps(9) forwards;
+}
+
+@keyframes rise {
+  0% {
+    transform: translateY(2px);
+  }
+  20% {
+    transform: translateY(-6px);
+  }
+  100% {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+}
+
+.burst__p {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background-repeat: no-repeat;
+  animation: spray 0.8s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+}
+
+.burst__p:not([style*="background-image"]) {
+  width: 2px;
+  height: 2px;
+  background-color: var(--cyan-2);
+}
+
+@keyframes spray {
+  0% {
+    transform: translate(0, 0);
+  }
+  60% {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), calc(var(--dy) + 10px));
+    opacity: 0;
+  }
+}
+
+.scene__dim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--night-0) 50%, transparent);
+  pointer-events: none;
+}
+
+/* Sprites pick up each room's light: a gentle per-stage grade, the light layer drawn a
+   second time over them at low strength, and contact shadows under desks. */
+.scene__actors--1 {
+  filter: brightness(0.92) sepia(0.12) saturate(1.05);
+}
+
+.scene__actors--2 {
+  filter: brightness(0.9) hue-rotate(-6deg) saturate(0.95);
+}
+
+.scene__light--over {
+  opacity: 0.35;
+}
+
+.scene__shadow {
+  width: 56px;
+  height: 6px;
+}
+
+/* Hovering the founder's desk outlines it, one scene pixel wide. */
+.scene__founder:hover {
+  filter: drop-shadow(1px 0 0 var(--cyan-2)) drop-shadow(-1px 0 0 var(--cyan-2))
+    drop-shadow(0 1px 0 var(--cyan-2)) drop-shadow(0 -1px 0 var(--cyan-2));
+}
+
+.burst__text {
+  font-weight: 400;
+}

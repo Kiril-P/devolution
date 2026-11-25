@@ -37,8 +37,9 @@ export function totalsOf(state: GameState): Totals {
   };
 }
 
+/** True when `b` adds nothing to `a` (a laid-off tier stays in `a`, see below). */
 const sameTotals = (a: Totals, b: Totals) =>
-  a.loc === b.loc && a.cash === b.cash && a.tiers.length === b.tiers.length;
+  a.loc === b.loc && a.cash === b.cash && b.tiers.every((t) => a.tiers.includes(t));
 
 /** The biggest power of ten crossed going from `a` to `b`, if any. */
 function crossed(a: number, b: number) {
@@ -77,7 +78,9 @@ export function useMilestones(state: GameState | null, catalog: Catalog | null) 
   const [shown, setShown] = useState<Milestone | null>(null);
   // Adjusting state while rendering (React's pattern for reacting to a prop change).
   if (next && (!prev || !sameTotals(prev, next))) {
-    setPrev(next);
+    // Remember every tier hired this session, so laying a tier off and hiring it again
+    // doesn't announce "Your first ..." twice.
+    setPrev({ ...next, tiers: [...new Set([...(prev?.tiers ?? []), ...next.tiers])] });
     const m = prev && detectMilestone(prev, next, catalog);
     if (m) setShown({ id: (shown?.id ?? 0) + 1, ...m, visible: true });
   }

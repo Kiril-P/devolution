@@ -164,7 +164,7 @@ export function settle(game: GameModel, now: number): GameModel {
     cash,
     total_loc_earned: game.total_loc_earned + dLoc,
     total_cash_earned: game.total_cash_earned + dLoc * r.billing_rate,
-    last_settled_at: now,
+    last_settled_at: Math.max(now, game.last_settled_at), // never backwards (spec §4.4)
   };
 }
 

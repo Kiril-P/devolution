@@ -55,6 +55,11 @@ The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_I
 Every merge to `main` re-runs CI, pushes `:<sha>` images to GHCR, deploys both
 Container Apps and the UI, and waits for both `/health` endpoints to return 200.
 Migrations run during service startup before the health endpoint becomes ready.
+After the health gate, [`infrastructure/smoke/smoke-test.sh`](infrastructure/smoke/smoke-test.sh)
+checks the live system end to end: catalog serves its definitions, a new game is created,
+5 clicks are written and the game reads back with them. Any failure fails the CD run. Each
+run leaves one small game in the production database. It also runs against compose:
+`PROGRESSION_URL=http://localhost:8001 CATALOG_URL=http://localhost:8002 infrastructure/smoke/smoke-test.sh`.
 
 ## Monitoring
 

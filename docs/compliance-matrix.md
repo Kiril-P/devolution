@@ -38,7 +38,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §5 | CI on every PR + push: lint, format, tests, coverage ≥70% **per service core**, image build | `ci.yml`: one job per service with `--cov-fail-under=70` | F | pending |
 | GA §5 | (Recommended) dependency/security scan | pip-audit, npm audit | F | pending |
 | GA §5 | CD on main: SHA-tagged images, deploy only if CI passed, migrations, `/health` gate | `cd.yml` calls `ci.yml` via `workflow_call` | A | pending |
-| GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test first, the rest only if there's time | A/F | pending |
+| GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test: `infrastructure/smoke/smoke-test.sh`, CD step after the health gate (#18); the rest only if there's time | A/F | implemented (smoke test; not yet run on Azure) |
 | GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` | F | pending |
 | GA §6 | Dashboard: request count, error rate, response time | Saved queries or a Workbook in the group RG | F | pending |
 | GA §6 | One SLO + measuring query | 99% of `GET /games/{game_id}` < 500 ms / 7 d | F | pending |

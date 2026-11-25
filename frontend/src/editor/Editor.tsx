@@ -108,7 +108,12 @@ export default function Editor({ client }: { client?: CatalogClient }) {
       setSelection(after);
       setNotice(done);
     } catch (e) {
-      if (!(e instanceof ApiError)) throw e;
+      if (!(e instanceof ApiError)) {
+        // A bug on our side: say so under the form instead of an unhandled rejection.
+        console.error(e);
+        setErrors({ message: "Something went wrong in the editor. Reload and try again." });
+        return;
+      }
       if (e.status === 401) forgetKey(WRONG_KEY);
       else if (e.status === 422)
         setErrors({ field: fieldForMessage(tab, e.message) ?? undefined, message: e.message });

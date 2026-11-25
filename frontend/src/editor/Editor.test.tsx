@@ -190,3 +190,17 @@ describe("Editor", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("Editor with an unexpected error", () => {
+  it("shows a message instead of an unhandled rejection", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = fakeClient({ update: vi.fn().mockRejectedValue(new TypeError("boom")) });
+    render(<Editor client={client} />);
+    await openTier("Junior Developer");
+    enterKey();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Something went wrong/);
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+});

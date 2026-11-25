@@ -96,7 +96,7 @@ Everyone presents a part at the review (§8) and must be able to explain it. **D
 - [x] Class/group: `3a` / `1`; prefix `sdd-3a-g1`; resource group `rg-sdd-3a-g1`; Azure region `westeurope`.
 - [ ] Every member has accepted the Microsoft Invitations email from IE and can run `az login --tenant 5ca2bc70-353c-4d1f-b7d7-7f2b2259df68`.
 - [x] Managed identity `sdd-3a-g1-github` exists. Client ID: `c850b643-115b-41c9-bcdf-8383b47c8c82`. It is used by CD through GitHub OIDC; no client secret is stored.
-- [x] The `main` branch OIDC credential exists for `repo:Kiril-P/devolution:ref:refs/heads/main`.
+- [ ] The `main` branch OIDC credentials are present and verified by a successful `azure/login` run; the provisioning script checks both the name and numeric-ID subjects.
 - [ ] Full names and GitHub usernames of all members (README + collaborator invites).
 - [ ] Who has the `GRADING_RUBRIC.md` the assignment mentions? Add it to `docs/` if we can share it.
 

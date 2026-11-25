@@ -65,6 +65,48 @@ jobs:
           tags: devolution-${{ matrix.service }}:${{ github.sha }}
           provenance: false
 
+  progression-sql:
+    # The SQL Server tests for progression (locking, round trips). A throwaway SQL Server
+    # with a password made for this run: never an Azure database.
+    name: progression SQL tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/progression
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/progression/requirements-dev.txt
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
+
+      - name: Start a throwaway SQL Server
+        run: |
+          pw="$(openssl rand -hex 16)Aa1!"
+          echo "::add-mask::$pw"
+          echo "TEST_DB_PASSWORD=$pw" >> "$GITHUB_ENV"
+          docker run -d --name mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$pw" \
+            -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+          for i in $(seq 60); do
+            docker exec mssql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" \
+              -Q 'SELECT 1' -b >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          echo "SQL Server did not start" && docker logs mssql && exit 1
+
+      - name: SQL tests
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: '1433'
+          TEST_DB_REQUIRED: '1'
+        run: pytest tests/test_games_sql.py -rs
+
   frontend:
     name: frontend checks
     runs-on: ubuntu-latest

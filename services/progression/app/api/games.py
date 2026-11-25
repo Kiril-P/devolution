@@ -1,7 +1,8 @@
-"""Game endpoints (spec §6): create, load, write code, lay off.
+"""Game endpoints (spec §6): create, load, write code, lay off, hire, buy, expand.
 
 Each request reads the clock once inside its transaction, settles, then applies one
-action from app.domain.economy. Purchases that need catalog are in #10.
+action from app.domain.economy. Purchases first fetch the definition from catalog,
+outside the transaction.
 """
 
 import uuid
@@ -12,6 +13,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt
 
+from app.clients.catalog import Catalog, CatalogNotFound, CatalogUnavailable
 from app.domain import economy as eco
 from app.errors import ApiError
 from app.repo.games import GameStore
@@ -29,6 +31,14 @@ class CodeIn(BaseModel):
 class StaffChangeIn(BaseModel):
     tier_id: str = Field(pattern=CATALOG_ID)
     owned: StrictInt = Field(ge=0)
+
+
+class UpgradeIn(BaseModel):
+    upgrade_id: str = Field(pattern=CATALOG_ID)
+
+
+class ExpansionIn(BaseModel):
+    stage: StrictInt = Field(ge=1, le=255)
 
 
 def _store(request: Request) -> GameStore:
@@ -88,3 +98,64 @@ def write_code(request: Request, game_id: str, body: CodeIn) -> dict:
 @router.post("/games/{game_id}/layoffs")
 def lay_off(request: Request, game_id: str, body: StaffChangeIn) -> dict:
     return run(request, game_id, lambda g: eco.lay_off(g, body.tier_id, body.owned))
+
+
+# --- Purchases (#10): catalog first, outside the transaction, then the locked change -----
+
+
+def _existing(request: Request, raw_id: str) -> eco.Game:
+    """A plain read, so an unknown game is 404 before catalog is called."""
+    game = _store(request).peek(_game_id(raw_id))
+    if game is None:
+        raise _not_found()
+    return game
+
+
+def _fetch[T](fetch: Callable[[], T], not_found: str, message: str) -> T:
+    try:
+        return fetch()
+    except CatalogNotFound:
+        raise ApiError(404, not_found, message) from None
+    except CatalogUnavailable:
+        raise ApiError(
+            503, "catalog_unavailable", "Catalog offline. You can still write code."
+        ) from None
+
+
+def _catalog(request: Request) -> Catalog:
+    return request.app.state.catalog
+
+
+@router.post("/games/{game_id}/hires")
+def hire(request: Request, game_id: str, body: StaffChangeIn) -> dict:
+    _existing(request, game_id)
+    tier = _fetch(
+        lambda: _catalog(request).tier(body.tier_id), "tier_not_found", "Nobody like that."
+    )
+    return run(request, game_id, lambda g: eco.hire(g, tier, body.owned))
+
+
+@router.post("/games/{game_id}/upgrades")
+def buy_upgrade(request: Request, game_id: str, body: UpgradeIn) -> dict:
+    _existing(request, game_id)
+    upgrade = _fetch(
+        lambda: _catalog(request).upgrade(body.upgrade_id),
+        "upgrade_not_found",
+        "That upgrade isn't for sale.",
+    )
+    return run(request, game_id, lambda g: eco.buy_upgrade(g, upgrade))
+
+
+@router.post("/games/{game_id}/expansions")
+def expand(request: Request, game_id: str, body: ExpansionIn) -> dict:
+    game = _existing(request, game_id)
+    # stale_stage before catalog (§4.5), so stage 7 from stage 2 isn't stage_not_found.
+    # expand() checks it again inside the transaction.
+    try:
+        eco.check_next_stage(game, body.stage)
+    except eco.GameRuleError as e:
+        raise ApiError(e.status, e.code, e.message) from None
+    stage = _fetch(
+        lambda: _catalog(request).stage(body.stage), "stage_not_found", "Nothing left to build."
+    )
+    return run(request, game_id, lambda g: eco.expand(g, stage))

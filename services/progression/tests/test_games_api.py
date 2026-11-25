@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.domain.economy import OwnedTier
 from app.errors import ApiError
 from app.main import create_app
-from tests.fakes import T0, FakeClock, MemoryGameStore
+from tests.fakes import T0, FakeCatalog, FakeClock, MemoryGameStore
 
 JUNIOR = OwnedTier("Junior Developer", 2, 10, 3.5, 3)
 INTERN = OwnedTier("Unpaid Intern", 1, 1, 0, 2)
@@ -18,7 +18,11 @@ INTERN = OwnedTier("Unpaid Intern", 1, 1, 0, 2)
 def env():
     store, clock = MemoryGameStore(), FakeClock()
     app = create_app(
-        run_migrations_on_startup=False, db_ping=lambda: True, game_store=store, clock=clock
+        run_migrations_on_startup=False,
+        db_ping=lambda: True,
+        game_store=store,
+        clock=clock,
+        catalog=FakeCatalog(),
     )
     return TestClient(app, raise_server_exceptions=False), store, clock
 

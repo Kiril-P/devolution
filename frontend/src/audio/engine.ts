@@ -121,7 +121,17 @@ export class AudioEngine {
   play(name: SfxName, opts: PlayOptions = {}): void {
     const ctx = this.ctx;
     const g = this.graph;
-    if (!ctx || !g || ctx.state !== "running" || !this.shouldRun()) return;
+    if (!ctx || !g || !this.shouldRun()) return;
+    if (ctx.state !== "running") {
+      // The context the first gesture created may still be starting: play once it runs.
+      if (ctx.state === "suspended") {
+        ctx.resume().then(
+          () => ctx.state === "running" && this.play(name, opts),
+          () => undefined,
+        );
+      }
+      return;
+    }
     const def = SFX[name];
     if (!def) return;
     const now = ctx.currentTime;

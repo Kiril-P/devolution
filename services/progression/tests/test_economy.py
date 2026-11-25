@@ -1,5 +1,6 @@
 """Spec §4 rules. Times are a fake clock: `at(s)` is `s` seconds after T0."""
 
+import math
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -393,3 +394,52 @@ def test_big_hire_prices_match_the_typescript_copy():
     senior = TierDef("senior-10x", "Senior 10x Engineer", 3, 4, 14_000, 1.15, 260, 91)
     assert eco.hire_price(senior, 176) == 674_447_171_889_426
     assert eco.hire_price(INTERN, 225) == 680_934_500_099_282
+
+
+def test_game_state_refuses_a_naive_time():
+    with pytest.raises(ValueError):
+        eco.game_state(replace(game(), last_settled_at=datetime(2026, 11, 23, 22, 0)))
+
+
+def test_settle_uses_real_elapsed_time_across_a_dst_change():
+    """New York's clocks go back at 02:00 on 1 Nov 2026, so 01:45 (first pass, EDT) is
+    05:45Z and 01:15 (second pass, EST) is 06:15Z. Comparing wall clocks would settle
+    30 min and move the clock back to 05:45Z."""
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    last = datetime(2026, 11, 1, 1, 15, fold=1, tzinfo=ny)  # 06:15Z
+    now = datetime(2026, 11, 1, 1, 45, fold=0, tzinfo=ny)  # 05:45Z, i.e. 30 min earlier
+    g = game(stage=2, last_settled_at=last, tiers={"intern": owned(INTERN, 1)})
+    after = eco.settle(g, now)
+    assert after.loc == 0
+    assert after.last_settled_at == datetime(2026, 11, 1, 6, 15, tzinfo=UTC)
+    assert eco.game_state(after)["server_time"] == "2026-11-01T06:15:00.000Z"
+
+
+def test_a_price_too_big_for_a_float_is_insufficient_cash():
+    """Same as the TypeScript copy: an infinite price is refused, not a 500."""
+    cheap_but_steep = TierDef("x", "X", 1, 1, 15, 3.0, 1, 0)
+    assert eco.hire_price(cheap_but_steep, 650) == math.inf
+    g = game(cash=1e300, tiers={"x": owned(cheap_but_steep, 650)})
+    with pytest.raises(GameRuleError) as e:
+        eco.hire(g, cheap_but_steep, 650)
+    assert e.value.code == "insufficient_cash"
+
+
+def test_payroll_bounce_adds_up_like_the_typescript_copy():
+    """Plain left-to-right sums, tiers in id order (spec §4.3). Python's sum() would make
+    lps_full exactly 1.2, so net_full = 0.6 - 0.6000000000000001 < 0 and the staff would
+    quiet-quit; JavaScript gets 1.2000000000000002 and full production. economy.test.ts
+    pins the same numbers."""
+    tiers = {
+        "a": OwnedTier("A", 1, 1.0, 0.6000000000000001, 1),
+        "b": OwnedTier("B", 1, 0.1, 0.0, 1),
+        "c": OwnedTier("C", 1, 0.1, 0.0, 1),
+    }
+    g = game(cash=0.0, tiers=tiers)
+    r = eco.rates(g)
+    assert r.lps_full == 1.2000000000000002
+    assert r.net_full == 0.0
+    assert not eco.is_quiet_quitting(g, r)
+    assert eco.settle(g, at(10)).loc == 12.000000000000002

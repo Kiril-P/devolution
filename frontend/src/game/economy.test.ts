@@ -6,6 +6,7 @@ import {
   expand,
   hire,
   hirePrice,
+  isQuietQuitting,
   layOff,
   newGame,
   rates,
@@ -190,5 +191,44 @@ describe("agreement with the Python copy (spec §4.4, §4.5)", () => {
     expect([0, 1, 2].map((n) => hirePrice({ base_cost: 120, cost_growth: 1.15 }, n))).toEqual([
       120, 138, 159,
     ]);
+  });
+
+  it("refuses a price too big for a float as insufficient_cash", () => {
+    const steep = { ...tier("intern"), cost_growth: 3 };
+    expect(hirePrice(steep, 650)).toBe(Infinity);
+    const g = {
+      ...newGame("g", 0),
+      cash: 1e300,
+      tiers: {
+        intern: {
+          name: steep.name,
+          quantity: 650,
+          lps: steep.lps,
+          wage: steep.wage,
+          home_stage: steep.home_stage,
+          global_mult: 1,
+        },
+      },
+    };
+    expect(() => hire(g, steep, 650)).toThrow(GameRuleError);
+  });
+
+  it("adds up a payroll bounce exactly like Python (test_economy.py pins the same)", () => {
+    const row = (lps: number, wage: number) => ({
+      name: "T",
+      quantity: 1,
+      lps,
+      wage,
+      home_stage: 1,
+      global_mult: 1,
+    });
+    // Inserted out of id order on purpose: both copies add in id order.
+    const tiers = { c: row(0.1, 0), a: row(1, 0.6000000000000001), b: row(0.1, 0) };
+    const g = { ...newGame("g", 0), cash: 0, tiers };
+    const r = rates(g);
+    expect(r.lps_full).toBe(1.2000000000000002);
+    expect(r.net_full).toBe(0);
+    expect(isQuietQuitting(g, r)).toBe(false);
+    expect(settle(g, 10_000).loc).toBe(12.000000000000002);
   });
 });

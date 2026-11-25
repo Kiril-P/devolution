@@ -5,6 +5,7 @@ action from app.domain.economy. Purchases first fetch the definition from catalo
 outside the transaction.
 """
 
+import math
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -64,9 +65,15 @@ def _game_id(raw: str) -> str:
 def run(request: Request, raw_id: str, action: Callable[[eco.Game], eco.Game]) -> dict:
     """Lock the game, settle to now, apply `action`, save: one transaction (§4.4, §6)."""
     clock = _clock(request)
+    response: dict = {}
 
     def change(game: eco.Game) -> eco.Game:
-        return action(eco.settle(game, clock()))
+        after = action(eco.settle(game, clock()))
+        # Build the response before the save: if the numbers overflow (an absurd catalog
+        # value), this raises and the transaction rolls back instead of saving a game
+        # that can never be loaded again.
+        response["body"] = _finite(eco.game_state(after))
+        return after
 
     try:
         game = _store(request).transact(_game_id(raw_id), change)
@@ -74,7 +81,20 @@ def run(request: Request, raw_id: str, action: Callable[[eco.Game], eco.Game]) -
         raise ApiError(e.status, e.code, e.message) from None
     if game is None:
         raise _not_found()
-    return eco.game_state(game)
+    return response["body"]
+
+
+def _finite(value):
+    """`value` unchanged, or OverflowError if any number in it is NaN or infinite."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise OverflowError("a game number is not finite")
+    if isinstance(value, dict):
+        for v in value.values():
+            _finite(v)
+    elif isinstance(value, list):
+        for v in value:
+            _finite(v)
+    return value
 
 
 @router.post("/games", status_code=201)

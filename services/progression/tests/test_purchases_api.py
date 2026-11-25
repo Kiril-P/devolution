@@ -204,8 +204,10 @@ def test_catalog_down_the_rest_still_works(env):
     client, store, catalog, gid = env
     with_game(store, gid, stage=2, tiers={"intern": OwnedTier("Unpaid Intern", 2, 1, 0, 2)})
     catalog.down = True
-    assert client.post(f"/games/{gid}/code", json={"clicks": 10}).status_code == 200
-    assert client.get(f"/games/{gid}").status_code == 200
+    assert client.post(f"/games/{gid}/code", json={"clicks": 10}).json()["loc"] == 10
+    client.app.state.clock.advance(100)  # two interns, 1 LoC/s each, billed at $0.50
+    body = client.get(f"/games/{gid}").json()
+    assert (body["loc"], body["cash"]) == (210, 105)
     res = client.post(f"/games/{gid}/layoffs", json={"tier_id": "intern", "owned": 2})
     assert res.status_code == 200
     assert res.json()["staff"][0]["quantity"] == 1
@@ -272,3 +274,23 @@ def test_an_upgrade_bought_during_the_catalog_call_is_already_owned(env):
     res = client.post(f"/games/{gid}/upgrades", json={"upgrade_id": "mech-keyboard"})
     assert error(res) == (409, "already_owned")
     assert store.games[gid].loc == 150
+
+
+# --- numbers that would break the game -----------------------------------------------------
+
+
+def test_a_hire_whose_numbers_overflow_saves_nothing(env):
+    """A catalog tier with global_mult 1e160 (allowed: the spec only says >= 1): the second
+    unit makes the rates overflow. The hire must roll back, not save a game that can never
+    be loaded again."""
+    from app.domain.economy import TierDef
+
+    client, store, catalog, gid = env
+    catalog.tiers["huge"] = TierDef("huge", "Huge", 1, 1, 1, 1.15, 1, 0, 1e160)
+    with_game(store, gid, cash=100.0)
+    assert client.post(f"/games/{gid}/hires", json={"tier_id": "huge", "owned": 0}).is_success
+    before = store.games[gid]
+    res = client.post(f"/games/{gid}/hires", json={"tier_id": "huge", "owned": 1})
+    assert error(res) == (500, "internal")
+    assert store.games[gid] == before
+    assert client.get(f"/games/{gid}").status_code == 200

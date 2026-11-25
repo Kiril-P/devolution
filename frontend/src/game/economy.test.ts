@@ -166,3 +166,29 @@ describe("actions", () => {
     expect(() => expand(g, DEFAULT_CATALOG, 3)).toThrow(GameRuleError);
   });
 });
+
+describe("agreement with the Python copy (spec §4.4, §4.5)", () => {
+  it("never moves last_settled_at backwards", () => {
+    const intern = {
+      name: "Unpaid Intern",
+      quantity: 1,
+      lps: 1,
+      wage: 0,
+      home_stage: 2,
+      global_mult: 1,
+    };
+    const g = { ...newGame("g", 100_000), stage: 2, tiers: { intern } };
+    const behind = settle(g, 50_000); // a clock 50 s behind
+    expect(behind.last_settled_at).toBe(100_000);
+    expect(behind.loc).toBe(0);
+    expect(settle(behind, 110_000).loc).toBe(10); // 10 s, not 60 s
+  });
+
+  it("prices big hires exactly like services/progression (test_economy.py pins the same)", () => {
+    expect(hirePrice({ base_cost: 14_000, cost_growth: 1.15 }, 176)).toBe(674_447_171_889_426);
+    expect(hirePrice({ base_cost: 15, cost_growth: 1.15 }, 225)).toBe(680_934_500_099_282);
+    expect([0, 1, 2].map((n) => hirePrice({ base_cost: 120, cost_growth: 1.15 }, n))).toEqual([
+      120, 138, 159,
+    ]);
+  });
+});

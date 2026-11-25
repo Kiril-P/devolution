@@ -10,7 +10,7 @@ displayed prices. If the two disagree, the spec decides.
 
 import math
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 # §4.2 Constants
@@ -99,8 +99,16 @@ class Game:
     upgrades: dict[str, OwnedUpgrade] = field(default_factory=dict)
 
 
+def _require_utc(*times: datetime) -> None:
+    # Naive datetimes would be printed as UTC without being UTC, and mixing naive and
+    # aware ones makes settle() raise. The domain only takes timezone-aware times.
+    if any(t.tzinfo is None for t in times):
+        raise ValueError("datetimes must be timezone-aware (UTC)")
+
+
 def new_game(game_id: str, now: datetime) -> Game:
     """§4.8: nothing owned, stage 1, no LoC, no cash."""
+    _require_utc(now)
     return Game(game_id, 1, 0.0, 0.0, 0.0, 0.0, now)
 
 
@@ -210,6 +218,7 @@ def payroll_runs_out_in(game: Game, r: Rates | None = None) -> float | None:
 
 def settle(game: Game, now: datetime) -> Game:
     """Bring the game up to `now`. Exact, because the rates are constant between actions."""
+    _require_utc(now, game.last_settled_at)
     r = rates(game)
     e = min(max((now - game.last_settled_at).total_seconds(), 0.0), OFFLINE_CAP_SECONDS)
     if r.net_full >= 0 or game.cash + r.net_full * e >= 0:
@@ -252,10 +261,20 @@ def write_code(game: Game, clicks: int) -> Game:
     )
 
 
+def _grow(growth: float, n: int) -> float:
+    """growth ^ n by repeated multiplication. `**` (libm pow) and JavaScript's Math.pow
+    can differ in the last bit, which changes ceil() for prices above ~1e9; repeated
+    multiplication gives the same bits in both copies (spec §4.5)."""
+    p = 1.0
+    for _ in range(n):
+        p *= growth
+    return p
+
+
 def hire_price(tier: TierDef, owned: int) -> float:
     """ceil(round(base_cost · cost_growth ^ owned, 6)): the round drops float noise, so
     100 · 1.1 = 110.00000000000001 costs $110, not $111."""
-    return float(math.ceil(round(tier.base_cost * tier.cost_growth**owned, 6)))
+    return float(math.ceil(round(tier.base_cost * _grow(tier.cost_growth, owned), 6)))
 
 
 def owned_quantity(game: Game, tier_id: str) -> int:
@@ -370,5 +389,8 @@ def game_state(game: Game) -> dict:
         "payroll_runs_out_in": payroll_runs_out_in(game, r),
         "staff": staff,
         "upgrades": sorted(game.upgrades),
-        "server_time": game.last_settled_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        # Fixed width and always UTC, so the browser can order responses by comparing
+        # strings (spec §6).
+        "server_time": game.last_settled_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+        + "Z",
     }

@@ -82,7 +82,11 @@ export function newGame(id: string, now: number): GameModel {
  * noise, so 100 · 1.1 = 110.00000000000001 costs $110, not $111 (spec §4.5).
  */
 export function hirePrice(tier: Pick<Tier, "base_cost" | "cost_growth">, owned: number): number {
-  return Math.ceil(Number((tier.base_cost * Math.pow(tier.cost_growth, owned)).toFixed(6)));
+  // cost_growth ^ owned by repeated multiplication, like the Python copy: Math.pow and
+  // Python's ** can differ in the last bit, which changes the price above ~1e9 (spec §4.5).
+  let growth = 1;
+  for (let i = 0; i < owned; i++) growth *= tier.cost_growth;
+  return Math.ceil(Number((tier.base_cost * growth).toFixed(6)));
 }
 
 /** `owned` is the quantity the browser saw; if it's out of date, a retry or double click

@@ -1,8 +1,10 @@
 """SqlGameStore against a real SQL Server.
 
-Skipped unless TEST_DB_HOST is set. It drops and recreates a throwaway database
-`progression_test`. Use a local container, never Azure (compose's databases have no
-published port, so start a separate one):
+Skipped unless TEST_DB_HOST is set. Only runs against a SQL Server on this machine
+(127.0.0.1, localhost or ::1). Each run creates its own database `progression_test_<random>`
+and drops only that one at the end, so it never touches a database it didn't make. Use a
+throwaway container, never Azure (compose's databases have no published port, so start a
+separate one):
 
     docker run -d --rm --name devolution-test-mssql --platform linux/amd64 \
       -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$PW" -p 127.0.0.1:14330:1433 \
@@ -13,9 +15,11 @@ published port, so start a separate one):
 
 import os
 import threading
+import uuid
 from dataclasses import replace
 from datetime import timedelta
 
+import pymssql
 import pytest
 
 from app.config import Settings
@@ -31,11 +35,12 @@ if os.environ.get("TEST_DB_REQUIRED") and not os.environ.get("TEST_DB_HOST"):
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TEST_DB_HOST"), reason="needs TEST_DB_HOST (local SQL Server)"
 )
-TEST_DB = "progression_test"
+TEST_DB = f"progression_test_{uuid.uuid4().hex[:12]}"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 @pytest.fixture(scope="module")
-def settings() -> Settings:
+def settings():
     s = Settings(
         db_host=os.environ.get("TEST_DB_HOST", ""),
         db_port=int(os.environ.get("TEST_DB_PORT", "1433")),
@@ -46,7 +51,9 @@ def settings() -> Settings:
         log_level="WARNING",
         db_auto_create=True,
     )
-    assert "database.windows.net" not in s.db_host, "never run these tests against Azure"
+    assert s.db_host in LOCAL_HOSTS, "these tests only run against a local SQL Server"
+    run_migrations(s)  # db_auto_create makes the new, uniquely named database
+    yield s
     conn = connect(s, database="master")
     conn.autocommit(True)
     conn.cursor().execute(
@@ -55,8 +62,6 @@ def settings() -> Settings:
         f"DROP DATABASE [{TEST_DB}] END"
     )
     conn.close()
-    run_migrations(s)
-    return s
 
 
 @pytest.fixture
@@ -65,8 +70,6 @@ def store(settings) -> SqlGameStore:
 
 
 def fresh(store: SqlGameStore, **kw) -> eco.Game:
-    import uuid
-
     game = eco.new_game(str(uuid.uuid4()), T0)
     store.create(game)
     if kw:
@@ -118,6 +121,24 @@ def test_a_failed_change_saves_nothing(store):
     with pytest.raises(eco.GameRuleError):
         store.transact(g.id, spend_then_fail)
     assert store.peek(g.id).cash == 50
+
+
+def test_a_write_that_fails_part_way_saves_nothing(store):
+    """The games row is updated first; a later tier insert breaks a CHECK constraint.
+    The rollback must undo the games update and the tier update too."""
+    junior = OwnedTier("Junior Developer", 2, 10.0, 3.5, 3, 1.0)
+    g = fresh(store, stage=2, cash=50.0, tiers={"junior-dev": junior})
+    broken = OwnedTier("Broken", -1, 1.0, 1.0, 2, 1.0)  # quantity >= 0 is a CHECK
+
+    def write_then_break(game):
+        tiers = {"junior-dev": replace(junior, quantity=5), "broken": broken}
+        return replace(game, cash=10.0, tiers=tiers)
+
+    with pytest.raises(pymssql.IntegrityError):
+        store.transact(g.id, write_then_break)
+    after = store.peek(g.id)
+    assert after.cash == 50
+    assert after.tiers == {"junior-dev": junior}
 
 
 def test_two_purchases_at_once_cannot_spend_the_same_cash(store):

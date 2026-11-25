@@ -1,6 +1,7 @@
 """Games in SQL Server (spec §7). Every change runs in one transaction with the game's
 row locked (UPDLOCK), so two requests for the same game run one after the other (§6)."""
 
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -24,6 +25,10 @@ TRANSIENT_ERRORS = {
     40197, 40501, 40613, 49918, 49919, 49920,
 }  # fmt: skip
 
+# pymssql's commit() flattens the server error into one string, e.g.
+# "Cannot commit transaction: (40613, b'...')", so the number is only in the text.
+COMMIT_FAILED = re.compile(r"Cannot commit transaction: \(?(\d+)")
+
 
 def is_transient(exc: BaseException) -> bool:
     if isinstance(exc, pymssql.InterfaceError):
@@ -35,6 +40,9 @@ def is_transient(exc: BaseException) -> bool:
         return True
     # Connection-level failures carry the DB-Lib number inside the message.
     text = str(exc.args[1] if len(exc.args) > 1 else exc)
+    failed_commit = COMMIT_FAILED.search(text)
+    if failed_commit and int(failed_commit.group(1)) in TRANSIENT_ERRORS:
+        return True
     return any(f"DB-Lib error message {n}" in text for n in TRANSIENT_ERRORS)
 
 

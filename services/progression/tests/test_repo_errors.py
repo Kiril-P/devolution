@@ -29,6 +29,11 @@ from app.repo.games import SqlGameStore, is_transient
         pymssql.OperationalError(
             20004, b"DB-Lib error message 20004:\nRead from the server failed"
         ),
+        # What pymssql's commit() raises: the server's number only survives in the text.
+        pymssql.OperationalError(
+            "Cannot commit transaction: (40613, b\"Database 'progression' is not available.\")"
+        ),
+        pymssql.OperationalError("Cannot commit transaction: 1205"),
     ],
 )
 def test_connection_trouble_is_transient(exc):
@@ -42,6 +47,7 @@ def test_connection_trouble_is_transient(exc):
         pymssql.OperationalError(229, b"The SELECT permission was denied."),
         pymssql.IntegrityError(547, b"The UPDATE statement conflicted with the CHECK constraint"),
         pymssql.ProgrammingError(208, b"Invalid object name 'games'."),
+        pymssql.OperationalError("Cannot commit transaction: (547, b'CHECK constraint')"),
         ValueError("not a database error"),
     ],
 )
@@ -58,14 +64,18 @@ def test_clock_has_whole_milliseconds():
 
 
 class StubConn:
-    def __init__(self, rollback_error: Exception | None = None):
-        self.rollback_error = rollback_error
+    def __init__(
+        self, rollback_error: Exception | None = None, commit_error: Exception | None = None
+    ):
+        self.rollback_error, self.commit_error = rollback_error, commit_error
         self.rolled_back = self.committed = self.closed = False
 
     def cursor(self):
         return object()
 
     def commit(self):
+        if self.commit_error:
+            raise self.commit_error
         self.committed = True
 
     def rollback(self):
@@ -124,3 +134,20 @@ def test_success_commits(monkeypatch):
     with store_with(monkeypatch, conn)._cursor():
         pass
     assert conn.committed and conn.closed and not conn.rolled_back
+
+
+def test_azure_pausing_during_commit_is_503(monkeypatch):
+    conn = StubConn(
+        commit_error=pymssql.OperationalError("Cannot commit transaction: (40613, b'paused')")
+    )
+    with pytest.raises(ApiError) as e, store_with(monkeypatch, conn)._cursor():
+        pass
+    assert e.value.status == 503
+    assert conn.rolled_back and conn.closed
+
+
+def test_a_real_commit_failure_stays_an_error(monkeypatch):
+    conn = StubConn(commit_error=pymssql.OperationalError("Cannot commit transaction: 547"))
+    with pytest.raises(pymssql.OperationalError), store_with(monkeypatch, conn)._cursor():
+        pass
+    assert conn.rolled_back and conn.closed

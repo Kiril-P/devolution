@@ -1,0 +1,128 @@
+{
+  "mech-keyboard": {
+    "file": "mech-keyboard.png",
+    "w": 25,
+    "h": 8,
+    "frames": 4,
+    "ms": 200,
+    "anchor": "desk",
+    "x": 31,
+    "y": 38,
+    "layer": "under"
+  },
+  "second-monitor": {
+    "file": "second-monitor.png",
+    "w": 26,
+    "h": 29,
+    "frames": 3,
+    "ms": 450,
+    "anchor": "desk",
+    "x": 53,
+    "y": 13,
+    "layer": "under"
+  },
+  "standing-desk": {
+    "file": "standing-desk.png",
+    "w": 72,
+    "h": 21,
+    "frames": 2,
+    "ms": 1200,
+    "anchor": "desk",
+    "x": 3,
+    "y": 43,
+    "layer": "under"
+  },
+  "payroll-software": {
+    "file": "payroll-software.png",
+    "w": 20,
+    "h": 24,
+    "frames": 4,
+    "ms": 160,
+    "anchor": "desk",
+    "x": -16,
+    "y": 40,
+    "layer": "under"
+  },
+  "slack-huddles": {
+    "file": "slack-huddles.png",
+    "w": 14,
+    "h": 22,
+    "frames": 2,
+    "ms": 500,
+    "anchor": "tv",
+    "x": 48,
+    "y": -5
+  },
+  "zoom-license": {
+    "file": "zoom-license.png",
+    "w": 18,
+    "h": 21,
+    "frames": 1,
+    "anchor": "tv",
+    "x": -6,
+    "y": -16
+  },
+  "stack-overflow": {
+    "file": "stack-overflow.png",
+    "w": 9,
+    "h": 9,
+    "frames": 1,
+    "anchor": "station:junior-dev",
+    "x": 29,
+    "y": 4
+  },
+  "invoice-template": {
+    "file": "invoice.png",
+    "w": 20,
+    "h": 24,
+    "frames": 1,
+    "anchor": "room",
+    "room": "invoice"
+  },
+  "ci-pipeline": {
+    "file": "ci-lamp.png",
+    "w": 12,
+    "h": 24,
+    "frames": 6,
+    "ms": 700,
+    "anchor": "room",
+    "room": "ci-lamp"
+  },
+  "hourly-rates": {
+    "file": "neon.png",
+    "w": 56,
+    "h": 16,
+    "frames": 4,
+    "ms": 250,
+    "anchor": "room",
+    "room": "neon"
+  },
+  "kubernetes": {
+    "file": "rack.png",
+    "w": 28,
+    "h": 56,
+    "frames": 4,
+    "ms": 300,
+    "anchor": "room",
+    "room": "rack"
+  },
+  "four-day-week": {
+    "file": "calendar.png",
+    "w": 20,
+    "h": 24,
+    "frames": 1,
+    "anchor": "room",
+    "room": "calendar"
+  },
+  "tv": {
+    "file": "tv.png",
+    "w": 56,
+    "h": 36,
+    "frames": 1,
+    "anchor": "room",
+    "room": "tv",
+    "screen": { "x": 5, "y": 5, "w": 45, "h": 23 },
+    "idle": { "file": "tv-idle.png", "frames": 4, "ms": 400 }
+  },
+  "sparkle": { "file": "sparkle.png", "w": 16, "h": 16, "frames": 6, "ms": 70 }
+}

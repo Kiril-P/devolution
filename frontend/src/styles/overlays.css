@@ -1,0 +1,126 @@
+/* ---- flying coins ----------------------------------------------------- */
+
+.coin {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  animation: coin-x 0.65s linear forwards;
+}
+
+.coin__y {
+  display: block;
+  animation: coin-y 0.65s cubic-bezier(0.2, -0.9, 0.8, 1) forwards;
+}
+
+.coin__img {
+  display: block;
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+  margin: calc(var(--px) * -4) 0 0 calc(var(--px) * -4);
+  background: url("../assets/fx/coin.png") 0 0 / calc(var(--px) * 48) 100% no-repeat;
+  image-rendering: pixelated;
+  animation: coin-spin 0.54s steps(6) infinite;
+}
+
+@keyframes coin-x {
+  to {
+    transform: translateX(var(--dx));
+  }
+}
+
+@keyframes coin-y {
+  to {
+    transform: translateY(var(--dy));
+  }
+}
+
+@keyframes coin-spin {
+  to {
+    background-position-x: calc(var(--px) * -48);
+  }
+}
+
+/* ---- overlays --------------------------------------------------------- */
+
+.transition {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(var(--px) * 5);
+  background: var(--night-0);
+  text-align: center;
+  animation: card 2.8s steps(14) forwards;
+  pointer-events: none;
+}
+
+@keyframes card {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.transition p {
+  margin: 0;
+}
+
+.transition__icon .icon {
+  width: calc(var(--px) * 24);
+  height: calc(var(--px) * 24);
+}
+
+.transition__kicker {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.transition__name {
+  font: calc(var(--px) * 16) / 1 var(--font-label);
+  color: var(--amber-3);
+  text-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--wine-1);
+}
+
+.transition__desc {
+  font-size: var(--t-body);
+  color: var(--beige-2);
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--px) * 34);
+  z-index: 9;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: calc(var(--px) * 3) calc(var(--px) * 6);
+  background: var(--wine-0);
+  box-shadow:
+    0 0 0 var(--px) var(--wine-2),
+    calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0);
+  color: var(--ivory);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  min-height: 100vh;
+  gap: 8px;
+  font: 20px/1 var(--font-body);
+  color: var(--beige-1);
+}
+
+.loading h1 {
+  margin: 0;
+  font: 32px/1 var(--font-label);
+  color: var(--amber-3);
+}

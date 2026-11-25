@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DEVOLUTION · Audio lab</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #12131a;
+        --panel: #1b1d27;
+        --line: #2b2e3d;
+        --text: #e6e2d6;
+        --muted: #8c8a96;
+        --accent: #f2b45a;
+        --on: #6fcf97;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px 16px 48px;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.5 ui-monospace,
+          "SF Mono",
+          Menlo,
+          monospace;
+      }
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 4px;
+      }
+      p {
+        color: var(--muted);
+        margin: 0 0 20px;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px 16px;
+        margin-bottom: 14px;
+      }
+      h2 {
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin: 0 0 10px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      button {
+        font: inherit;
+        color: var(--text);
+        background: #242736;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 7px 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button[aria-pressed="true"] {
+        border-color: var(--on);
+        color: var(--on);
+      }
+      input[type="range"] {
+        width: 200px;
+        accent-color: var(--accent);
+      }
+      #status {
+        color: var(--muted);
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Audio lab</h1>
+      <p>
+        Dev-only preview of DEVOLUTION's synthesised sound. Click anywhere first to wake the audio.
+      </p>
+      <div id="lab"></div>
+    </main>
+    <script type="module" src="/src/audio/lab.ts"></script>
+  </body>
+</html>

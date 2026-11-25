@@ -28,3 +28,10 @@ coverage/
 .vscode/
 *.local.md
 *.tsbuildinfo
+
+# art previews: the build scripts in art/ regenerate these
+art/**/previews/
+art/stages/guides/*.png
+art/stages/v2*/*-3x.png
+art/sprites/portraits_v2/*.png
+art/sprites/portraits_v2/old/

@@ -1,0 +1,94 @@
+/* ---- permit and stage path -------------------------------------------- */
+
+.permit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "pic text"
+    "buy buy";
+  gap: calc(var(--px) * 3) calc(var(--px) * 4);
+  align-items: center;
+}
+
+.permit__pic {
+  grid-area: pic;
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 20);
+  height: calc(var(--px) * 20);
+  background: var(--night-0);
+  box-shadow: inset var(--px) var(--px) 0 var(--iron);
+}
+
+.permit__text {
+  grid-area: text;
+  display: grid;
+  gap: calc(var(--px) * 2);
+}
+
+.permit__kicker {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-2);
+}
+
+.permit__name {
+  color: var(--ivory);
+}
+
+.permit__buy {
+  grid-area: buy;
+}
+
+.permit--done {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+/* Stage pips (stage-pip*.png, 16×16, the 12×12 icon at 2,2), 11 px apart, joined by a
+   2 px line on pip rows 8–9: cyan into a reached stage, night-4 otherwise. */
+.path ol {
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--px) * 11);
+  margin: calc(var(--px) * 4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path__pip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 16);
+  height: calc(var(--px) * 16);
+  background: url("../assets/ui/stage-pip.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.path__pip + .path__pip::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--px) * 8);
+  right: 100%;
+  width: calc(var(--px) * 11);
+  height: calc(var(--px) * 2);
+  background: linear-gradient(var(--night-4) 50%, var(--night-0) 50%);
+}
+
+.path__pip--done + .path__pip--done::before,
+.path__pip--done + .path__pip--now::before {
+  background: linear-gradient(var(--cyan-2) 50%, var(--night-0) 50%);
+}
+
+.path__pip--next .icon {
+  filter: saturate(0) brightness(0.55);
+}
+
+.path__pip--done {
+  background-image: url("../assets/ui/stage-pip-done.png");
+}
+
+.path__pip--now {
+  background-image: url("../assets/ui/stage-pip-active.png");
+}

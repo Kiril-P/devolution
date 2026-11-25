@@ -30,29 +30,44 @@ az account set --subscription "$AZURE_SUBSCRIPTION_ID"
 
 az group show --name "$RESOURCE_GROUP" --output none
 
-az monitor log-analytics workspace create \
+if ! az monitor log-analytics workspace show \
   --resource-group "$RESOURCE_GROUP" \
   --workspace-name "$LOG_WORKSPACE" \
-  --location "$LOCATION" \
-  --retention-time 30
+  --output none 2>/dev/null; then
+  az monitor log-analytics workspace create \
+    --resource-group "$RESOURCE_GROUP" \
+    --workspace-name "$LOG_WORKSPACE" \
+    --location "$LOCATION" \
+    --retention-time 30
+fi
 
 WORKSPACE_ID=$(az monitor log-analytics workspace show -g "$RESOURCE_GROUP" -n "$LOG_WORKSPACE" --query customerId -o tsv)
 WORKSPACE_KEY=$(az monitor log-analytics workspace get-shared-keys -g "$RESOURCE_GROUP" -n "$LOG_WORKSPACE" --query primarySharedKey -o tsv)
 
-az containerapp env create \
+if ! az containerapp env show \
   --name "$ACA_ENV" \
   --resource-group "$RESOURCE_GROUP" \
-  --location "$LOCATION" \
-  --logs-workspace-id "$WORKSPACE_ID" \
-  --logs-workspace-key "$WORKSPACE_KEY"
-
-for server in "$PROGRESSION_SQL_SERVER" "$CATALOG_SQL_SERVER"; do
-  az sql server create \
-    --name "$server" \
+  --output none 2>/dev/null; then
+  az containerapp env create \
+    --name "$ACA_ENV" \
     --resource-group "$RESOURCE_GROUP" \
     --location "$LOCATION" \
-    --admin-user "$SQL_ADMIN_USER" \
-    --admin-password "$SQL_ADMIN_PASSWORD"
+    --logs-workspace-id "$WORKSPACE_ID" \
+    --logs-workspace-key "$WORKSPACE_KEY"
+fi
+
+for server in "$PROGRESSION_SQL_SERVER" "$CATALOG_SQL_SERVER"; do
+  if ! az sql server show \
+    --name "$server" \
+    --resource-group "$RESOURCE_GROUP" \
+    --output none 2>/dev/null; then
+    az sql server create \
+      --name "$server" \
+      --resource-group "$RESOURCE_GROUP" \
+      --location "$LOCATION" \
+      --admin-user "$SQL_ADMIN_USER" \
+      --admin-password "$SQL_ADMIN_PASSWORD"
+  fi
   az sql server firewall-rule create \
     --resource-group "$RESOURCE_GROUP" \
     --server "$server" \
@@ -77,11 +92,16 @@ for pair in "$PROGRESSION_SQL_SERVER:$PROGRESSION_DB" "$CATALOG_SQL_SERVER:$CATA
     --max-size 2GB
 done
 
-az staticwebapp create \
+if ! az staticwebapp show \
   --name "$UI_NAME" \
   --resource-group "$RESOURCE_GROUP" \
-  --location "$LOCATION" \
-  --sku Free
+  --output none 2>/dev/null; then
+  az staticwebapp create \
+    --name "$UI_NAME" \
+    --resource-group "$RESOURCE_GROUP" \
+    --location "$LOCATION" \
+    --sku Free
+fi
 
 CATALOG_DB_HOST="${CATALOG_SQL_SERVER}.database.windows.net"
 PROGRESSION_DB_HOST="${PROGRESSION_SQL_SERVER}.database.windows.net"
@@ -92,38 +112,53 @@ UI_HOSTNAME=$(az staticwebapp show \
   --output tsv)
 UI_ORIGIN="https://${UI_HOSTNAME}"
 
-az containerapp create \
+if ! az containerapp show \
   --name "$CATALOG_APP" \
   --resource-group "$RESOURCE_GROUP" \
-  --environment "$ACA_ENV" \
-  --image "$BOOTSTRAP_IMAGE" \
-  --target-port 8000 \
-  --ingress external \
-  --min-replicas 0 \
-  --max-replicas 1 \
-  --cpu 0.5 \
-  --memory 1.0Gi \
-  --secrets db-password="$SQL_ADMIN_PASSWORD" admin-key="$CATALOG_ADMIN_KEY" \
-  --env-vars DB_HOST="$CATALOG_DB_HOST" DB_PORT=1433 DB_NAME="$CATALOG_DB" DB_USER="$SQL_ADMIN_USER" DB_PASSWORD=secretref:db-password CORS_ORIGINS="$UI_ORIGIN" CATALOG_ADMIN_KEY=secretref:admin-key LOG_LEVEL=INFO
+  --output none 2>/dev/null; then
+  az containerapp create \
+    --name "$CATALOG_APP" \
+    --resource-group "$RESOURCE_GROUP" \
+    --environment "$ACA_ENV" \
+    --image "$BOOTSTRAP_IMAGE" \
+    --target-port 8000 \
+    --ingress external \
+    --min-replicas 0 \
+    --max-replicas 1 \
+    --cpu 0.5 \
+    --memory 1.0Gi \
+    --secrets db-password="$SQL_ADMIN_PASSWORD" admin-key="$CATALOG_ADMIN_KEY" \
+    --env-vars DB_HOST="$CATALOG_DB_HOST" DB_PORT=1433 DB_NAME="$CATALOG_DB" DB_USER="$SQL_ADMIN_USER" DB_PASSWORD=secretref:db-password CORS_ORIGINS="$UI_ORIGIN" CATALOG_ADMIN_KEY=secretref:admin-key LOG_LEVEL=INFO
+fi
 
 CATALOG_FQDN=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CATALOG_APP" --query properties.configuration.ingress.fqdn -o tsv)
 CATALOG_URL="https://${CATALOG_FQDN}"
 
-az containerapp create \
+if ! az containerapp show \
   --name "$PROGRESSION_APP" \
   --resource-group "$RESOURCE_GROUP" \
-  --environment "$ACA_ENV" \
-  --image "$BOOTSTRAP_IMAGE" \
-  --target-port 8000 \
-  --ingress external \
-  --min-replicas 0 \
-  --max-replicas 1 \
-  --cpu 0.5 \
-  --memory 1.0Gi \
-  --secrets db-password="$SQL_ADMIN_PASSWORD" \
-  --env-vars DB_HOST="$PROGRESSION_DB_HOST" DB_PORT=1433 DB_NAME="$PROGRESSION_DB" DB_USER="$SQL_ADMIN_USER" DB_PASSWORD=secretref:db-password CORS_ORIGINS="$UI_ORIGIN" CATALOG_URL="$CATALOG_URL" CATALOG_TIMEOUT_SECONDS=2 LOG_LEVEL=INFO
+  --output none 2>/dev/null; then
+  az containerapp create \
+    --name "$PROGRESSION_APP" \
+    --resource-group "$RESOURCE_GROUP" \
+    --environment "$ACA_ENV" \
+    --image "$BOOTSTRAP_IMAGE" \
+    --target-port 8000 \
+    --ingress external \
+    --min-replicas 0 \
+    --max-replicas 1 \
+    --cpu 0.5 \
+    --memory 1.0Gi \
+    --secrets db-password="$SQL_ADMIN_PASSWORD" \
+    --env-vars DB_HOST="$PROGRESSION_DB_HOST" DB_PORT=1433 DB_NAME="$PROGRESSION_DB" DB_USER="$SQL_ADMIN_USER" DB_PASSWORD=secretref:db-password CORS_ORIGINS="$UI_ORIGIN" CATALOG_URL="$CATALOG_URL" CATALOG_TIMEOUT_SECONDS=2 LOG_LEVEL=INFO
+fi
 
-if [[ -n "${AZURE_IDENTITY_NAME:-}" && -n "${AZURE_IDENTITY_RESOURCE_GROUP:-}" && -n "${GITHUB_REPOSITORY:-}" ]]; then
+if [[ -n "${AZURE_IDENTITY_NAME:-}" && -n "${AZURE_IDENTITY_RESOURCE_GROUP:-}" && -n "${GITHUB_REPOSITORY:-}" ]] \
+  && ! az identity federated-credential show \
+    --name "github-main" \
+    --identity-name "$AZURE_IDENTITY_NAME" \
+    --resource-group "$AZURE_IDENTITY_RESOURCE_GROUP" \
+    --output none 2>/dev/null; then
   az identity federated-credential create \
     --name "github-main" \
     --identity-name "$AZURE_IDENTITY_NAME" \

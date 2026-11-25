@@ -4,9 +4,16 @@ An idle/clicker game about how software engineering devolves, from one tired dev
 
 Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
 
-> **Status:** services and frontend are under active development. Azure infrastructure is provisioned; production images are deployed by CD after the application checks pass.
+> **Status:** services and frontend are under active development. Azure infrastructure is provisioned; production deployment is pending a successful merge through CI/CD.
 
 **Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
+
+### Azure group configuration
+
+The IE group deployment uses prefix `sdd-3a-g1` in `rg-sdd-3a-g1`, in `westeurope`.
+The existing managed identity is `sdd-3a-g1-github` (client ID
+`c850b643-115b-41c9-bcdf-8383b47c8c82`). CD authenticates with GitHub OIDC; no
+Azure password or client secret belongs in the repository.
 
 ## Architecture
 
@@ -48,11 +55,11 @@ The CI workflow runs on every push and pull request. It installs each service's 
 
 The one-time resource setup is parameterized in [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). Export the required values in your shell first; never put passwords in the repository. It creates the Log Analytics workspace, ACA environment, two serverless SQL databases, exactly two Container Apps and one Static Web App. The initial Container App image is only a bootstrap placeholder; CD replaces it with the SHA-tagged GHCR images.
 
-The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`. Set them in the repository settings, never in a committed file. The owner must also make both GHCR packages public so Azure Container Apps can pull the images without registry credentials.
 
 ## Deployment
 
-Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository.
+Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. This is the intended deployment path; the live URL and first successful production run still need to be recorded after a green merge.
 
 ## Monitoring
 

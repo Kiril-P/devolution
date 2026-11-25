@@ -20,6 +20,9 @@ def configure_logging(level: str) -> None:
     request_log.handlers = [handler]
     request_log.propagate = False
     request_log.setLevel(logging.INFO)
+    # httpx logs every outgoing request at INFO; keep the log to one JSON line per request.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def build_log_line(

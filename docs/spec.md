@@ -124,10 +124,10 @@ if net_full ≥ 0 or cash + net_full · e ≥ 0:          # payroll holds the wh
 else:                                                  # cash runs out, then quiet quitting
     t0   = cash / (−net_full)                          # 0 if cash is already 0
     Δloc = lps_full · t0 + lps_quiet · (e − t0);  cash = 0
-loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = now
+loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = max(now, last_settled_at)
 ```
 
-`now` is the progression server's UTC clock (`datetime.now(timezone.utc)`), read once per request inside the transaction; `last_settled_at` is stored as UTC `DATETIME2`. The browser never sends a time.
+`now` is the progression server's UTC clock (`datetime.now(timezone.utc)`, cut to whole milliseconds so it survives the round trip through the database unchanged), read once per request inside the transaction; `last_settled_at` is stored as UTC `DATETIME2`. The browser never sends a time. `last_settled_at` never moves backwards: if a server's clock is behind (an NTP step, two replicas), that request settles nothing, and the time is not counted twice later.
 
 - **Quiet quitting** is a derived state, not a stored flag: `quiet_quitting = (cash == 0 and net_full < 0)`.
 - While quiet quitting, billing income is smaller than the wages it pays, so cash stays at 0 and no debt builds up. (Proof: `lps_quiet ≤ lps_full`, so `lps_quiet · billing_rate − wages ≤ net_full < 0`.)
@@ -272,14 +272,14 @@ Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown i
  "staff":[{"tier_id":"intern","name":"Unpaid Intern","quantity":1,"supervised":true,"loc_per_second":1.0,"wages_per_second":0.0},
           {"tier_id":"junior-dev","name":"Junior Developer","quantity":2,"supervised":false,"loc_per_second":10.0,"wages_per_second":7.0}],
  "upgrades":["mech-keyboard"],
- "server_time":"2026-11-23T22:00:00Z"}
+ "server_time":"2026-11-23T22:00:00.000Z"}
 ```
 - `loc_per_second` and `cash_per_second` are the rates **right now**: `lps_quiet` and `0` while quiet quitting, otherwise `lps_full` and `net_full`.
 - `payroll_runs_out_in` is seconds until cash hits 0 at the current rates (`cash / −net_full`), or `null` when `net_full ≥ 0` or already quiet quitting.
 - `staff[].loc_per_second` already includes efficiency, upgrades, Mike and quiet quitting.
 - `staff[]` lists owned tiers with `quantity > 0` only, sorted by `tier_id`; the browser re-sorts by catalog `display_order`. `staff[].wages_per_second = quantity · wage · Π wage_mult`, so the rows add up to `wages_per_second`.
 - Numbers are unrounded floats; the browser formats them (§8). The example shows 853.3 for brevity.
-- `server_time` is the new `last_settled_at`, for information only (see §8 Behaviour).
+- `server_time` is the new `last_settled_at` in UTC with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`, the same format as JavaScript's `toISOString()`), for information only (see §8 Behaviour).
 - How the example adds up: LoC is only spent on upgrades (`mech-keyboard`, 50), so `loc = 9120 − 50`. Every LoC was billed at 0.5, so `total_cash_earned = 4560`; cash = 4560 − 500 (Garage) − 15 − 120 − 138 (hires) − 2507 (wages paid) = 1280.
 
 **Buying (hire, upgrade, expansion) is concurrency-safe:**

@@ -210,3 +210,29 @@ def test_the_clock_survives_the_round_trip(store):
     later = now + timedelta(milliseconds=7)
     store.transact(game.id, lambda g: eco.settle(g, later))
     assert store.peek(game.id).last_settled_at == max(now, later)
+
+
+def test_two_upgrades_at_once_cannot_spend_the_same_loc(store):
+    g = fresh(store, loc=80.0)  # enough for one 50-LoC upgrade, not two
+    a = eco.UpgradeDef("mech-keyboard", "Mechanical Keyboard", 1, 50, "click_add", 1)
+    b = eco.UpgradeDef("rubber-duck", "Rubber Duck", 1, 50, "click_add", 1)
+    barrier = threading.Barrier(2)
+    results: list[str] = []
+
+    def buy(upgrade):
+        barrier.wait(5)  # both start together; UPDLOCK decides the order
+        try:
+            store.transact(g.id, lambda game: eco.buy_upgrade(game, upgrade))
+            results.append("ok")
+        except eco.GameRuleError as e:
+            results.append(e.code)
+
+    threads = [threading.Thread(target=buy, args=(u,)) for u in (a, b)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert sorted(results) == ["insufficient_loc", "ok"]
+    final = store.peek(g.id)
+    assert final.loc == 30
+    assert len(final.upgrades) == 1

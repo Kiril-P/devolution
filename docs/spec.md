@@ -148,6 +148,8 @@ Settle first, then validate, then apply, all in one transaction. Prices never de
 
 For **Expand**, the body's `stage` must be `current + 1`; anything else is `409 stale_stage` **before** catalog is called (from a plain, unlocked read of the game), so stage 7 from stage 2 is `stale_stage`, not `stage_not_found`. `stale_stage` is checked again inside the transaction.
 
+For **Hire**, a body `owned` that differs from the stored quantity is `409 stale_quantity` before catalog is called (same plain read), so a double click is `stale_quantity` even when catalog is down or the tier is unknown. It is checked again inside the transaction.
+
 ### 4.6 Upgrade effects
 
 Each upgrade has exactly one `effect` with one `value` (and `target_tier` for `tier_mult`).
@@ -283,7 +285,7 @@ Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown i
 - How the example adds up: LoC is only spent on upgrades (`mech-keyboard`, 50), so `loc = 9120 − 50`. Every LoC was billed at 0.5, so `total_cash_earned = 4560`; cash = 4560 − 500 (Garage) − 15 − 120 − 138 (hires) − 2507 (wages paid) = 1280.
 
 **Buying (hire, upgrade, expansion) is concurrency-safe:**
-1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout, **outside** the DB transaction. 404 → the matching `*_not_found`. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model) → `503 catalog_unavailable`.
+1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout for the whole call, **outside** the DB transaction. 404 with catalog's matching body (`{"error":"tier_not_found"}` etc.) → that `*_not_found`; any other 404 (a stopped Container App, a wrong `CATALOG_URL`) counts as unavailable. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model, breaks the §5 validation rules, contains NaN/Infinity, or names a different id or stage than was asked for) → `503 catalog_unavailable`. At most 8 catalog calls wait at once; while catalog hangs, further purchases get `503` immediately instead of queueing.
 2. `BEGIN TRAN`; `SELECT … FROM games WITH (UPDLOCK, ROWLOCK) WHERE id=@id`; settle; validate; apply; `COMMIT`.
 3. Two purchases at once on the same game run one after the other because of `UPDLOCK`, so cash or LoC can't be spent twice. Write a test for this.
 

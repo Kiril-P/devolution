@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type RefObject } from "react";
 import { audio } from "../audio";
 import type { GameState } from "../game/types";
 import type { Game } from "../game/useGame";
-import { useBursts } from "../scene/fx";
+import { useBursts, useTimers } from "../scene/fx";
 import { LAYOUT } from "../scene/layout";
 import { COMMITS, pick } from "../scene/lines";
 import type { Purchase } from "../scene/props";
@@ -59,6 +59,7 @@ export function useClickEffects(
   const typingTimer = useRef<number | undefined>(undefined);
   const coinId = useRef(0);
   const clickCount = useRef(0);
+  const later = useTimers();
 
   const onClick = useCallback(() => {
     if (!state || !camera) return;
@@ -70,12 +71,12 @@ export function useClickEffects(
     if (clickCount.current % COMMIT_EVERY === 0) {
       const id = clickCount.current;
       setCommit({ id, text: pick(COMMITS, id) });
-      window.setTimeout(() => setCommit((c) => (c?.id === id ? null : c)), COMMIT_MS);
+      later(() => setCommit((c) => (c?.id === id ? null : c)), COMMIT_MS);
     }
 
     setTyping(true);
     window.clearTimeout(typingTimer.current);
-    typingTimer.current = window.setTimeout(() => setTyping(false), TYPING_MS);
+    typingTimer.current = later(() => setTyping(false), TYPING_MS);
 
     // A coin flies from the CRT to the cash counter: clicks bill cash (spec §4.5).
     const view = viewRef.current?.getBoundingClientRect();
@@ -93,12 +94,12 @@ export function useClickEffects(
       dy: target.top + target.height / 2 - y,
     };
     setCoins((all) => [...all.slice(-8), coin]);
-    window.setTimeout(() => {
+    later(() => {
       setCoins((all) => all.filter((c) => c.id !== id));
       setCashPulse((n) => n + 1);
       audio.play("coin", { volume: 0.5 });
     }, COIN_MS);
-  }, [state, camera, spawn, viewRef, cashRef]);
+  }, [state, camera, spawn, viewRef, cashRef, later]);
 
   return { onClick, bursts, clicks, cashPulse, coins, typing, commit };
 }

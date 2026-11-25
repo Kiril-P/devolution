@@ -227,7 +227,9 @@ def settle(game: Game, now: datetime) -> Game:
         cash=cash,
         total_loc_earned=game.total_loc_earned + d_loc,
         total_cash_earned=game.total_cash_earned + d_loc * r.billing_rate,
-        last_settled_at=now,
+        # Never backwards: a clock that is behind settles nothing and doesn't make the
+        # next request count the same stretch twice.
+        last_settled_at=max(now, game.last_settled_at),
     )
 
 

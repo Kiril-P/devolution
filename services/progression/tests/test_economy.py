@@ -185,6 +185,9 @@ def test_settle_ignores_a_clock_that_went_backwards():
     g = eco.settle(spec_example(), at(-50))
     assert g.loc == 9070
     assert g.cash == 1280
+    # And the stored time stays put, so the next settle doesn't count −50..0 again.
+    assert g.last_settled_at == T0
+    assert eco.settle(g, at(10)).loc == pytest.approx(9070 + 110)
 
 
 @pytest.mark.parametrize("split", [100, 853, 900, 5000])

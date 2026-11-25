@@ -97,6 +97,40 @@ def test_write_code_needs_a_json_integer(env, bad):
     assert res.json()["error"] == "validation_error"
 
 
+def test_write_code_settles_first(env):
+    client, store, clock = env
+    gid = new_game(client)
+    store.games[gid] = replace(store.games[gid], stage=2, tiers={"intern": INTERN})
+    clock.advance(100)  # the intern wrote 100 LoC while nobody was looking
+    body = client.post(f"/games/{gid}/code", json={"clicks": 12}).json()
+    assert body["loc"] == 112
+    assert body["cash"] == 56
+    assert store.games[gid].last_settled_at == clock.now
+
+
+def test_lay_off_settles_with_the_staff_from_before(env):
+    """Laying off the only intern must not throw away what the intern wrote while away."""
+    client, store, clock = env
+    gid = new_game(client)
+    store.games[gid] = replace(store.games[gid], stage=2, tiers={"intern": INTERN})
+    clock.advance(100)
+    body = client.post(f"/games/{gid}/layoffs", json={"tier_id": "intern", "owned": 1}).json()
+    assert body["loc"] == 100
+    assert body["cash"] == 50
+    assert body["staff"] == []
+
+
+def test_a_body_that_is_not_utf8_is_422(env):
+    client, _, _ = env
+    res = client.post(
+        "/games/4f1c2a3e-0000-4000-8000-000000000000/code",
+        content=b'{"clicks": "\xff"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert res.status_code == 422
+    assert res.json()["error"] == "validation_error"
+
+
 def test_lay_off(env):
     client, store, _ = env
     gid = new_game(client)

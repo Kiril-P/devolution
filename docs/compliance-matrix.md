@@ -35,8 +35,8 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §4 | Own RG `rg-sdd-<class>-g<N>`, max 2 ACA / 2 DB / 1 SWA, prefix naming | provision script variables | A | pending |
 | GA §4 / AG | Pipeline uses the group identity (OIDC federated credential) | `azure/login` with client/tenant/subscription IDs | A | pending |
 | GA §4 | Log Analytics of the ACA environment; INFO, no bodies | env created with a workspace | A/F | pending |
-| GA §5 | CI on every PR + push: lint, format, tests, coverage ≥70% **per service core**, image build | `ci.yml`: one job per service with `--cov-fail-under=70` | F | pending |
-| GA §5 | (Recommended) dependency/security scan | pip-audit, npm audit | F | pending |
+| GA §5 | CI on every PR + push: lint, format, tests, coverage ≥70% **per service core**, image build | `ci.yml`: one job per service with `--cov-fail-under=70` | F | ci |
+| GA §5 | (Recommended) dependency/security scan | pip-audit, npm audit, Bandit SAST | F | ci |
 | GA §5 | CD on main: SHA-tagged images, deploy only if CI passed, migrations, `/health` gate | `cd.yml` calls `ci.yml` via `workflow_call` | A | pending |
 | GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test first, the rest only if there's time | A/F | pending |
 | GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` | F | pending |

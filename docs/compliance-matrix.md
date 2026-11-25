@@ -19,9 +19,9 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §3a | Exactly two services, own container + own DB, HTTP between them | spec §1 | B/C | pending |
 | GA §3a | CORS restricted to UI origin, in code | `CORS_ORIGINS` env + FastAPI CORSMiddleware (AG step 5: **not** ingress CORS) | B/C | pending |
 | GA §3a | Dockerfile per container: no `COPY . .`, no secrets, pinned deps, non-root | spec §3 | B/C | pending |
-| GA §3a | `docker-compose.yml` brings the system up from a clean clone | compose + `.env.example` | C | pending |
-| GA §3a | Versioned migrations applied on startup | `migrations/NNNN_*.sql` + `migrate.py` | B/C | pending |
-| GA §3a | `GET /health` on each service | spec §3 | B/C | pending |
+| GA §3a | `docker-compose.yml` brings the system up from a clean clone | compose + `.env.example` | C | local |
+| GA §3a | Versioned migrations applied on startup | `migrations/NNNN_*.sql` + `migrate.py` | B/C | local |
+| GA §3a | `GET /health` on each service | spec §3 | B/C | local |
 | GA §3a | One log line per request (method, path, status, duration) | JSON middleware, spec §3 | B/C | pending |
 | GA §3a | No secrets in repo; leaked-secret procedure | `.gitignore`, GitHub secrets, secret scanning on | all | pending |
 | GA §3b | `docs/decisions.md` justifies the choices | 6 ADRs | G | implemented (draft) |

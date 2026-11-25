@@ -5,7 +5,7 @@
 
 ## 1. Where we really are
 
-- **Hand-in is in December 2026** (`TODO(Kiril)`: the exact date, and who announced the move, where and when, e.g. "announced by <lecturer> on Blackboard on <date>"; plus the new Sprint Review dates). `Group_Assignment.pdf` still says 24 Nov. *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
+- **Hand-in is 1 December 2026**, as posted on Blackboard (Kiril saw the post on 25 Nov 2026). `Group_Assignment.pdf` still says 24 Nov. *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
 - Sprint 0 (4–10 Nov) asked for a repo, a backlog, a Definition of Done and a `docker compose up` skeleton. None of it existed until today.
 - Sprint 1 (11–18 Nov) asked for the skeleton deployed to Azure by the pipeline, plus the first feature end to end. That is not done either.
 - We **do not invent** Sprint 0 and Sprint 1 meetings that didn't happen. `sprint-0.md` and `sprint-1.md` record what really happened, the late start included, plus a retro agreement about it. An honest late start costs less than a made-up one that the git history disproves.
@@ -79,7 +79,7 @@ Everyone presents a part at the review (§8) and must be able to explain it. **D
 
 ## 5. Day-by-day timeline
 
-> Written for the old 24 Nov deadline. The order of work still holds (pipeline first); the dates are re-planned at Sprint Planning now that hand-in is in December.
+> Written for the old 24 Nov deadline. The order of work still holds (pipeline first); the dates are re-planned at Sprint Planning now that hand-in is 1 December.
 
 | Day | Goal by end of day | Owners |
 |---|---|---|

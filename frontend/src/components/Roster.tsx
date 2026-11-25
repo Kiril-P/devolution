@@ -1,4 +1,4 @@
-import { formatMoney, formatRate } from "../format";
+import { formatCents, formatMoney, formatRate } from "../format";
 import { QUIET_QUITTING_FACTOR, hirePrice } from "../game/economy";
 import type { Catalog, GameState, StaffRow, Tier } from "../game/types";
 import { useDisplay, type LiveSource } from "../game/useGame";
@@ -74,7 +74,8 @@ function TierCard(props: {
   const maxed = tier.max_quantity !== null && owned >= tier.max_quantity;
   const supervised = state.stage >= tier.home_stage;
   const quiet = state.quiet_quitting && tier.wage > 0;
-  const effort = quiet ? QUIET_QUITTING_FACTOR : supervised ? 1 : state.remote_efficiency;
+  // Quiet quitting scales whatever they were doing, so a remote tier drops to remote × 20%.
+  const effort = (supervised ? 1 : state.remote_efficiency) * (quiet ? QUIET_QUITTING_FACTOR : 1);
   const badge = quiet ? "quiet" : supervised ? "supervised" : "remote";
   const badgeText = quiet ? "Quiet" : supervised ? "Desk" : "Remote";
   const affordable = !maxed && props.cash >= price;
@@ -88,7 +89,7 @@ function TierCard(props: {
         supervised
           ? "Has a desk: works at 100%."
           : `Works from home at ${Math.round(state.remote_efficiency * 100)}% until ${props.homeName}.`,
-        tier.wage > 0 ? `Wage ${formatMoney(tier.wage)}/s each.` : "Unpaid.",
+        tier.wage > 0 ? `Wage ${formatCents(tier.wage)}/s each.` : "Unpaid.",
       )}
     >
       <Portrait tier={tier} />
@@ -115,7 +116,7 @@ function TierCard(props: {
       <span className="card__rates">
         <span className="loc">{formatRate(staff?.loc_per_second ?? 0)}/s</span>
         <span className={tier.wage > 0 ? "money" : "muted"}>
-          −{formatMoney(staff?.wages_per_second ?? 0)}/s
+          −{formatCents(staff?.wages_per_second ?? 0)}/s
         </span>
       </span>
       <button

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMuted } from "../audio";
 import { getConfig } from "../config";
-import { formatMoney, formatNumber, formatRate } from "../format";
+import { formatCents, formatMoney, formatNumber, formatRate } from "../format";
 import type { GameState } from "../game/types";
 import { checkHealth, type HealthState } from "../health";
 
@@ -13,8 +13,8 @@ export function Stats({ state }: { state: GameState }) {
     ["LoC written, all time", formatNumber(state.total_loc_earned)],
     ["Cash billed, all time", formatMoney(state.total_cash_earned)],
     ["LoC per click", formatRate(state.loc_per_click)],
-    ["Billing rate", `${formatMoney(state.billing_rate * 100)} per 100 LoC`],
-    ["Payroll", `${formatMoney(state.wages_per_second)}/s`],
+    ["Billing rate", `${formatCents(state.billing_rate * 100)} per 100 LoC`],
+    ["Payroll", `${formatCents(state.wages_per_second)}/s`],
     ["Remote effort", `${Math.round(state.remote_efficiency * 100)}%`],
     ["Staff", String(state.staff.reduce((n, s) => n + s.quantity, 0))],
   ];

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatCashRate, formatDuration, formatMoney, formatNumber, formatRate } from "./format";
+import {
+  formatCashRate,
+  formatCents,
+  formatDuration,
+  formatMoney,
+  formatNumber,
+  formatRate,
+} from "./format";
 
 describe("formatNumber", () => {
   it("shows whole numbers below 1000", () => {
@@ -35,6 +42,12 @@ describe("rates, money and durations", () => {
   it("formats money and cash rates like the spec header", () => {
     expect(formatMoney(1280)).toBe("$1,280");
     expect(formatMoney(2_500_000)).toBe("$2.5M");
+  });
+
+  it("keeps cents for wages", () => {
+    expect(formatCents(3.5)).toBe("$3.50");
+    expect(formatCents(1234.5)).toBe("$1,234.50");
+    expect(formatCents(2_500_000)).toBe("$2.5M");
     expect(formatCashRate(-1.5)).toBe("−$1.50/s");
     expect(formatCashRate(3)).toBe("+$3.00/s");
   });

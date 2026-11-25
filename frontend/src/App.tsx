@@ -31,13 +31,16 @@ export default function App() {
   const transition = useStageTransition(state, catalog);
   useSoundtrack(state?.stage ?? null, state?.quiet_quitting ?? false, milestone);
 
-  // Recomputed only when something it depends on changes, so the scene can skip renders.
+  // Recomputed only when the stage, the props in the room, the window or the dock change,
+  // not on every click flush, so the scene can skip renders.
   const dockOpen = tab !== null;
+  const stage = state?.stage ?? null;
+  const rectsKey = state ? JSON.stringify(propRects(state)) : "";
   const camera = useMemo(() => {
-    if (!state) return null;
+    if (stage === null) return null;
     if (compact) return compactCamera(viewport.w);
-    return desktopCamera(viewport, state.stage, dockOpen, propRects(state));
-  }, [state, compact, viewport, dockOpen]);
+    return desktopCamera(viewport, stage, dockOpen, JSON.parse(rectsKey));
+  }, [stage, rectsKey, compact, viewport, dockOpen]);
 
   const fx = useClickEffects(state, camera, viewRef, cashRef);
   const { onClick } = fx;

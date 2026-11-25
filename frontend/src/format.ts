@@ -32,6 +32,15 @@ export function formatMoney(value: number): string {
   return `${sign}$${formatNumber(n)}`;
 }
 
+/** Small amounts that matter to the cent, like wages: "$3.50", "$1,234.50", "$1.2M". */
+export function formatCents(value: number): string {
+  const sign = value < 0 ? "−" : "";
+  const n = Math.abs(value);
+  if (n < 1_000_000)
+    return `${sign}$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${sign}$${formatNumber(n)}`;
+}
+
 /** Net cash per second for the header: "+$2.50/s", "−$1.50/s". */
 export function formatCashRate(value: number): string {
   const sign = value < 0 ? "−" : "+";

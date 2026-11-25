@@ -1,0 +1,78 @@
+/* ---- the WRITE CODE keycap ------------------------------------------- */
+
+.key-write {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 6);
+  padding: 0 calc(var(--px) * 3);
+  border-style: solid;
+  border-width: calc(var(--px) * 7) calc(var(--px) * 5) calc(var(--px) * 10) calc(var(--px) * 6);
+  border-image: url("../assets/ui/button-code.png") 7 5 10 6 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--night-0);
+  filter: drop-shadow(0 0 calc(var(--px) * 6) color-mix(in srgb, var(--cyan-2) 45%, transparent));
+}
+
+.key-write:hover {
+  border-image-source: url("../assets/ui/button-code-hover.png");
+}
+
+.key-write:active {
+  border-image-source: url("../assets/ui/button-code-pressed.png");
+  transform: translateY(calc(var(--px) * 3));
+}
+
+.key-write__cap {
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+.key-write__hint {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--cyan-0);
+}
+
+/* ---- buttons ---------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--px) * 2);
+  padding: 0 calc(var(--px) * 2);
+  border-style: solid;
+  border-width: calc(var(--px) * 4) calc(var(--px) * 3) calc(var(--px) * 5) calc(var(--px) * 3);
+  border-image: url("../assets/ui/button.png") 4 3 5 3 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--amber-0);
+  font: var(--t-body) / 1 var(--font-body);
+  white-space: nowrap;
+}
+
+.btn .icon {
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+}
+
+.btn:not(:disabled):hover {
+  border-image-source: url("../assets/ui/button-hover.png");
+}
+
+.btn:not(:disabled):active {
+  border-image-source: url("../assets/ui/button-pressed.png");
+  transform: translateY(calc(var(--px) * 2));
+}
+
+.btn:disabled {
+  border-image-source: url("../assets/ui/button-disabled.png");
+  color: var(--night-5);
+}
+
+.btn:disabled .icon {
+  filter: saturate(0) brightness(0.6);
+}
+
+.btn--danger {
+  color: var(--amber-0);
+}

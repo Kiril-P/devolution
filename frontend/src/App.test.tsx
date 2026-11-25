@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+// A smoke test of the whole screen with the local engine: it boots, takes clicks,
+// hires, buys, switches windows and builds the next stage, without throwing.
+
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import { newGame } from "./game/economy";
+import { installFakeStorage } from "./test/storage";
+
+const SAVE = "devolution.localGame.v1";
+
+beforeEach(() => {
+  installFakeStorage();
+  // jsdom has no matchMedia; the scene only asks about reduced motion.
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+  Object.defineProperty(window, "innerHeight", { value: 820, configurable: true });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+// The keycap ("Write code" + "Space"), not the founder's desk.
+const writeCode = () => screen.getByRole("button", { name: /^write code\s*space$/i });
+
+describe("App", () => {
+  it("boots into the Basement with the HUD and the roster", async () => {
+    render(<App />);
+    expect(await screen.findByText("The Basement")).toBeTruthy();
+    expect(screen.getByText("DEVOLUTION", { selector: "h1" })).toBeTruthy();
+    expect(screen.getByLabelText("ROSTER.EXE")).toBeTruthy();
+  });
+
+  it("writes code, then hires an intern", async () => {
+    render(<App />);
+    await screen.findByText("The Basement");
+    for (let i = 0; i < 40; i++) fireEvent.click(writeCode());
+    const hire = screen.getAllByRole("button", { name: /\$15/ })[0];
+    await act(async () => {
+      fireEvent.click(hire);
+    });
+    expect(await screen.findByLabelText("1 hired")).toBeTruthy();
+  });
+
+  it("switches windows from the taskbar", async () => {
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /upgrades/i, pressed: false }));
+    expect(await screen.findByLabelText("UPGRADES.EXE")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /stats/i, pressed: false }));
+    expect(await screen.findByLabelText("STATS.TXT")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /settings/i, pressed: false }));
+    expect(await screen.findByText("Start over")).toBeTruthy();
+  });
+
+  it("asks before starting over", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), loc: 500 }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /settings/i, pressed: false }));
+    fireEvent.click(await screen.findByText("Start over"));
+    expect(confirm).toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(SAVE) ?? "{}").loc).toBe(500);
+    confirm.mockRestore();
+  });
+
+  it("buys an upgrade with lines of code", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), loc: 500 }));
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /upgrades/i, pressed: false }));
+    const buy = await screen.findAllByRole("button", { name: /^\s*50\s*$/ });
+    await act(async () => {
+      fireEvent.click(buy[0]);
+    });
+    expect(document.querySelector(".chips")).toBeTruthy();
+  });
+
+  it("builds the Garage", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), cash: 600 }));
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /^build$/i, pressed: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
+    });
+    expect((await screen.findAllByText("The Garage")).length).toBeGreaterThan(0);
+  });
+
+  it("dims the office when payroll has bounced", async () => {
+    const g = newGame("t", Date.now());
+    g.stage = 2;
+    g.cash = 0;
+    g.tiers["junior-dev"] = {
+      name: "Junior Developer",
+      quantity: 3,
+      lps: 10,
+      wage: 3.5,
+      home_stage: 3,
+      global_mult: 1,
+    };
+    localStorage.setItem(SAVE, JSON.stringify(g));
+    render(<App />);
+    expect(await screen.findByText("Payroll bounced")).toBeTruthy();
+    expect(document.querySelector(".game--quiet")).toBeTruthy();
+  });
+});

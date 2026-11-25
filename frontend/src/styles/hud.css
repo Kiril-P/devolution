@@ -1,0 +1,121 @@
+/* ---- HUD -------------------------------------------------------------- */
+
+/* 9-slice status strip (hud.png, slices 3 5 6 3): the visible bar ends 2 px before the
+   right and bottom edges, where its hard drop shadow sits. */
+.hud {
+  position: absolute;
+  top: calc(var(--px) * 2);
+  left: calc(var(--px) * 3);
+  right: calc(var(--px) * 1);
+  height: calc(var(--px) * 26);
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 12);
+  padding: 0 calc(var(--px) * 5);
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 5) calc(var(--px) * 6) calc(var(--px) * 3);
+  border-image: url("../assets/ui/hud.png") 3 5 6 3 fill stretch;
+  image-rendering: pixelated;
+}
+
+.hud__title {
+  margin: 0 calc(var(--px) * 6) 0 0;
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  color: var(--amber-3);
+}
+
+.hud__counter {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+/* Sunken LCD well for the counters (hud-well.png, slice 1). Digits sit with 2 px of glass
+   above the numerals. */
+.hud__well {
+  min-width: calc(var(--px) * 54);
+  padding: var(--px) calc(var(--px) * 3) 0;
+  border-style: solid;
+  border-width: var(--px);
+  border-image: url("../assets/ui/hud-well.png") 1 fill stretch;
+  image-rendering: pixelated;
+  text-align: right;
+}
+
+.hud__num {
+  display: inline-block;
+  font: var(--t-digits) / var(--t-digits) var(--font-digits);
+}
+
+.hud__num.loc {
+  text-shadow: 0 0 calc(var(--px) * 4) color-mix(in srgb, var(--cyan-2) 60%, transparent);
+}
+
+.hud__num.money {
+  text-shadow: 0 0 calc(var(--px) * 4) color-mix(in srgb, var(--amber-2) 60%, transparent);
+}
+
+.hud__rate {
+  font-size: var(--t-body);
+}
+
+.bump {
+  animation: bump 0.2s steps(2);
+}
+
+@keyframes bump {
+  0% {
+    transform: translateY(calc(var(--px) * -1));
+    filter: brightness(1.6);
+  }
+}
+
+.hud__alarm {
+  margin: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  padding: var(--px) calc(var(--px) * 4);
+  color: var(--bad);
+  background: var(--wine-0);
+  box-shadow: 0 0 0 var(--px) var(--wine-2);
+  animation: blink 1.2s steps(2) infinite;
+}
+
+.hud__alarm b {
+  font: var(--t-digits) / 1 var(--font-digits);
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* "Payroll bounced" alarm plate (banner-quiet.png, slices 7 9 9 7, hazard tape in the
+   corners). Centred with auto margins, not a -50% transform, so it stays on whole pixels. */
+.banner {
+  position: absolute;
+  top: calc(var(--px) * 32);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 2);
+  margin: 0 auto;
+  padding: 0 calc(var(--px) * 4);
+  border-style: solid;
+  border-width: calc(var(--px) * 7) calc(var(--px) * 9) calc(var(--px) * 9) calc(var(--px) * 7);
+  border-image: url("../assets/ui/banner-quiet.png") 7 9 9 7 fill stretch;
+  image-rendering: pixelated;
+  color: var(--ivory);
+  white-space: nowrap;
+}
+
+.banner__title {
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  color: var(--amber-4);
+}

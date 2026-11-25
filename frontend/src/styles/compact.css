@@ -1,0 +1,113 @@
+/* ---- compact (phones, small tablets) ---------------------------------- */
+
+.game--compact {
+  position: static;
+  overflow: visible;
+  display: grid;
+  gap: calc(var(--px) * 4);
+  padding-bottom: calc(var(--px) * 10);
+}
+
+.game--compact .hud {
+  position: sticky;
+  z-index: 3;
+  order: 1;
+  height: auto;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 3) calc(var(--px) * 6);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4) calc(var(--px) * 4);
+}
+
+.game--compact .hud__title {
+  display: none;
+}
+
+.game--compact .hud__well {
+  min-width: calc(var(--px) * 40);
+}
+
+.game--compact .hud__alarm {
+  margin: 0;
+}
+
+.game--compact .stage-view {
+  position: relative;
+  inset: auto;
+  order: 2;
+  min-width: 0;
+}
+
+.game--compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.game--compact .key-write__hint {
+  display: none;
+}
+
+.game--compact .banner {
+  position: static;
+  transform: none;
+  order: 3;
+  justify-self: center;
+  white-space: normal;
+}
+
+.game--compact .key-write {
+  order: 4;
+  justify-self: center;
+}
+
+.game--compact .win--permit {
+  order: 5;
+}
+
+.game--compact .win--dock {
+  order: 6;
+}
+
+.game--compact .win--permit,
+.game--compact .win--dock {
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0 calc(var(--px) * 4);
+}
+
+.game--compact .cards,
+.game--compact .stats {
+  flex-wrap: wrap;
+  overflow: visible;
+  height: auto;
+}
+
+.game--compact .card {
+  width: 100%;
+}
+
+.game--compact .settings {
+  grid-template-columns: 1fr;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character,
+  .strip,
+  .scene__light,
+  .dust__mote,
+  .hud__alarm,
+  .burst,
+  .coin,
+  .coin *,
+  .game--transition .stage-view {
+    animation: none !important;
+  }
+  .coin,
+  .scene__sparkle {
+    display: none;
+  }
+  .scene__item--new,
+  .tile--new {
+    animation: none !important;
+  }
+}

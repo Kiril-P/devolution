@@ -34,6 +34,8 @@ export interface Game {
   layOff(tierId: string): Promise<boolean>;
   buyUpgrade(upgradeId: string): Promise<boolean>;
   expand(stage: number): Promise<boolean>;
+  /** Forget clicks not sent yet, before starting over. */
+  discardClicks(): void;
 }
 
 interface Received {
@@ -198,8 +200,27 @@ export function useGame(api: GameApi): Game {
     [flush, accept, enqueue, report],
   );
 
-  const owned = (tierId: string) =>
-    received?.state.staff.find((s) => s.tier_id === tierId)?.quantity ?? 0;
+  // The actions below read the latest state through a ref, so they stay the same functions
+  // across renders and memoised children don't re-render on every update.
+  const stateRef = useRef<GameState | null>(null);
+  useEffect(() => {
+    stateRef.current = received?.state ?? null;
+  }, [received]);
+  const owned = useCallback(
+    (tierId: string) => stateRef.current?.staff.find((s) => s.tier_id === tierId)?.quantity ?? 0,
+    [],
+  );
+  const hire = useCallback((id: string) => act(() => api.hire(id, owned(id))), [act, api, owned]);
+  const layOff = useCallback(
+    (id: string) => act(() => api.layOff(id, owned(id))),
+    [act, api, owned],
+  );
+  const buyUpgrade = useCallback((id: string) => act(() => api.buyUpgrade(id)), [act, api]);
+  const expand = useCallback((stage: number) => act(() => api.expand(stage)), [act, api]);
+  const discardClicks = useCallback(() => {
+    unsentRef.current = 0;
+    setUnconfirmed(0);
+  }, []);
 
   return {
     catalog,
@@ -208,9 +229,10 @@ export function useGame(api: GameApi): Game {
     notice,
     busy,
     writeCode,
-    hire: (id) => act(() => api.hire(id, owned(id))),
-    layOff: (id) => act(() => api.layOff(id, owned(id))),
-    buyUpgrade: (id) => act(() => api.buyUpgrade(id)),
-    expand: (stage) => act(() => api.expand(stage)),
+    hire,
+    layOff,
+    buyUpgrade,
+    expand,
+    discardClicks,
   };
 }

@@ -12,6 +12,9 @@ from typing import Any
 ID_PATTERN = re.compile(r"^[a-z0-9-]{2,40}$")
 FIRST_STAGE, LAST_STAGE = 1, 5
 CATEGORIES = ("hardware", "management", "tech")
+INT_MAX = 2_147_483_647  # SQL Server INT
+# Azure SQL resuming (40613) and DB-Lib "unexpected EOF" / "connection timed out" (spec §3).
+TRANSIENT_DB_ERRORS = frozenset({40613, 20002, 20003})
 EFFECTS = ("click_add", "click_mult", "tier_mult", "billing_mult", "wage_mult", "remote_add")
 
 
@@ -23,6 +26,16 @@ def is_stage_number(number: int) -> bool:
     return FIRST_STAGE <= number <= LAST_STAGE
 
 
+def is_transient_db_error(number: int | None) -> bool:
+    """True for the errors that mean "try again in a minute", not "this request is wrong"."""
+    return number in TRANSIENT_DB_ERRORS
+
+
+def nvarchar_length(text: str) -> int:
+    """Length as NVARCHAR counts it: UTF-16 code units, so one emoji counts as 2."""
+    return len(text.encode("utf-16-le")) // 2
+
+
 def admin_key_ok(provided: str | None, expected: str) -> bool:
     """True only when a key is configured and the header matches it (constant time)."""
     if not expected or not provided:
@@ -31,10 +44,12 @@ def admin_key_ok(provided: str | None, expected: str) -> bool:
 
 
 def _text_problem(d: dict[str, Any]) -> str | None:
-    if not 1 <= len(d["name"]) <= 80:
+    if not 1 <= nvarchar_length(d["name"]) <= 80:
         return "name must be 1-80 characters."
-    if len(d["description"]) > 300:
+    if nvarchar_length(d["description"]) > 300:
         return "description must be at most 300 characters."
+    if "display_order" in d and not -INT_MAX - 1 <= d["display_order"] <= INT_MAX:
+        return f"display_order must be between {-INT_MAX - 1} and {INT_MAX}."
     return None
 
 
@@ -63,8 +78,8 @@ def tier_problem(d: dict[str, Any]) -> str | None:
         return "wage must be 0 or more."
     if d["global_mult"] < 1.0:
         return "global_mult must be 1.0 or more."
-    if d["max_quantity"] is not None and d["max_quantity"] < 1:
-        return "max_quantity must be null or at least 1."
+    if d["max_quantity"] is not None and not 1 <= d["max_quantity"] <= INT_MAX:
+        return f"max_quantity must be null or between 1 and {INT_MAX}."
     return None
 
 

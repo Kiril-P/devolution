@@ -11,6 +11,7 @@ import pymssql
 
 from app.config import Settings
 from app.db import connect
+from app.domain.catalog import is_transient_db_error
 from app.errors import ApiError
 
 STAGE_COLS = ("number", "name", "description", "cost")
@@ -34,6 +35,11 @@ def db_unavailable() -> ApiError:
     return ApiError(503, "db_unavailable", "The database is waking up. Try again in a minute.")
 
 
+def _error_number(exc: Exception) -> int | None:
+    """pymssql puts the SQL Server / DB-Lib error number first in `args`."""
+    return exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
+
+
 class SqlCatalogRepo:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -48,9 +54,14 @@ class SqlCatalogRepo:
             cur = conn.cursor(as_dict=True)
             yield cur
             conn.commit()
-        except (pymssql.OperationalError, pymssql.InterfaceError) as exc:
+        except pymssql.Error as exc:
             conn.rollback()
-            raise db_unavailable() from exc
+            # Only a lost connection or a paused Azure SQL is "waking up" (spec §3). Any
+            # other server error is a bug, so it re-raises and becomes 500 `internal`:
+            # the browser retries every 503, and retrying a bug never helps.
+            if isinstance(exc, pymssql.InterfaceError) or is_transient_db_error(_error_number(exc)):
+                raise db_unavailable() from exc
+            raise
         except BaseException:
             conn.rollback()
             raise
@@ -101,7 +112,7 @@ class SqlCatalogRepo:
                     tuple(data[c] for c in cols),
                 )
         except pymssql.IntegrityError as exc:
-            if exc.args and exc.args[0] == DUPLICATE_KEY:
+            if _error_number(exc) == DUPLICATE_KEY:
                 return False
             raise
         return True

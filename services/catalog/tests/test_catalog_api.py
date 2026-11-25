@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.errors import ApiError
 from app.main import create_app
 from tests.fakes import FakeCatalogRepo
 from tests.test_catalog_domain import TIER, UPGRADE
@@ -188,3 +189,27 @@ def test_put_tier_validates(client):
     res = client.put("/tiers/junior-dev", json=bad, headers=ADMIN)
     assert res.status_code == 422
     assert "cost_growth" in res.json()["message"]
+
+
+def test_put_unknown_id_is_404_even_with_a_bad_body(client):
+    bad = {**body_without_id(TIER), "cost_growth": 9}
+    res = client.put("/tiers/nobody", json=bad, headers=ADMIN)
+    assert res.status_code == 404
+    assert res.json()["error"] == "tier_not_found"
+
+
+def test_db_errors_become_503_or_500(monkeypatch):
+    class BrokenRepo(FakeCatalogRepo):
+        def __init__(self, error):
+            super().__init__()
+            self.error = error
+
+        def list_items(self, table):
+            raise self.error
+
+    waking = ApiError(503, "db_unavailable", "The database is waking up. Try again in a minute.")
+    for error, status, code in [(waking, 503, "db_unavailable"), (RuntimeError(), 500, "internal")]:
+        app = create_app(run_migrations_on_startup=False, repo=BrokenRepo(error))
+        res = TestClient(app, raise_server_exceptions=False).get("/tiers")
+        assert res.status_code == status
+        assert res.json()["error"] == code

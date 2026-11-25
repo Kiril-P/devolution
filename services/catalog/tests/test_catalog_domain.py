@@ -1,10 +1,13 @@
 import pytest
 
 from app.domain.catalog import (
+    INT_MAX,
     admin_key_ok,
     effect_value_problem,
     is_stage_number,
+    is_transient_db_error,
     is_valid_id,
+    nvarchar_length,
     stage_problem,
     tier_problem,
     upgrade_problem,
@@ -152,3 +155,38 @@ def test_valid_upgrade():
 )
 def test_invalid_upgrade(change, fragment):
     assert fragment in upgrade_problem({**UPGRADE, **change})
+
+
+def test_transient_db_errors():
+    assert all(is_transient_db_error(n) for n in (40613, 20002, 20003))
+    # Real bugs (INT overflow, truncated string) and unknown errors are not "waking up".
+    assert not any(is_transient_db_error(n) for n in (8115, 2628, 2627, None))
+
+
+def test_nvarchar_length_counts_utf16_units():
+    assert nvarchar_length("Mike") == 4
+    assert nvarchar_length("café") == 4
+    assert nvarchar_length("🦆") == 2
+
+
+def test_name_length_matches_the_nvarchar_column():
+    assert tier_problem({**TIER, "name": "é" * 80}) is None
+    assert "name" in tier_problem({**TIER, "name": "🦆" * 41})
+    assert "description" in upgrade_problem({**UPGRADE, "description": "🦆" * 151})
+    assert upgrade_problem({**UPGRADE, "description": "🦆" * 150}) is None
+
+
+@pytest.mark.parametrize("order", [INT_MAX + 1, -INT_MAX - 2, 3_000_000_000])
+def test_display_order_must_fit_an_int_column(order):
+    assert "display_order" in tier_problem({**TIER, "display_order": order})
+    assert "display_order" in upgrade_problem({**UPGRADE, "display_order": order})
+
+
+def test_display_order_edges_are_fine():
+    assert tier_problem({**TIER, "display_order": INT_MAX}) is None
+    assert upgrade_problem({**UPGRADE, "display_order": -INT_MAX - 1}) is None
+
+
+def test_max_quantity_must_fit_an_int_column():
+    assert tier_problem({**TIER, "max_quantity": INT_MAX}) is None
+    assert "max_quantity" in tier_problem({**TIER, "max_quantity": INT_MAX + 1})

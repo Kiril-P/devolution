@@ -103,10 +103,13 @@ def crud_routes(table: str, kind: str, model, model_in, problem) -> None:
 
     @router.put(f"/{table}/{{item_id}}", response_model=model, dependencies=Admin)
     def update(item_id: str, body: model_in, db: Repo):
+        # The id first, so an unknown id is always 404 whatever the body says.
+        if not is_valid_id(item_id) or db.get_item(table, item_id) is None:
+            raise not_found(kind)
         data = {**body.model_dump(), "id": item_id}
         check(problem(data))
-        if not is_valid_id(item_id) or not db.update_item(table, item_id, data):
-            raise not_found(kind)
+        if not db.update_item(table, item_id, data):
+            raise not_found(kind)  # deleted in between
         return data
 
     @router.delete(f"/{table}/{{item_id}}", status_code=204, dependencies=Admin)

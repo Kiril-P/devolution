@@ -26,6 +26,8 @@ from app.migrate import run_migrations
 from app.repo.games import SqlGameStore
 from tests.fakes import T0
 
+if os.environ.get("TEST_DB_REQUIRED") and not os.environ.get("TEST_DB_HOST"):
+    raise RuntimeError("TEST_DB_REQUIRED is set but TEST_DB_HOST is not")  # CI: never skip
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TEST_DB_HOST"), reason="needs TEST_DB_HOST (local SQL Server)"
 )

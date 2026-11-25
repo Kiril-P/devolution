@@ -14,12 +14,13 @@ from app.domain.economy import Game, OwnedTier, OwnedUpgrade
 from app.errors import ApiError
 
 # Errors that mean "the database can't be reached right now", worth retrying: DB-Lib
-# connection errors (20002 connection failed, 20003 timed out, 20006 write failed,
-# 20009 server unavailable, 20047 dead connection), Azure SQL resuming or throttling
+# connection errors (20002 connection failed, 20003 timed out, 20004 read failed,
+# 20006 write failed, 20009 server unavailable, 20017 unexpected EOF, 20047 dead
+# connection), Azure SQL resuming or throttling
 # (40613, 40197, 40501, 49918–49920, 10928, 10929), and deadlock / lock timeout
 # (1205, 1222). Anything else is a real bug and should be a 500, not "waking up".
 TRANSIENT_ERRORS = {
-    1205, 1222, 10928, 10929, 20002, 20003, 20006, 20009, 20047,
+    1205, 1222, 10928, 10929, 20002, 20003, 20004, 20006, 20009, 20017, 20047,
     40197, 40501, 40613, 49918, 49919, 49920,
 }  # fmt: skip
 
@@ -63,6 +64,18 @@ def _naive(value: datetime) -> datetime:
     return value.astimezone(UTC).replace(tzinfo=None)
 
 
+# Two constant queries rather than an f-string: nothing in the SQL comes from a variable
+# (and Bandit B608, which CI runs, has nothing to flag).
+LOAD_LOCKED = (
+    "SELECT stage, loc, cash, total_loc_earned, total_cash_earned, last_settled_at"
+    " FROM games WITH (UPDLOCK, ROWLOCK) WHERE id = %s"
+)
+LOAD_PLAIN = (
+    "SELECT stage, loc, cash, total_loc_earned, total_cash_earned, last_settled_at"
+    " FROM games WHERE id = %s"
+)
+
+
 class SqlGameStore:
     def __init__(self, settings: Settings, timeout: int = 10) -> None:
         self.settings = settings
@@ -81,13 +94,16 @@ class SqlGameStore:
             cur = conn.cursor()
             yield cur
             conn.commit()
-        except pymssql.Error as exc:
-            conn.rollback()
-            if is_transient(exc):
+        except BaseException as exc:
+            try:
+                conn.rollback()
+            except Exception:
+                # On a dead connection rollback() raises too (a raw pymssql._mssql error)
+                # and would hide `exc`, turning a 503 into a 500. Closing ends the
+                # transaction on the server anyway.
+                pass
+            if isinstance(exc, pymssql.Error) and is_transient(exc):
                 raise db_unavailable() from exc
-            raise
-        except BaseException:
-            conn.rollback()
             raise
         finally:
             conn.close()
@@ -123,12 +139,7 @@ class SqlGameStore:
             return after
 
     def _load(self, cur, game_id: str, lock: bool) -> Game | None:
-        hint = " WITH (UPDLOCK, ROWLOCK)" if lock else ""
-        cur.execute(
-            "SELECT stage, loc, cash, total_loc_earned, total_cash_earned, last_settled_at"
-            f" FROM games{hint} WHERE id = %s",
-            (game_id,),
-        )
+        cur.execute(LOAD_LOCKED if lock else LOAD_PLAIN, (game_id,))
         row = cur.fetchone()
         if row is None:
             return None

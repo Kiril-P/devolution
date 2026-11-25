@@ -16,18 +16,18 @@
 - **Alternatives:** SQLAlchemy + Alembic + pyodbc: standard, but heavier images (ODBC driver) and more moving parts for two small tables.
 - **Consequences:** We write the SQL by hand, so tests must cover the repositories. `UPDLOCK` gives us row locking for purchases explicitly.
 
-## ADR-3: Idle progress from a timestamp; technical debt worked out from what you own
+## ADR-3: Economy: cash, wages and supervision, settled exactly from a timestamp
 
-- **Context:** Idle games produce resources while the tab is closed. The assignment forbids always-on compute and background workers.
-- **Decision:** Store `last_settled_at`. Every request first "settles" `rate × elapsed` (capped at 8 h). Debt depends only on owned upgrades, so the rate is constant between actions and the calculation is exact.
-- **Alternatives:** Debt that grows over time needs integration and is hard to test. Ticks from the browser are trust-the-client and send far too many requests. A background worker is not allowed.
-- **Consequences:** The economy is a set of pure functions and easy to test. The UI animates locally and resyncs with every response.
+- **Context:** Idle games produce resources while the tab is closed, and the assignment forbids always-on compute and background workers. The game the team designed (`game_design_document.md`) has cash, 11 staff tiers with wages, quiet quitting, and buildings that give staff a desk. The first draft of this record used a smaller LoC + technical-debt game, picked when the hand-in looked 6 days away.
+- **Decision:** Store `last_settled_at`; every request first settles the elapsed time (capped at 8 h). The core loop (spec rev 2 §4): LoC is billed into cash, staff cost wages, a tier works remote at 50% until a stage gives it a desk (100%), and when cash hits $0 paid staff drop to 20% ("quiet quitting"). Rates change only on actions, so settling is closed-form; when cash runs out mid-way, it splits the elapsed time at that moment. Technical debt is dropped. Contracts, app launches and The Big Exit wait for later releases (spec §10).
+- **Alternatives:** Keep the LoC + debt game: less work, but not the game the team wants. Build the whole design at once: contracts and decaying viral income change rates over time, which breaks the exact offline maths and puts the pipeline work at risk. Ticks from the browser: trust-the-client and far too many requests. A background worker: not allowed.
+- **Consequences:** The economy is a set of pure functions and easy to test, including the payroll split. The UI animates locally and resyncs with every response. The catalog API and seed data grow from one resource (upgrades) to three (stages, tiers, upgrades); progression snapshots what it needs at purchase.
 
 ## ADR-4: Deployment and pipeline
 
 - **Context:** Group resource group in the IE subscription, a pre-created managed identity, GHCR, Container Apps, Static Web Apps.
 - **Decision:** `ci.yml` (lint, format, tests with ≥70% coverage per service, image build, pip-audit/npm audit) runs on every PR/push. `cd.yml` runs on main: it calls `ci.yml`, pushes `:<sha>` images, runs `az containerapp update --image`, deploys the UI to SWA with the token it reads through `az`, and checks `/health` for up to about 5 min. OIDC federated credential, no stored Azure password. The initial setup is an idempotent `az` CLI script.
-- **Alternatives:** Bicep (credited, but slower to get working in 6 days, so it's an extra if time allows). Storage static website (the A2 approach): the group assignment requires SWA.
+- **Alternatives:** Bicep (credited, but slower to get working than the CLI script, so it's an extra if time allows). Storage static website (the A2 approach): the group assignment requires SWA.
 - **Consequences:** Every deploy can be traced to a commit. Migrations run when the new revision starts.
 
 ## ADR-5: Monitoring and failure isolation
@@ -37,9 +37,9 @@
 - **Alternatives:** Application Insights would be another Azure service, which is not allowed.
 - **Consequences:** Cold starts (about 30–60 s while the DB resumes) will show up in the SLO. We report them honestly and explain them at the review.
 
-## ADR-6: Frontend: React + Vite static build, admin key for the editor
+## ADR-6: Frontend: React + Vite static build, Night Shift pixel art, admin key for the editor
 
-- **Context:** Static UI on SWA. Game-like interactivity. The catalog CRUD is public on the internet.
-- **Decision:** Vite + React + TypeScript built to static files, with runtime `config.js` for service URLs. Era themes are pure CSS. Catalog writes need an `X-Admin-Key` header, which the editor asks the user for and keeps in `sessionStorage`.
-- **Alternatives:** Plain HTML/JS: fewer tools, but managing state is harder for the shop and editor. Real auth is out of scope (GA §3c).
-- **Consequences:** CI also has to lint and build the frontend. The admin key is a GitHub secret that we rotate if it leaks.
+- **Context:** Static UI on SWA. Game-like interactivity, and a room that should visibly grow with the company. The catalog CRUD is public on the internet.
+- **Decision:** Vite + React + TypeScript built to static files, with runtime `config.js` for service URLs. Look: Night Shift (dark, rainy, CRT-lit pixel art). UI chrome is HTML/CSS with colours from one palette file. The scene is a 480×270 native canvas scaled by whole numbers, built from a background per stage, a station sprite per supervised tier and small sprite sheets (spec §9), with placeholder boxes until the art exists. Catalog writes need an `X-Admin-Key` header, which the editor asks the user for and keeps in `sessionStorage`.
+- **Alternatives:** Plain HTML/JS: fewer tools, but managing state is harder for the shop and editor. CSS-only themes per stage: no room that grows. One generated image per stage: can't change when staff are added. Real auth is out of scope (GA §3c).
+- **Consequences:** CI also has to lint and build the frontend. Code never waits for art, and a new tier needs only its art and one layout entry. The art pipeline is extra work, so it runs alongside the pipeline work, never ahead of it. The admin key is a GitHub secret that we rotate if it leaks.

@@ -1,7 +1,8 @@
 """Spec §4 rules. Times are a fake clock: `at(s)` is `s` seconds after T0."""
 
+import math
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -322,3 +323,123 @@ def test_full_example_from_a_new_game():
     assert g.cash == pytest.approx(270 - 15 + 75)
     g = eco.buy_upgrade(g, KEYBOARD)
     assert eco.rates(g).loc_per_click == 2
+
+
+# --- From the #49 review -------------------------------------------------------------------
+
+
+def test_exact_cash_and_loc_are_enough():
+    assert eco.hire(game(stage=2, cash=120.0), JUNIOR, 0).cash == 0
+    assert eco.buy_upgrade(game(loc=50.0), KEYBOARD).loc == 0
+    assert eco.expand(game(cash=500.0), GARAGE).cash == 0
+
+
+def test_settle_split_updates_the_totals():
+    g = eco.settle(spec_example(), at(1000))
+    t0 = 1280 / 1.5
+    d_loc = 11 * t0 + 3 * (1000 - t0)
+    assert g.total_loc_earned == pytest.approx(9120 + d_loc)
+    assert g.total_cash_earned == pytest.approx(4560 + d_loc * 0.5)
+
+
+def test_write_code_counts_total_loc():
+    assert eco.write_code(spec_example(), 5).total_loc_earned == 9120 + 10
+
+
+def test_server_time_keeps_milliseconds_and_is_utc():
+    g = replace(spec_example(), last_settled_at=T0 + timedelta(milliseconds=123))
+    assert eco.game_state(g)["server_time"] == "2026-11-23T22:00:00.123Z"
+    plus_one = datetime(2026, 11, 23, 23, 0, tzinfo=timezone(timedelta(hours=1)))
+    assert eco.game_state(eco.new_game("g", plus_one))["server_time"] == "2026-11-23T22:00:00.000Z"
+
+
+def test_naive_datetimes_are_refused():
+    with pytest.raises(ValueError):
+        eco.new_game("g", datetime(2026, 11, 23, 22, 0))
+    with pytest.raises(ValueError):
+        eco.settle(spec_example(), datetime(2026, 11, 23, 22, 1))
+
+
+def test_staff_wages_include_wage_mult():
+    g = replace(spec_example(), upgrades={"p": OwnedUpgrade("p", "wage_mult", 0.9)})
+    rows = eco.game_state(g)["staff"]
+    assert [r["wages_per_second"] for r in rows] == [0.0, pytest.approx(6.3)]
+
+
+def test_global_mult_is_raised_to_quantity():
+    mikes = replace(owned(MIKE, 2), lps=0.0)
+    g = game(stage=5, tiers={"mike": mikes, "intern": owned(INTERN, 1)})
+    assert eco.rates(g).global_mult == 4.0
+
+
+def test_hire_refreshes_global_mult_in_the_snapshot():
+    g = game(stage=5, cash=1e13, tiers={"mike": replace(owned(MIKE, 0), global_mult=1.0)})
+    assert eco.hire(g, MIKE, 0).tiers["mike"].global_mult == 2.0
+
+
+def test_expand_refuses_a_skipped_stage():
+    with pytest.raises(GameRuleError) as e:
+        eco.expand(game(stage=1, cash=1e9), StageDef(3, "Coworking Space", 6000))
+    assert e.value.code == "stale_stage"
+
+
+def test_lay_off_checks_stale_before_not_owned():
+    with pytest.raises(GameRuleError) as e:
+        eco.lay_off(game(tiers={}), "junior-dev", 1)
+    assert e.value.code == "stale_quantity"
+
+
+def test_big_hire_prices_match_the_typescript_copy():
+    """frontend/src/game/economy.test.ts pins the same two numbers."""
+    senior = TierDef("senior-10x", "Senior 10x Engineer", 3, 4, 14_000, 1.15, 260, 91)
+    assert eco.hire_price(senior, 176) == 674_447_171_889_426
+    assert eco.hire_price(INTERN, 225) == 680_934_500_099_282
+
+
+def test_game_state_refuses_a_naive_time():
+    with pytest.raises(ValueError):
+        eco.game_state(replace(game(), last_settled_at=datetime(2026, 11, 23, 22, 0)))
+
+
+def test_settle_uses_real_elapsed_time_across_a_dst_change():
+    """New York's clocks go back at 02:00 on 1 Nov 2026, so 01:45 (first pass, EDT) is
+    05:45Z and 01:15 (second pass, EST) is 06:15Z. Comparing wall clocks would settle
+    30 min and move the clock back to 05:45Z."""
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    last = datetime(2026, 11, 1, 1, 15, fold=1, tzinfo=ny)  # 06:15Z
+    now = datetime(2026, 11, 1, 1, 45, fold=0, tzinfo=ny)  # 05:45Z, i.e. 30 min earlier
+    g = game(stage=2, last_settled_at=last, tiers={"intern": owned(INTERN, 1)})
+    after = eco.settle(g, now)
+    assert after.loc == 0
+    assert after.last_settled_at == datetime(2026, 11, 1, 6, 15, tzinfo=UTC)
+    assert eco.game_state(after)["server_time"] == "2026-11-01T06:15:00.000Z"
+
+
+def test_a_price_too_big_for_a_float_is_insufficient_cash():
+    """Same as the TypeScript copy: an infinite price is refused, not a 500."""
+    cheap_but_steep = TierDef("x", "X", 1, 1, 15, 3.0, 1, 0)
+    assert eco.hire_price(cheap_but_steep, 650) == math.inf
+    g = game(cash=1e300, tiers={"x": owned(cheap_but_steep, 650)})
+    with pytest.raises(GameRuleError) as e:
+        eco.hire(g, cheap_but_steep, 650)
+    assert e.value.code == "insufficient_cash"
+
+
+def test_payroll_bounce_adds_up_like_the_typescript_copy():
+    """Plain left-to-right sums, tiers in id order (spec §4.3). Python's sum() would make
+    lps_full exactly 1.2, so net_full = 0.6 - 0.6000000000000001 < 0 and the staff would
+    quiet-quit; JavaScript gets 1.2000000000000002 and full production. economy.test.ts
+    pins the same numbers."""
+    tiers = {
+        "a": OwnedTier("A", 1, 1.0, 0.6000000000000001, 1),
+        "b": OwnedTier("B", 1, 0.1, 0.0, 1),
+        "c": OwnedTier("C", 1, 0.1, 0.0, 1),
+    }
+    g = game(cash=0.0, tiers=tiers)
+    r = eco.rates(g)
+    assert r.lps_full == 1.2000000000000002
+    assert r.net_full == 0.0
+    assert not eco.is_quiet_quitting(g, r)
+    assert eco.settle(g, at(10)).loc == 12.000000000000002

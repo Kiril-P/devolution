@@ -10,7 +10,7 @@ displayed prices. If the two disagree, the spec decides.
 
 import math
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 # §4.2 Constants
@@ -99,9 +99,28 @@ class Game:
     upgrades: dict[str, OwnedUpgrade] = field(default_factory=dict)
 
 
+def _utc(t: datetime) -> datetime:
+    """`t` in UTC. A naive datetime would be read in the host's time zone, so it is refused;
+    any other offset is converted first, so differences and comparisons are real elapsed
+    time (a wall clock in a DST zone can go backwards)."""
+    if t.tzinfo is None or t.utcoffset() is None:
+        raise ValueError("datetimes must be timezone-aware (UTC)")
+    return t.astimezone(UTC)
+
+
+def _add(values) -> float:
+    """Plain left-to-right sum. Python's sum() of floats is compensated (3.12+) and
+    JavaScript's reduce is not; near a payroll bounce the last bit decides quiet quitting,
+    so both copies add the same way, in the same order (spec §4.3)."""
+    total = 0.0
+    for v in values:
+        total += v
+    return total
+
+
 def new_game(game_id: str, now: datetime) -> Game:
     """§4.8: nothing owned, stage 1, no LoC, no cash."""
-    return Game(game_id, 1, 0.0, 0.0, 0.0, 0.0, now)
+    return Game(game_id, 1, 0.0, 0.0, 0.0, 0.0, _utc(now))
 
 
 class GameRuleError(Exception):
@@ -143,10 +162,10 @@ class Rates:
 
 def rates(game: Game) -> Rates:
     """Every rate comes from the game's own rows, never from catalog (§4.3)."""
-    ups = list(game.upgrades.values())
+    ups = [u for _, u in sorted(game.upgrades.items())]  # same order in both copies
 
     def total(effect: Effect) -> float:
-        return sum(u.value for u in ups if u.effect == effect)
+        return _add(u.value for u in ups if u.effect == effect)
 
     def product(effect: Effect, tier_id: str | None = None) -> float:
         p = 1.0
@@ -163,7 +182,9 @@ def rates(game: Game) -> Rates:
     remote_efficiency = min(1.0, BASE_REMOTE_EFFICIENCY + total("remote_add"))
 
     owned = sorted((tid, t) for tid, t in game.tiers.items() if t.quantity > 0)
-    global_mult = math.prod(t.global_mult**t.quantity for _, t in owned)
+    global_mult = 1.0
+    for _, t in owned:
+        global_mult *= _grow(t.global_mult, t.quantity)
 
     tier_rates = []
     for tier_id, t in owned:
@@ -173,9 +194,9 @@ def rates(game: Game) -> Rates:
         tier_rates.append(TierRate(tier_id, supervised, out, t.quantity * t.wage, t.wage > 0))
 
     wage_mult = product("wage_mult")
-    wages = wage_mult * sum(r.wage for r in tier_rates)
-    lps_full = sum(r.out for r in tier_rates)
-    lps_quiet = sum(r.out * (QUIET_QUITTING_FACTOR if r.paid else 1.0) for r in tier_rates)
+    wages = wage_mult * _add(r.wage for r in tier_rates)
+    lps_full = _add(r.out for r in tier_rates)
+    lps_quiet = _add(r.out * (QUIET_QUITTING_FACTOR if r.paid else 1.0) for r in tier_rates)
     return Rates(
         loc_per_click=loc_per_click,
         billing_rate=billing_rate,
@@ -210,8 +231,9 @@ def payroll_runs_out_in(game: Game, r: Rates | None = None) -> float | None:
 
 def settle(game: Game, now: datetime) -> Game:
     """Bring the game up to `now`. Exact, because the rates are constant between actions."""
+    now, last = _utc(now), _utc(game.last_settled_at)
     r = rates(game)
-    e = min(max((now - game.last_settled_at).total_seconds(), 0.0), OFFLINE_CAP_SECONDS)
+    e = min(max((now - last).total_seconds(), 0.0), OFFLINE_CAP_SECONDS)
     if r.net_full >= 0 or game.cash + r.net_full * e >= 0:
         # Payroll holds the whole time.
         d_loc = r.lps_full * e
@@ -229,7 +251,7 @@ def settle(game: Game, now: datetime) -> Game:
         total_cash_earned=game.total_cash_earned + d_loc * r.billing_rate,
         # Never backwards: a clock that is behind settles nothing and doesn't make the
         # next request count the same stretch twice.
-        last_settled_at=max(now, game.last_settled_at),
+        last_settled_at=max(now, last),
     )
 
 
@@ -252,10 +274,24 @@ def write_code(game: Game, clicks: int) -> Game:
     )
 
 
+def _grow(growth: float, n: int) -> float:
+    """growth ^ n by repeated multiplication. `**` (libm pow) and JavaScript's Math.pow
+    can differ in the last bit, which changes ceil() for prices above ~1e9; repeated
+    multiplication gives the same bits in both copies (spec §4.5)."""
+    p = 1.0
+    for _ in range(n):
+        p *= growth
+    return p
+
+
 def hire_price(tier: TierDef, owned: int) -> float:
     """ceil(round(base_cost · cost_growth ^ owned, 6)): the round drops float noise, so
-    100 · 1.1 = 110.00000000000001 costs $110, not $111."""
-    return float(math.ceil(round(tier.base_cost * tier.cost_growth**owned, 6)))
+    100 · 1.1 = 110.00000000000001 costs $110, not $111. A price too big for a float is
+    infinite, so the hire is refused as insufficient_cash, as in the TypeScript copy."""
+    raw = tier.base_cost * _grow(tier.cost_growth, owned)
+    if not math.isfinite(raw):
+        return math.inf
+    return float(math.ceil(round(raw, 6)))
 
 
 def owned_quantity(game: Game, tier_id: str) -> int:
@@ -370,5 +406,7 @@ def game_state(game: Game) -> dict:
         "payroll_runs_out_in": payroll_runs_out_in(game, r),
         "staff": staff,
         "upgrades": sorted(game.upgrades),
-        "server_time": game.last_settled_at.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        # Fixed width and always UTC, so the browser can order responses by comparing
+        # strings (spec §6).
+        "server_time": _utc(game.last_settled_at).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
     }

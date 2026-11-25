@@ -4,7 +4,7 @@ An idle/clicker game about how software engineering devolves, from one tired dev
 
 Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
 
-> **Status:** project kickoff. Nothing is deployed yet. See [`plan.md`](plan.md).
+> **Status:** services and frontend are under active development. Azure infrastructure is provisioned; production images are deployed by CD after the application checks pass.
 
 **Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
 
@@ -42,7 +42,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Run the tests
 
-The CI workflow runs on every push and pull request. Once the service and UI folders exist, it runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, dependency audits, and both image builds.
+The CI workflow runs on every push and pull request. It installs each service's locked development requirements, runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, Python dependency audits, and Bandit SAST. The production npm dependency audit is blocking; a full npm audit also runs as a report because the current Vite/Vitest development toolchain has advisories that do not ship in the UI image. CI also builds both backend images. A separate CodeQL workflow runs Python and TypeScript/JavaScript analysis on pushes, pull requests, and weekly.
 
 ## Reproduce the Azure setup
 
@@ -52,9 +52,7 @@ The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_I
 
 ## Deployment
 
-Every merge to `main` re-runs CI, pushes `:<sha>` images to GHCR, deploys both
-Container Apps and the UI, and waits for both `/health` endpoints to return 200.
-Migrations run during service startup before the health endpoint becomes ready.
+Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository.
 
 ## Monitoring
 

@@ -4,6 +4,7 @@ on:
   push:
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,13 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Skip missing service during repository bootstrap
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) == '' }}
-        working-directory: .
-        run: echo "services/${{ matrix.service }} is not present yet; service checks will run once it is added."
-
       - name: Set up Python
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -40,32 +35,24 @@ jobs:
           cache-dependency-path: services/${{ matrix.service }}/requirements.txt
 
       - name: Install dependencies
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
-        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+        run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
 
       - name: Lint
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: ruff check .
 
       - name: Format check
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: ruff format --check .
 
       - name: Tests and domain coverage
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         run: pytest --cov=app/domain --cov-report=term-missing --cov-fail-under=70
 
-      - name: Dependency audit
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
-        continue-on-error: true
+      - name: SCA - Python dependencies
         run: pip-audit -r requirements.txt
 
       - name: Set up Docker Buildx
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         uses: docker/setup-buildx-action@v3
 
       - name: Build image
-        if: ${{ hashFiles(format('services/{0}/requirements.txt', matrix.service)) != '' }}
         uses: docker/build-push-action@v6
         with:
           context: services/${{ matrix.service }}
@@ -84,13 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Skip missing frontend during repository bootstrap
-        if: ${{ hashFiles('frontend/package-lock.json') == '' }}
-        working-directory: .
-        run: echo 'frontend/package-lock.json is not present yet; frontend checks will run once the UI is added.'
-
       - name: Set up Node
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -98,26 +79,47 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm ci
 
       - name: Lint
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run lint
 
       - name: Format check
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run format:check
 
       - name: Tests
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm test -- --run
 
       - name: Build
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
         run: npm run build
 
-      - name: Dependency audit
-        if: ${{ hashFiles('frontend/package-lock.json') != '' }}
+      - name: SCA - production npm dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: SCA report - all npm dependencies
         continue-on-error: true
         run: npm audit --audit-level=high
+
+  sast:
+    name: SAST - Bandit
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [progression, catalog]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Bandit
+        run: python -m pip install --disable-pip-version-check bandit==1.9.2
+
+      - name: Scan Python source
+        run: bandit --recursive app --severity-level medium --confidence-level medium

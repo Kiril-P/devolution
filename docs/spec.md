@@ -113,6 +113,8 @@ lps_quiet       = Σ out_t · (QUIET_QUITTING_FACTOR if t.wage > 0 else 1)
 net_full        = lps_full · billing_rate − wages                        # $/s
 ```
 
+Both copies (Python and TypeScript) compute these the same way so they agree to the last bit: every Σ is a plain left-to-right sum, tiers and upgrades are taken in ascending id order, and every `^` is repeated multiplication. Near a payroll bounce the last bit of `net_full` decides whether staff quiet-quit.
+
 `lps_full`, `lps_quiet` and `net_full` only change when the player buys or lays off something, so they are constant between actions. That keeps idle progress exact (§4.4).
 
 ### 4.4 Settling (start of every request that reads or changes a game, inside its transaction)
@@ -127,7 +129,7 @@ else:                                                  # cash runs out, then qui
 loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = max(now, last_settled_at)
 ```
 
-`now` is the progression server's UTC clock (`datetime.now(timezone.utc)`, cut to whole milliseconds so it survives the round trip through the database unchanged), read once per request inside the transaction; `last_settled_at` is stored as UTC `DATETIME2`. The browser never sends a time. `last_settled_at` never moves backwards: if a server's clock is behind (an NTP step, two replicas), that request settles nothing, and the time is not counted twice later.
+`now` is the progression server's UTC clock (`datetime.now(timezone.utc)`, cut to whole milliseconds so it survives the round trip through the database unchanged), read once per request inside the transaction (the domain refuses times without a UTC offset and converts any other offset to UTC before comparing, so elapsed time is real time even across a DST change); `last_settled_at` is stored as UTC `DATETIME2`. The browser never sends a time. `last_settled_at` never moves backwards: if a server's clock is behind (an NTP step, two replicas), that request settles nothing, and the time is not counted twice later.
 
 - **Quiet quitting** is a derived state, not a stored flag: `quiet_quitting = (cash == 0 and net_full < 0)`.
 - While quiet quitting, billing income is smaller than the wages it pays, so cash stays at 0 and no debt builds up. (Proof: `lps_quiet ≤ lps_full`, so `lps_quiet · billing_rate − wages ≤ net_full < 0`.)
@@ -139,7 +141,7 @@ loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = max(now, last_settl
 | Action | Cost | Valid when (else error) | Effect |
 |---|---|---|---|
 | **Write code** `clicks = n` | — | `clicks` must be a JSON integer (else `422 validation_error`); values outside `0..60` are clamped, not rejected | `Δloc = n · loc_per_click`; `loc`, `total_loc_earned` += Δloc; `cash`, `total_cash_earned` += `Δloc · billing_rate` |
-| **Hire** one unit of tier | `ceil(round(tier.base_cost · tier.cost_growth ^ owned, 6))` $ (the `round` drops float noise such as `110.00000000000001`) | the request's `owned` equals the stored quantity (`stale_quantity`, so a retry or double click can't buy twice); tier exists (`tier_not_found`); `stage ≥ tier.unlock_stage` (`stage_locked`); `max_quantity` null or `owned < max_quantity` (`max_quantity_reached`); `cash ≥ price` (`insufficient_cash`) | `cash −= price`; `owned += 1`; snapshot refreshed (§4.7) |
+| **Hire** one unit of tier | `ceil(round(tier.base_cost · tier.cost_growth ^ owned, 6))` $ (the `round` drops float noise such as `110.00000000000001`; `cost_growth ^ owned` is computed by repeated multiplication, so the Python and TypeScript copies agree to the last bit; a price too big for a float is infinite, so the hire is `insufficient_cash`) | the request's `owned` equals the stored quantity (`stale_quantity`, so a retry or double click can't buy twice); tier exists (`tier_not_found`); `stage ≥ tier.unlock_stage` (`stage_locked`); `max_quantity` null or `owned < max_quantity` (`max_quantity_reached`); `cash ≥ price` (`insufficient_cash`) | `cash −= price`; `owned += 1`; snapshot refreshed (§4.7) |
 | **Lay off** one unit | — | the request's `owned` equals the stored quantity (`stale_quantity`); `owned ≥ 1` (`not_owned`) | `owned −= 1`. No refund. Snapshot kept. Needs no catalog call. |
 | **Buy upgrade** (one-time) | `upgrade.cost_loc` LoC | upgrade exists (`upgrade_not_found`); not owned (`already_owned`); `stage ≥ upgrade.required_stage` (`stage_locked`); `loc ≥ cost` (`insufficient_loc`) | `loc −= cost`; row added with a snapshot of its effect |
 | **Expand** to the next stage | `stage.cost` $ | request says `stage = current + 1` (`stale_stage`, so a double click can't buy twice); that stage exists (`stage_not_found`; there is no stage 6); `cash ≥ cost` (`insufficient_cash`) | `cash −= cost`; `stage += 1`. Tiers with `home_stage ≤ stage` become supervised. |
@@ -147,6 +149,8 @@ loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = max(now, last_settl
 Settle first, then validate, then apply, all in one transaction. Prices never depend on anything the browser sends.
 
 For **Expand**, the body's `stage` must be `current + 1`; anything else is `409 stale_stage` **before** catalog is called (from a plain, unlocked read of the game), so stage 7 from stage 2 is `stale_stage`, not `stage_not_found`. `stale_stage` is checked again inside the transaction.
+
+For **Hire**, a body `owned` that differs from the stored quantity is `409 stale_quantity` before catalog is called (same plain read), so a double click is `stale_quantity` even when catalog is down or the tier is unknown. It is checked again inside the transaction.
 
 ### 4.6 Upgrade effects
 
@@ -279,11 +283,11 @@ Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown i
 - `staff[].loc_per_second` already includes efficiency, upgrades, Mike and quiet quitting.
 - `staff[]` lists owned tiers with `quantity > 0` only, sorted by `tier_id`; the browser re-sorts by catalog `display_order`. `staff[].wages_per_second = quantity · wage · Π wage_mult`, so the rows add up to `wages_per_second`.
 - Numbers are unrounded floats; the browser formats them (§8). The example shows 853.3 for brevity.
-- `server_time` is the new `last_settled_at` in UTC with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`, the same format as JavaScript's `toISOString()`), for information only (see §8 Behaviour).
+- `server_time` is the new `last_settled_at` in UTC with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`, the same format as JavaScript's `toISOString()`), for information and ordering: it never decreases for a game, and its fixed-width UTC format compares correctly as a string (the browser uses that to ignore out-of-order responses; see §8 Behaviour).
 - How the example adds up: LoC is only spent on upgrades (`mech-keyboard`, 50), so `loc = 9120 − 50`. Every LoC was billed at 0.5, so `total_cash_earned = 4560`; cash = 4560 − 500 (Garage) − 15 − 120 − 138 (hires) − 2507 (wages paid) = 1280.
 
 **Buying (hire, upgrade, expansion) is concurrency-safe:**
-1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout, **outside** the DB transaction. 404 → the matching `*_not_found`. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model) → `503 catalog_unavailable`.
+1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout for the whole call, **outside** the DB transaction. 404 with catalog's matching body (`{"error":"tier_not_found"}` etc.) → that `*_not_found`; any other 404 (a stopped Container App, a wrong `CATALOG_URL`) counts as unavailable. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model, breaks the §5 validation rules, contains NaN/Infinity, or names a different id or stage than was asked for) → `503 catalog_unavailable`. At most 8 catalog calls wait at once; while catalog hangs, further purchases get `503` immediately instead of queueing.
 2. `BEGIN TRAN`; `SELECT … FROM games WITH (UPDLOCK, ROWLOCK) WHERE id=@id`; settle; validate; apply; `COMMIT`.
 3. Two purchases at once on the same game run one after the other because of `UPDLOCK`, so cash or LoC can't be spent twice. Write a test for this.
 

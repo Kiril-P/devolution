@@ -82,8 +82,20 @@ export function newGame(id: string, now: number): GameModel {
  * noise, so 100 · 1.1 = 110.00000000000001 costs $110, not $111 (spec §4.5).
  */
 export function hirePrice(tier: Pick<Tier, "base_cost" | "cost_growth">, owned: number): number {
-  return Math.ceil(Number((tier.base_cost * Math.pow(tier.cost_growth, owned)).toFixed(6)));
+  // A price too big for a float is Infinity, so the hire is insufficient_cash (both copies).
+  return Math.ceil(Number((tier.base_cost * grow(tier.cost_growth, owned)).toFixed(6)));
 }
+
+/** base ^ n by repeated multiplication, like the Python copy: Math.pow and Python's ** can
+    differ in the last bit, which changes prices above ~1e9 (spec §4.5). */
+function grow(base: number, n: number): number {
+  let p = 1;
+  for (let i = 0; i < n; i++) p *= base;
+  return p;
+}
+
+/** Ascending by id, the order the Python copy uses, so sums add up bit for bit. */
+const byId = <T>([a]: [string, T], [b]: [string, T]) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** `owned` is the quantity the browser saw; if it's out of date, a retry or double click
     would buy twice (spec §4.5). */
@@ -94,7 +106,9 @@ function checkOwned(seen: number | undefined, owned: number) {
 
 /** §4.3: every rate is derived from the game's own rows. */
 export function rates(game: GameModel): Rates {
-  const ups = Object.values(game.upgrades);
+  const ups = Object.entries(game.upgrades)
+    .sort(byId)
+    .map(([, u]) => u);
   const sum = (effect: UpgradeEffect) =>
     ups.filter((u) => u.effect === effect).reduce((acc, u) => acc + u.value, 0);
   const prod = (effect: UpgradeEffect, matches: (u: OwnedUpgrade) => boolean = () => true) =>
@@ -104,8 +118,10 @@ export function rates(game: GameModel): Rates {
   const billing_rate = BASE_BILLING_RATE * prod("billing_mult");
   const remote_efficiency = Math.min(1, BASE_REMOTE_EFFICIENCY + sum("remote_add"));
 
-  const owned = Object.entries(game.tiers).filter(([, t]) => t.quantity > 0);
-  const global_mult = owned.reduce((acc, [, t]) => acc * Math.pow(t.global_mult, t.quantity), 1);
+  const owned = Object.entries(game.tiers)
+    .filter(([, t]) => t.quantity > 0)
+    .sort(byId);
+  const global_mult = owned.reduce((acc, [, t]) => acc * grow(t.global_mult, t.quantity), 1);
 
   const tiers: TierRate[] = owned.map(([tier_id, t]) => {
     const supervised = game.stage >= t.home_stage;

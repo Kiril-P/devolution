@@ -17,6 +17,8 @@ class Settings:
     log_level: str
     # Local only: create DB_NAME if it does not exist (Azure creates the DB for us).
     db_auto_create: bool
+    catalog_url: str = "http://catalog:8000"
+    catalog_timeout_seconds: float = 2.0
 
 
 def _split(value: str) -> list[str]:
@@ -33,4 +35,6 @@ def load_settings() -> Settings:
         cors_origins=_split(os.environ.get("CORS_ORIGINS", "")),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         db_auto_create=os.environ.get("DB_AUTO_CREATE", "false").lower() == "true",
+        catalog_url=os.environ.get("CATALOG_URL", "http://catalog:8000").rstrip("/"),
+        catalog_timeout_seconds=float(os.environ.get("CATALOG_TIMEOUT_SECONDS", "2")),
     )

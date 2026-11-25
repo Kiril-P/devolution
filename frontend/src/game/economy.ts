@@ -248,7 +248,10 @@ export function buyUpgrade(game: GameModel, upgrade: Upgrade): GameModel {
 
 export function expand(game: GameModel, catalog: Catalog, stage: number): GameModel {
   if (stage !== game.stage + 1)
-    throw new GameRuleError("stale_stage", "That stage was already built.");
+    throw new GameRuleError(
+      "stale_stage",
+      stage <= game.stage ? "That stage was already built." : "Build the stages in order.",
+    );
   const next = catalog.stages.find((s) => s.number === stage);
   if (!next) throw new GameRuleError("stage_not_found", "Nothing left to build.", 404);
   if (game.cash < next.cost) throw new GameRuleError("insufficient_cash", "Not enough cash.");

@@ -98,10 +98,42 @@ export class LocalGameApi implements GameApi {
 function readSaved(): eco.GameModel | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as eco.GameModel) : null;
+    if (!raw) return null;
+    const saved: unknown = JSON.parse(raw);
+    // A save from an older build is dropped rather than crashing the game later.
+    return isGameModel(saved) ? saved : null;
   } catch {
     return null;
   }
+}
+
+function isGameModel(v: unknown): v is eco.GameModel {
+  if (typeof v !== "object" || v === null) return false;
+  const g = v as Record<string, unknown>;
+  const numbers = [
+    "stage",
+    "loc",
+    "cash",
+    "total_loc_earned",
+    "total_cash_earned",
+    "last_settled_at",
+  ];
+  return (
+    typeof g.id === "string" &&
+    numbers.every((k) => typeof g[k] === "number" && Number.isFinite(g[k])) &&
+    isRecordOf(g.tiers, "quantity") &&
+    isRecordOf(g.upgrades, "value")
+  );
+}
+
+function isRecordOf(v: unknown, field: string): boolean {
+  if (typeof v !== "object" || v === null) return false;
+  return Object.values(v).every(
+    (row) =>
+      typeof row === "object" &&
+      row !== null &&
+      typeof (row as Record<string, unknown>)[field] === "number",
+  );
 }
 
 function save(game: eco.GameModel) {

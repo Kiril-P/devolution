@@ -60,4 +60,16 @@ describe("LocalGameApi", () => {
     api.reset();
     expect((await api.load()).loc).toBe(0);
   });
+
+  it("drops a save from an incompatible build instead of crashing", async () => {
+    localStorage.setItem("devolution.localGame.v1", JSON.stringify({ id: "x", stage: "two" }));
+    const s = await new LocalGameApi(undefined, now).load();
+    expect(s.stage).toBe(1);
+  });
+
+  it("says why a stage can't be skipped", async () => {
+    const api = new LocalGameApi(undefined, now);
+    await expect(api.expand(1)).rejects.toThrow("already built");
+    await expect(api.expand(3)).rejects.toThrow("in order");
+  });
 });

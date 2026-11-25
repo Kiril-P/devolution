@@ -310,7 +310,7 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 
 ## 8. Frontend
 
-**Runtime config:** `public/config.js` sets `window.DEVOLUTION_CONFIG = {progressionUrl, catalogUrl}`. CD overwrites it with the Azure URLs; the local one points at `localhost`.
+**Runtime config:** `public/config.js` sets `window.DEVOLUTION_CONFIG = {progressionUrl, catalogUrl, engine}`. CD overwrites it with the Azure URLs; the local one points at `localhost`. `engine` is `"http"` (the services, `frontend/src/game/http.ts`) or `"local"` (the rules run in the browser, `api.ts`); both implement the same `GameApi`. It defaults to `"local"` until progression has its game endpoints (#9, #10); then the default flips to `"http"` and CD writes it.
 
 **Pages:** the game (`/`) and the editor (`/editor`, catalog CRUD for tiers, upgrades and stage costs; asks for the admin key and keeps it in `sessionStorage`).
 
@@ -345,7 +345,7 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 - The server applies a click batch at request time, after settling (§4.5). The browser adds click LoC and cash to its counters at once and accepts that, near a payroll bounce, the server's values (which win) can be lower by up to one batch interval of production.
 - Displayed prices use the same formula as the server, but the server decides (it returns 409 when the browser's numbers are stale).
 - The game id lives in `localStorage`. The last good `GET /catalog` response is kept in `localStorage` as a **display cache only**, so the roster still renders when catalog is down; Hire, Upgrade and Expand are then disabled with "Catalog offline".
-- Cold start: a `fetch` that fails, or a `503`, shows "Servers are waking up (≈30–60 s)…" and retries with backoff. Never a blank screen or a stack trace.
+- Cold start: a `fetch` that fails, or a `502/503/504`, shows "Servers are waking up (≈30–60 s)…" and retries with backoff (2, 4, 8, 15, then every 30 s). After about 90 s of failures it says the servers look offline, keeps retrying, and offers "Try again now". Never a blank screen or a stack trace. During play the same failure shows a "Reconnecting…" strip instead. A click batch is resent only after a `503` (the server never applied it); after a network error or timeout it is dropped (§6). `503 catalog_unavailable` from a purchase switches the game to "Catalog offline", not to the cold-start screen.
 - Number format: whole numbers below 1 000, then `1.2K, 3.5M, 8.7B, 1.1T, 4.2Qa, 9.9Qi` (truncated, never rounded up).
 
 ## 9. Visual direction and art contract

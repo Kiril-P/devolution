@@ -5,7 +5,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { newGame } from "./game/economy";
+import { DEFAULT_CATALOG } from "./game/defaults";
+import { newGame, toGameState } from "./game/economy";
 import { installFakeStorage } from "./test/storage";
 
 const SAVE = "devolution.localGame.v1";
@@ -26,6 +27,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  delete window.DEVOLUTION_CONFIG;
 });
 
 // The keycap ("Write code" + "Space"), not the founder's desk.
@@ -115,5 +118,44 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByText("Payroll bounced")).toBeTruthy();
     expect(document.querySelector(".game--quiet")).toBeTruthy();
+  });
+});
+
+describe("App with the HTTP engine", () => {
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  /** Route fetches: progression and catalog each either answer or are down. */
+  function serve(progression: "up" | "down", catalog: "up" | "down") {
+    window.DEVOLUTION_CONFIG = {
+      progressionUrl: "http://prog",
+      catalogUrl: "http://cat",
+      engine: "http",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const up = url.startsWith("http://prog") ? progression : catalog;
+        if (up === "down") throw new TypeError("Failed to fetch");
+        if (url === "http://cat/catalog") return json(200, DEFAULT_CATALOG);
+        return json(201, toGameState({ ...newGame("g1", Date.now()), cash: 600 }));
+      }),
+    );
+  }
+
+  it("says the servers are waking up instead of a blank screen", async () => {
+    serve("down", "up");
+    render(<App />);
+    expect(await screen.findByText(/Servers are waking up/)).toBeTruthy();
+  });
+
+  it("still plays when catalog is down, with buying paused", async () => {
+    serve("up", "down");
+    render(<App />);
+    await screen.findByText("The Basement");
+    expect(screen.getByText(/Catalog offline\. Hiring/)).toBeTruthy();
+    const hire = screen.getAllByRole("button", { name: /\$15/ })[0] as HTMLButtonElement;
+    expect(hire.disabled).toBe(true);
+    expect(writeCode()).toBeTruthy();
   });
 });

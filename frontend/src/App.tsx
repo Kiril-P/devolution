@@ -9,15 +9,16 @@ import { TABS, TabBody, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { Header } from "./components/Header";
 import { PermitCard, StagePath } from "./components/Progress";
 import { TooltipLayer } from "./components/Tooltip";
-import { LocalGameApi } from "./game/api";
-import { useGame } from "./game/useGame";
+import { getConfig } from "./config";
+import { createGameApi } from "./game/engine";
+import { useGame, type Game } from "./game/useGame";
 import { savePostcard } from "./scene/postcard";
 import { propRects } from "./scene/props";
 import { Scene } from "./scene/Scene";
 
 export default function App() {
-  // Until the progression service has game endpoints (#9, #10), the rules run locally.
-  const api = useMemo(() => new LocalGameApi(), []);
+  // public/config.js picks the engine: the services, or the rules in the browser.
+  const api = useMemo(() => createGameApi(getConfig()), []);
   const game = useGame(api);
   const { catalog, state } = game;
   const [tab, setTab] = useState<Tab | null>("roster");
@@ -68,13 +69,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [writeCode]);
 
-  if (!catalog || !state || !camera)
-    return (
-      <main className="loading">
-        <h1>DEVOLUTION</h1>
-        <p>{game.notice ?? "Booting the CRT…"}</p>
-      </main>
-    );
+  if (!catalog || !state || !camera) return <Connecting game={game} />;
 
   const stageName = catalog.stages.find((s) => s.number === state.stage)?.name ?? "";
   const activeTab = compact ? (tab ?? "roster") : tab;
@@ -158,6 +153,7 @@ export default function App() {
             state={state}
             live={game.live}
             busy={game.busy}
+            catalogOffline={game.catalogOffline}
             onExpand={(n) => void game.expand(n)}
           />
           <StagePath catalog={catalog} stage={state.stage} />
@@ -175,6 +171,11 @@ export default function App() {
           }}
         >
           {compact && <Tabs tab={activeTab} onTab={selectTab} />}
+          {game.catalogOffline && (activeTab === "roster" || activeTab === "upgrades") && (
+            <p className="offline-note" role="status">
+              Catalog offline. Hiring, upgrades and building are paused; writing code still works.
+            </p>
+          )}
           <TabBody
             tab={activeTab}
             catalog={catalog}
@@ -215,13 +216,42 @@ export default function App() {
       <Coins coins={fx.coins} />
       {transition && <MovingDay stage={transition} scale={camera.scale} />}
 
-      {game.notice && (
-        <p className="toast" role="status">
-          {game.notice}
+      {game.connection !== "ok" ? (
+        <p className="toast toast--sticky" role="alert">
+          {game.connection === "offline"
+            ? "Lost the servers. Still trying every 30 s."
+            : "Lost the servers. Reconnecting…"}
         </p>
+      ) : (
+        game.notice && (
+          <p className="toast" role="status">
+            {game.notice}
+          </p>
+        )
       )}
 
       <TooltipLayer />
     </div>
+  );
+}
+
+/** Before the first game state: booting, or the servers are still waking up (spec §8). */
+function Connecting({ game }: { game: Game }) {
+  const { connection } = game;
+  return (
+    <main className="loading">
+      <h1>DEVOLUTION</h1>
+      {connection === "connecting" && <p>Booting the CRT…</p>}
+      {connection === "waking" && <p role="status">Servers are waking up (≈30–60 s)…</p>}
+      {connection === "offline" && (
+        <>
+          <p role="alert">The servers look offline. Still trying every 30 s.</p>
+          <button type="button" className="btn" onClick={game.retry}>
+            Try again now
+          </button>
+        </>
+      )}
+      {game.notice && <p className="muted">{game.notice}</p>}
+    </main>
   );
 }

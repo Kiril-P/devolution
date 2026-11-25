@@ -124,3 +124,22 @@
   font: 32px/1 var(--font-label);
   color: var(--amber-3);
 }
+
+/* Progression unreachable during play (spec §8): stays until it answers again. */
+.toast--sticky {
+  background: var(--night-0);
+  box-shadow:
+    0 0 0 var(--px) var(--amber-3),
+    calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0);
+  color: var(--amber-3);
+}
+
+/* Catalog unreachable: a line above the roster and upgrade cards. */
+.offline-note {
+  margin: 0 0 calc(var(--px) * 3);
+  color: var(--amber-3);
+}
+
+.loading .btn {
+  font-size: 16px;
+}

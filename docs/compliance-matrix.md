@@ -52,4 +52,4 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse before the Sprint Review (`TODO(team)`: date once the new hand-in date is confirmed) | all | pending |
 | GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending |
 | AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | pending |
-| AG step 8 | UI handles 503 cold start with a clear message | spec §8 | D | pending |
+| AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/connection.ts`, `http.ts`, waking-up screen in `App.tsx` (#13) | D | implemented |

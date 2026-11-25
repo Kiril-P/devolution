@@ -92,6 +92,23 @@ for server in "$PROGRESSION_SQL_SERVER" "$CATALOG_SQL_SERVER"; do
     --end-ip-address 0.0.0.0
 done
 
+for pair in "$PROGRESSION_SQL_SERVER:$PROGRESSION_DB" "$CATALOG_SQL_SERVER:$CATALOG_DB"; do
+  server="${pair%%:*}"
+  database="${pair##*:}"
+  az sql db create \
+    --resource-group "$RESOURCE_GROUP" \
+    --server "$server" \
+    --name "$database" \
+    --edition GeneralPurpose \
+    --compute-model Serverless \
+    --family Gen5 \
+    --capacity 1 \
+    --min-capacity 0.5 \
+    --auto-pause-delay 15 \
+    --backup-storage-redundancy Local \
+    --max-size 2GB
+done
+
 create_contained_user() {
   local server="$1"
   local database="$2"
@@ -107,36 +124,44 @@ create_contained_user() {
     --end-ip-address "$MY_IP" \
     --output none
 
-  if SQLCMDPASSWORD="$SQL_ADMIN_PASSWORD" sqlcmd \
-    -S "${server}.database.windows.net" \
-    -d "$database" \
-    -U "$SQL_ADMIN_USER" \
-    -N -C -b \
-    -v "app_user=$app_user" "app_password=$app_password" \
-    -Q "IF USER_ID('\$(app_user)') IS NULL
-          CREATE USER [\$(app_user)] WITH PASSWORD = '\$(app_password)';
-        ELSE
-          ALTER USER [\$(app_user)] WITH PASSWORD = '\$(app_password)';
-        ALTER ROLE db_ddladmin ADD MEMBER [\$(app_user)];
-        ALTER ROLE db_datareader ADD MEMBER [\$(app_user)];
-        ALTER ROLE db_datawriter ADD MEMBER [\$(app_user)];"; then
-    :
-  else
-    status=$?
+  local query="IF USER_ID('\$(app_user)') IS NULL
+        CREATE USER [\$(app_user)] WITH PASSWORD = '\$(app_password)';
+      ELSE
+        ALTER USER [\$(app_user)] WITH PASSWORD = '\$(app_password)';
+      ALTER ROLE db_ddladmin ADD MEMBER [\$(app_user)];
+      ALTER ROLE db_datareader ADD MEMBER [\$(app_user)];
+      ALTER ROLE db_datawriter ADD MEMBER [\$(app_user)];"
+  local attempt
+  for attempt in $(seq 1 12); do
+    if SQLCMDPASSWORD="$SQL_ADMIN_PASSWORD" sqlcmd \
+      -S "${server}.database.windows.net" \
+      -d "$database" \
+      -U "$SQL_ADMIN_USER" \
+      -N -C -b \
+      -v "app_user=$app_user" "app_password=$app_password" \
+      -Q "$query"; then
+      break
+    fi
+    if [[ "$attempt" -eq 12 ]]; then
+      echo "Could not connect to $database after 6 minutes." >&2
+      status=1
+    else
+      echo "Database $database is waking up; retrying in 30 seconds (attempt $attempt/12)." >&2
+      sleep 30
+      continue
+    fi
     az sql server firewall-rule delete \
       --resource-group "$RESOURCE_GROUP" \
       --server "$server" \
       --name "$setup_rule" \
-      --yes \
       --output none || true
     return "$status"
-  fi
+  done
 
   az sql server firewall-rule delete \
     --resource-group "$RESOURCE_GROUP" \
     --server "$server" \
     --name "$setup_rule" \
-    --yes \
     --output none
 }
 
@@ -144,22 +169,6 @@ create_contained_user "$PROGRESSION_SQL_SERVER" "$PROGRESSION_DB" \
   "$PROGRESSION_DB_USER" "$PROGRESSION_DB_PASSWORD"
 create_contained_user "$CATALOG_SQL_SERVER" "$CATALOG_DB" \
   "$CATALOG_DB_USER" "$CATALOG_DB_PASSWORD"
-
-for pair in "$PROGRESSION_SQL_SERVER:$PROGRESSION_DB" "$CATALOG_SQL_SERVER:$CATALOG_DB"; do
-  server="${pair%%:*}"
-  database="${pair##*:}"
-  az sql db create \
-    --resource-group "$RESOURCE_GROUP" \
-    --server "$server" \
-    --name "$database" \
-    --edition GeneralPurpose \
-    --compute-model Serverless \
-    --family Gen5 \
-    --capacity 1 \
-    --min-capacity 0.5 \
-    --auto-pause-delay 15 \
-    --max-size 2GB
-done
 
 if ! az staticwebapp show \
   --name "$UI_NAME" \

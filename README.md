@@ -49,7 +49,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Run the tests
 
-The CI workflow runs on pull requests, and is callable by CD before deployment. It installs each service's locked development requirements, runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, Python dependency audits, and Bandit SAST. The production npm dependency audit is blocking; a full npm audit also runs as a report because the current Vite/Vitest development toolchain has advisories that do not ship in the UI image. CI also builds both backend images. Bandit is the enforced SAST check; CodeQL is not enabled because repository code scanning is disabled.
+The CI workflow runs on pull requests and non-main branch pushes, and is callable by CD before deployment. It installs each service's locked development requirements, runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, Python dependency audits, and Bandit SAST. The production npm dependency audit is blocking; a full npm audit also runs as a report because the current Vite/Vitest development toolchain has advisories that do not ship in the UI image. CI also builds both backend images. Bandit is the enforced SAST check; CodeQL is not enabled because repository code scanning is disabled.
 
 ## Reproduce the Azure setup
 

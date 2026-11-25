@@ -55,10 +55,14 @@ class FakeCatalog:
         self.tiers = {
             "intern": TierDef("intern", "Unpaid Intern", 1, 2, 15, 1.15, 1, 0),
             "junior-dev": TierDef("junior-dev", "Junior Developer", 2, 3, 120, 1.15, 10, 3.5),
+            "mike": TierDef("mike", "Mike", 5, 5, 1e12, 1.15, 6.5e7, 1, 2, max_quantity=1),
         }
         self.upgrades = {
             "mech-keyboard": UpgradeDef(
                 "mech-keyboard", "Mechanical Keyboard", 1, 50, "click_add", 1
+            ),
+            "slack-huddles": UpgradeDef(
+                "slack-huddles", "Slack Huddles", 2, 3000, "remote_add", 0.15
             ),
         }
         self.stages = {2: StageDef(2, "The Garage", 500), 3: StageDef(3, "Coworking Space", 6000)}

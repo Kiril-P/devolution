@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain.economy import OwnedTier
+from app.domain.economy import OwnedTier, OwnedUpgrade
 from app.main import create_app
 from tests.fakes import FakeCatalog, FakeClock, MemoryGameStore
 
@@ -69,6 +69,11 @@ def test_hire_refreshes_the_snapshot_from_catalog(env):
             (409, "insufficient_cash"),
         ),
         ({}, {"tier_id": "x", "owned": 0}, (422, "validation_error")),
+        (
+            {"stage": 5, "cash": 1e13, "tiers": {"mike": OwnedTier("Mike", 1, 6.5e7, 1, 5, 2)}},
+            {"tier_id": "mike", "owned": 1},
+            (409, "max_quantity_reached"),
+        ),
         ({}, {"tier_id": "intern", "owned": 1.5}, (422, "validation_error")),
     ],
 )
@@ -98,12 +103,15 @@ def test_buy_upgrade(env):
         (1e6, "gold-plated-mouse", (404, "upgrade_not_found")),
         (10.0, "mech-keyboard", (409, "insufficient_loc")),
         (1e6, "Bad Id!", (422, "validation_error")),
+        (1e6, "slack-huddles", (409, "stage_locked")),  # needs stage 2
     ],
 )
 def test_upgrade_refusals(env, loc, upgrade_id, expected):
     client, store, _, gid = env
     with_game(store, gid, loc=loc)
+    before = store.games[gid]
     assert error(client.post(f"/games/{gid}/upgrades", json={"upgrade_id": upgrade_id})) == expected
+    assert store.games[gid] == before
 
 
 def test_an_upgrade_is_bought_once(env):
@@ -212,3 +220,55 @@ def test_stale_hire_is_refused_before_calling_catalog(env):
     res = client.post(f"/games/{gid}/hires", json={"tier_id": "junior-dev", "owned": 1})
     assert error(res) == (409, "stale_quantity")
     assert catalog.calls == []
+
+
+# --- the window between the plain read and the lock --------------------------------------
+
+
+def test_a_hire_that_lands_during_the_catalog_call_is_stale(env):
+    """Another hire commits while we wait for catalog: the locked re-check refuses ours."""
+    client, store, catalog, gid = env
+    with_game(store, gid, stage=2, cash=1000.0)
+    fetch = catalog.tier
+
+    def racing(tier_id):
+        junior = OwnedTier("Junior Developer", 1, 10, 3.5, 3)
+        with_game(store, gid, cash=880.0, tiers={"junior-dev": junior})
+        return fetch(tier_id)
+
+    catalog.tier = racing
+    res = client.post(f"/games/{gid}/hires", json={"tier_id": "junior-dev", "owned": 0})
+    assert error(res) == (409, "stale_quantity")
+    assert store.games[gid].cash == 880
+    assert store.games[gid].tiers["junior-dev"].quantity == 1
+
+
+def test_an_expansion_that_lands_during_the_catalog_call_is_stale(env):
+    client, store, catalog, gid = env
+    with_game(store, gid, cash=1000.0)
+    fetch = catalog.stage
+
+    def racing(number):
+        with_game(store, gid, stage=2, cash=500.0)  # someone else built the Garage
+        return fetch(number)
+
+    catalog.stage = racing
+    res = client.post(f"/games/{gid}/expansions", json={"stage": 2})
+    assert error(res) == (409, "stale_stage")
+    assert (store.games[gid].stage, store.games[gid].cash) == (2, 500)
+
+
+def test_an_upgrade_bought_during_the_catalog_call_is_already_owned(env):
+    client, store, catalog, gid = env
+    with_game(store, gid, loc=200.0)
+    fetch = catalog.upgrade
+
+    def racing(upgrade_id):
+        keyboard = OwnedUpgrade("Mechanical Keyboard", "click_add", 1)
+        with_game(store, gid, loc=150.0, upgrades={upgrade_id: keyboard})  # bought meanwhile
+        return fetch(upgrade_id)
+
+    catalog.upgrade = racing
+    res = client.post(f"/games/{gid}/upgrades", json={"upgrade_id": "mech-keyboard"})
+    assert error(res) == (409, "already_owned")
+    assert store.games[gid].loc == 150

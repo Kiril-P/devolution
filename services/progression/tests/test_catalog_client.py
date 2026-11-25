@@ -58,9 +58,12 @@ def test_reads_definitions():
 
 
 def test_404_is_not_found():
-    c, _ = catalog(lambda r: httpx.Response(404, json={"error": "tier_not_found"}))
-    with pytest.raises(CatalogNotFound):
-        c.tier("nobody")
+    bodies = {"/tiers/x": "tier_not_found", "/upgrades/x": "upgrade_not_found"}
+    bodies["/stages/9"] = "stage_not_found"
+    c, _ = catalog(lambda r: httpx.Response(404, json={"error": bodies[r.url.path]}))
+    for call in (lambda: c.tier("x"), lambda: c.upgrade("x"), lambda: c.stage(9)):
+        with pytest.raises(CatalogNotFound):
+            call()
 
 
 @pytest.mark.parametrize(
@@ -71,6 +74,10 @@ def test_404_is_not_found():
         httpx.Response(401, json={"error": "admin_key_required"}),
         httpx.Response(200, json={"id": "junior-dev"}),  # body doesn't fit the Tier model
         httpx.Response(200, text="<html>gateway</html>"),
+        # 404s that aren't catalog saying "no such tier": a stopped app, a wrong URL.
+        httpx.Response(404, text="Container App is stopped or does not exist"),
+        httpx.Response(404, json={"detail": "Not Found"}),
+        httpx.Response(404, json={"error": "upgrade_not_found"}),  # the wrong kind
     ],
 )
 def test_anything_else_is_unavailable(response):
@@ -90,18 +97,35 @@ def test_timeouts_and_connection_errors_are_unavailable(exc):
 
 
 def test_ids_are_url_encoded():
-    c, seen = catalog(lambda r: httpx.Response(404))
+    c, seen = catalog(lambda r: httpx.Response(404, json={"error": "tier_not_found"}))
     with pytest.raises(CatalogNotFound):
         c.tier("a/b?c")
     assert seen == ["/tiers/a%2Fb%3Fc"]
 
 
-def test_the_timeout_budget_is_split_between_connect_and_read():
-    c = HttpCatalog("http://catalog:8000", 2.0)
-    t = c.client.timeout
-    assert (t.connect, t.read) == (1.0, 1.0)
+def test_a_slow_catalog_is_cut_off_at_the_budget():
+    import time
+
+    def slow(request):
+        time.sleep(1.0)  # e.g. a body dripping in byte by byte
+        return httpx.Response(200, json=TIER)
+
+    c = HttpCatalog("http://catalog:8000", 0.2, httpx.MockTransport(slow))
+    started = time.monotonic()
+    with pytest.raises(CatalogUnavailable, match="no answer"):
+        c.tier("junior-dev")
+    assert time.monotonic() - started < 0.6
     c.close()
     assert c.client.is_closed
+
+
+def test_httpx_request_lines_stay_out_of_the_log():
+    import logging
+
+    from app.logging_setup import configure_logging
+
+    configure_logging("INFO")
+    assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
 
 
 def test_the_app_closes_the_catalog_client_on_shutdown():

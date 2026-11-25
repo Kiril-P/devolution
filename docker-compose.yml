@@ -1,5 +1,5 @@
 # Whole system locally: cp .env.example .env && docker compose up --build
-# progression: http://localhost:8001/health   catalog: http://localhost:8002/health
+# UI: http://localhost:5173   progression: http://localhost:8001/health   catalog: http://localhost:8002/health
 
 x-mssql: &mssql
   # Pinned to a cumulative update (what 2022-latest was on 2026-11-24): a new CU can't
@@ -71,7 +71,14 @@ services:
       catalog-db:
         condition: service_healthy
 
-  # ui: added by #11 (Vite dev server on 5173; CORS_ORIGINS above already allows it).
+  # The built UI, served by nginx. For hot reload, run `npm run dev` in frontend/ instead.
+  ui:
+    build: ./frontend
+    ports:
+      - "5173:8080"
+    depends_on:
+      - progression
+      - catalog
 
 networks:
   progression-data:

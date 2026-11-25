@@ -27,3 +27,4 @@ coverage/
 .idea/
 .vscode/
 *.local.md
+*.tsbuildinfo

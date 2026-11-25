@@ -123,6 +123,22 @@ az containerapp create \
   --secrets db-password="$SQL_ADMIN_PASSWORD" \
   --env-vars DB_HOST="$PROGRESSION_DB_HOST" DB_PORT=1433 DB_NAME="$PROGRESSION_DB" DB_USER="$SQL_ADMIN_USER" DB_PASSWORD=secretref:db-password CORS_ORIGINS="$UI_ORIGIN" CATALOG_URL="$CATALOG_URL" CATALOG_TIMEOUT_SECONDS=2 LOG_LEVEL=INFO
 
+# Monitoring dashboard (GA §6, ADR-5): an Azure Workbook built from monitoring/queries.kql.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORKSPACE_RESOURCE_ID=$(az monitor log-analytics workspace show -g "$RESOURCE_GROUP" -n "$LOG_WORKSPACE" --query id -o tsv)
+WORKBOOK_FILE=$(mktemp)
+python3 "$REPO_ROOT/monitoring/build_workbook.py" \
+  --source-id "$WORKSPACE_RESOURCE_ID" \
+  --location "$LOCATION" > "$WORKBOOK_FILE"
+az resource create \
+  --resource-group "$RESOURCE_GROUP" \
+  --resource-type microsoft.insights/workbooks \
+  --name "$(python3 "$REPO_ROOT/monitoring/build_workbook.py" --print-name)" \
+  --is-full-object \
+  --properties "@$WORKBOOK_FILE" \
+  --output none
+rm -f "$WORKBOOK_FILE"
+
 if [[ -n "${AZURE_IDENTITY_NAME:-}" && -n "${AZURE_IDENTITY_RESOURCE_GROUP:-}" && -n "${GITHUB_REPOSITORY:-}" ]]; then
   az identity federated-credential create \
     --name "github-main" \
@@ -143,6 +159,7 @@ Catalog SQL: $CATALOG_SQL_SERVER / $CATALOG_DB
 Progression app: $PROGRESSION_APP
 Catalog app: $CATALOG_APP
 Static Web App: $UI_NAME
+Monitoring workbook: DEVOLUTION (Azure portal → Monitor → Workbooks, resource group $RESOURCE_GROUP)
 
 Set these GitHub secrets for CD:
 AZURE_RESOURCE_GROUP=$RESOURCE_GROUP

@@ -260,7 +260,7 @@ DELETE is a hard delete (progression's snapshots keep owned copies working).
 | POST | `/games/{id}/upgrades` | `{"upgrade_id": str}` | 200 · 404 `upgrade_not_found` · 409 `already_owned` / `stage_locked` / `insufficient_loc` · 503 `catalog_unavailable` |
 | POST | `/games/{id}/expansions` | `{"stage": int}` | 200 · 404 `stage_not_found` · 409 `stale_stage` / `insufficient_cash` · 503 `catalog_unavailable` |
 
-Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown id. Request bodies validate `tier_id` / `upgrade_id` against `^[a-z0-9-]{2,40}$` and `stage` as `1..255` (`422 validation_error`) before any catalog call, and the id is URL-encoded into the catalog path. `owned` in hires and lay-offs is the quantity the browser saw; the browser never retries a 409, it refreshes from the response. `POST /code` is not idempotent: on a network error the browser drops that batch rather than resending it.
+Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown id (a malformed body is checked first, so it is `422` even for an unknown id). Request bodies validate `tier_id` / `upgrade_id` against `^[a-z0-9-]{2,40}$` and `stage` as `1..255` (`422 validation_error`) before any catalog call, and the id is URL-encoded into the catalog path. `owned` in hires and lay-offs is the quantity the browser saw; the browser never retries a 409, it refreshes from the response. `POST /code` is not idempotent: on a network error the browser drops that batch rather than resending it.
 
 `GameState`:
 ```json

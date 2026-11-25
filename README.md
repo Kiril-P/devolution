@@ -42,15 +42,19 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Run the tests
 
-`TODO(F)`
+The CI workflow runs on every push and pull request. Once the service and UI folders exist, it runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, dependency audits, and both image builds.
 
 ## Reproduce the Azure setup
 
-`TODO(A)`: the commands in `infrastructure/azure/provision.sh`, step by step, with no passwords.
+The one-time resource setup is parameterized in [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). Export the required values in your shell first; never put passwords in the repository. It creates the Log Analytics workspace, ACA environment, two serverless SQL databases, exactly two Container Apps and one Static Web App. The initial Container App image is only a bootstrap placeholder; CD replaces it with the SHA-tagged GHCR images.
+
+The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 
 ## Deployment
 
-`TODO(A)`: every merge to `main` runs CI → pushes `:<sha>` images to GHCR → deploys both Container Apps + the UI → waits for `/health` to return 200.
+Every merge to `main` re-runs CI, pushes `:<sha>` images to GHCR, deploys both
+Container Apps and the UI, and waits for both `/health` endpoints to return 200.
+Migrations run during service startup before the health endpoint becomes ready.
 
 ## Monitoring
 
@@ -58,9 +62,14 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Team
 
-| Name | GitHub | Workstreams |
-|---|---|---|
-| TODO | @TODO | |
+| Name    | GitHub         | Workstreams |
+| ------- | -------------- | ----------- |
+| Kiril   | Kiril-P        |             |
+| Nicolas | nicolas-gls    |             |
+| Declan  | @TODO          |             |
+| Georgy  | @TODO          |             |
+| Rodrigo | @TODO          |             |
+| Will    | kaspersen-will |             |
 
 ## Repository docs
 

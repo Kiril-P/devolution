@@ -14,6 +14,7 @@ published port, so start a separate one):
 import os
 import threading
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -170,3 +171,19 @@ def test_endpoints_on_sql(store):
     body = client.get(f"/games/{gid}").json()
     assert (body["loc"], body["cash"]) == (60, 30)
     assert body["server_time"] == "2026-11-23T22:00:30.000Z"
+
+
+def test_the_clock_survives_the_round_trip(store):
+    """The stored last_settled_at must equal the one settle used, or the next request
+    counts the difference again. pymssql keeps milliseconds, so the clock is cut to them."""
+    import uuid
+
+    from app.main import utc_now_ms
+
+    now = utc_now_ms()
+    game = eco.new_game(str(uuid.uuid4()), now)
+    store.create(game)
+    assert store.peek(game.id).last_settled_at == now
+    later = now + timedelta(milliseconds=7)
+    store.transact(game.id, lambda g: eco.settle(g, later))
+    assert store.peek(game.id).last_settled_at == max(now, later)

@@ -13,6 +13,14 @@ from app.migrate import run_migrations
 from app.repo.games import GameStore, SqlGameStore
 
 
+def utc_now_ms() -> datetime:
+    """Now, cut to whole milliseconds: pymssql stores datetimes with milliseconds, so a
+    finer `now` would be settled up to and then stored a fraction of a millisecond
+    earlier, and the next request would count that fraction again (spec §4.4)."""
+    now = datetime.now(UTC)
+    return now.replace(microsecond=now.microsecond // 1000 * 1000)
+
+
 def create_app(
     run_migrations_on_startup: bool = True,
     db_ping: Callable[[], bool] | None = None,
@@ -32,7 +40,7 @@ def create_app(
     app.state.db_ping = db_ping or health.default_db_ping(settings)
     app.state.game_store = game_store or SqlGameStore(settings)
     # The server's UTC clock is the only clock the rules use (spec §4.4).
-    app.state.clock = clock or (lambda: datetime.now(UTC))
+    app.state.clock = clock or utc_now_ms
 
     # The middleware added last runs first: RequestLog → CORS → CatchAll → routes.
     app.add_middleware(CatchAllMiddleware)

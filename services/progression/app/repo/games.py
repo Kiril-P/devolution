@@ -13,6 +13,29 @@ from app.db import connect
 from app.domain.economy import Game, OwnedTier, OwnedUpgrade
 from app.errors import ApiError
 
+# Errors that mean "the database can't be reached right now", worth retrying: DB-Lib
+# connection errors (20002 connection failed, 20003 timed out, 20006 write failed,
+# 20009 server unavailable, 20047 dead connection), Azure SQL resuming or throttling
+# (40613, 40197, 40501, 49918–49920, 10928, 10929), and deadlock / lock timeout
+# (1205, 1222). Anything else is a real bug and should be a 500, not "waking up".
+TRANSIENT_ERRORS = {
+    1205, 1222, 10928, 10929, 20002, 20003, 20006, 20009, 20047,
+    40197, 40501, 40613, 49918, 49919, 49920,
+}  # fmt: skip
+
+
+def is_transient(exc: BaseException) -> bool:
+    if isinstance(exc, pymssql.InterfaceError):
+        return True  # the connection is gone or was never made
+    if not isinstance(exc, pymssql.OperationalError):
+        return False
+    code = exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
+    if code in TRANSIENT_ERRORS:
+        return True
+    # Connection-level failures carry the DB-Lib number inside the message.
+    text = str(exc.args[1] if len(exc.args) > 1 else exc)
+    return any(f"DB-Lib error message {n}" in text for n in TRANSIENT_ERRORS)
+
 
 def db_unavailable() -> ApiError:
     return ApiError(503, "db_unavailable", "The database is waking up. Try again in a minute.")
@@ -47,8 +70,9 @@ class SqlGameStore:
 
     @contextmanager
     def _cursor(self) -> Iterator:
-        """A cursor in a transaction: commit on success, roll back on any error. Connection
-        failures and timeouts become 503 db_unavailable (spec §3)."""
+        """A cursor in a transaction: commit on success, roll back on any error. Not being
+        able to connect, and transient errors, become 503 db_unavailable (spec §3); other
+        database errors stay errors (500)."""
         try:
             conn = connect(self.settings, timeout=self.timeout)
         except pymssql.Error as exc:
@@ -57,9 +81,11 @@ class SqlGameStore:
             cur = conn.cursor()
             yield cur
             conn.commit()
-        except (pymssql.OperationalError, pymssql.InterfaceError) as exc:
+        except pymssql.Error as exc:
             conn.rollback()
-            raise db_unavailable() from exc
+            if is_transient(exc):
+                raise db_unavailable() from exc
+            raise
         except BaseException:
             conn.rollback()
             raise

@@ -1,0 +1,66 @@
+GIMP Palette
+Name: DEVOLUTION Night Shift
+Columns: 6
+#
+  5  10  34	night-0
+ 14  19  43	night-1
+ 25  38  65	night-2
+ 32  43  68	night-3
+ 51  66 110	night-4
+ 79  95 143	night-5
+ 36  36  78	dusk-0
+ 48  37  75	dusk-1
+ 82  73 105	dusk-2
+ 93  90 115	dusk-3
+ 90  46  30	amber-0
+138  74  42	amber-1
+199 122  58	amber-2
+240 169  74	amber-3
+255 217 138	amber-4
+ 12  59  70	cyan-0
+ 27 111 122	cyan-1
+ 63 184 176	cyan-2
+127 232 224	cyan-3
+ 92  99 100	beige-0
+153 146 139	beige-1
+202 195 188	beige-2
+233 210 188	beige-3
+ 52  29  37	wine-0
+ 81  33  42	wine-1
+138  47  60	wine-2
+196  80  90	wine-3
+130  78  58	skin-0
+145 115 100	skin-1
+216 159 115	skin-2
+ 16  11  23	cat-0
+ 30  24  38	cat-1
+ 42  40  57	cat-2
+243 234 216	ivory
+ 79 195 161	teal
+224  86  74	red
+ 26  27  44	iron
+ 36  39  59	mortar
+ 47  50  73	slate
+ 61  63  90	weathered-slate
+ 79  79 104	washed-slate
+ 87  79  96	concrete
+111  97 110	plaster
+134 115 125	dry-plaster
+160 132 130	paper-shadow
+ 65  38  43	rust-shadow
+101  60  56	old-copper
+125  79  65	worn-leather
+ 36  75  92	rain-shadow
+ 73 142 153	rain-edge
+ 61  55  78	wall-mauve
+ 89  67  75	smoked-bronze
+231 123 135	neon-pink
+ 54  84  80	plastic-leaf
+ 56  50  68	campus-shadow
+ 57  56  78	campus-felt
+ 43  57  88	campus-glass
+162  69  79	campus-coral
+ 16  28  57	orbital-ocean
+ 43  82 124	orbital-blue
+100 143 177	orbital-rim
+255 181 124	orbital-dawn

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devo fonts test</title>
+<style>
+  /* Open this file straight from disk (file://) or through any static server
+     rooted at the repo. Every size below is (em in font px) x --px. */
+  @font-face { font-family: "Devo Body";   src: url(../../frontend/src/assets/fonts/devo-body.woff2) format("woff2"); }
+  @font-face { font-family: "Devo Label";  src: url(../../frontend/src/assets/fonts/devo-label.woff2) format("woff2"); }
+  @font-face { font-family: "Devo Digits"; src: url(../../frontend/src/assets/fonts/devo-digits.woff2) format("woff2"); }
+
+  :root { --night-1: #0e132b; --night-3: #202b44; --ivory: #f3ead8; --amber-4: #ffd98a; --cyan-3: #7fe8e0; --night-5: #4f5f8f; }
+  html, body { margin: 0; background: var(--night-1); color: var(--ivory); }
+  body { padding: 16px; }
+  .scale { --px: 2px; padding: 8px 0 16px; border-bottom: 2px solid var(--night-3); }
+  .scale.x3 { --px: 3px; }
+  .tag { font: 12px/16px monospace; color: var(--night-5); margin: 8px 0 4px; }
+
+  .body, .label, .digits {
+    margin: 0;
+    font-kerning: none;
+    font-variant-ligatures: none;
+    font-synthesis: none;
+    -webkit-font-smoothing: none;          /* macOS: no grey fringe at all */
+    text-rendering: optimizeSpeed;
+  }
+  .body   { font-family: "Devo Body";   font-size: calc(var(--px) * 10); line-height: calc(var(--px) * 12); }
+  .label  { font-family: "Devo Label";  font-size: calc(var(--px) * 8);  line-height: calc(var(--px) * 10); color: var(--amber-4); }
+  .digits { font-family: "Devo Digits"; font-size: calc(var(--px) * 12); line-height: calc(var(--px) * 14); color: var(--amber-4); }
+  .cyan { color: var(--cyan-3); }
+  .aa .body, .aa .label, .aa .digits { -webkit-font-smoothing: auto; }
+</style>
+</head>
+<body>
+  <section class="scale">
+    <div class="tag">--px: 2px · smoothing none</div>
+    <p class="digits">$1,285.40 2.4K +1.5/s 9.99M 3B 1T 7Qa 2Qi −$0.75/s</p>
+    <p class="label">ROSTER.EXE · remote 50% · permit.txt → the garage ×3</p>
+    <p class="body">Unpaid Intern ×3 — writes code. Mostly comments. Hire $23 → +1.5 LoC/s, −$0.75/s.</p>
+    <p class="body">Knock through the wall. Smells like oil and ambition. CO₂ ♪ ↑↓←→ €9 … (ok) [x] {y}</p>
+    <p class="body">The quick brown fox jumps over the lazy dog? THE QUICK BROWN FOX! 0123456789 @#%&amp;*</p>
+  </section>
+  <section class="scale x3">
+    <div class="tag">--px: 3px · smoothing none</div>
+    <p class="digits cyan">$1,285.40 2.4K +1.5/s 9.99M</p>
+    <p class="label">ROSTER.EXE · remote 50% · permit.txt</p>
+    <p class="body">Unpaid Intern ×3 — writes code. Mostly comments.</p>
+    <p class="body">Gives a desk to: Unpaid Intern. Unlocks hiring: Junior.</p>
+  </section>
+  <section class="scale aa">
+    <div class="tag">--px: 2px · default smoothing (what Windows/Linux users get)</div>
+    <p class="digits">$1,285.40 2.4K +1.5/s</p>
+    <p class="label">ROSTER.EXE · remote 50% · permit.txt</p>
+    <p class="body">Unpaid Intern ×3 — writes code. Mostly comments.</p>
+  </section>
+</body>
+</html>

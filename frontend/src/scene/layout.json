@@ -1,0 +1,315 @@
+{
+  "$comment": "Where everything stands in each stage's 480x270 scene. Read by frontend/src/scene/layout.ts and the art scripts (art/stages/guides/build.py, art/sprites/tiers_b_kit.py, art/ui/build.py). Edit here only.",
+  "scene": {
+    "w": 480,
+    "h": 270,
+    "safeMargin": 40
+  },
+  "sizes": {
+    "founderDesk": {
+      "w": 80,
+      "h": 64
+    },
+    "station": {
+      "w": 48,
+      "h": 40
+    },
+    "character": {
+      "w": 32,
+      "h": 48
+    }
+  },
+  "founderDeskParts": {
+    "founder": {
+      "x": 12,
+      "y": 16
+    },
+    "cat": {
+      "x": 33,
+      "y": 0,
+      "w": 24,
+      "h": 16
+    },
+    "mugSteam": {
+      "x": 55,
+      "y": 24,
+      "w": 8,
+      "h": 12
+    },
+    "zzz": {
+      "x": 42,
+      "y": -6,
+      "w": 8,
+      "h": 8
+    }
+  },
+  "stages": {
+    "1": {
+      "founder": {
+        "x": 200,
+        "y": 172
+      },
+      "stations": {}
+    },
+    "2": {
+      "founder": {
+        "x": 308,
+        "y": 172
+      },
+      "stations": {
+        "intern": {
+          "x": 96,
+          "y": 196,
+          "slots": 4,
+          "dx": 50
+        }
+      }
+    },
+    "3": {
+      "founder": {
+        "x": 308,
+        "y": 168
+      },
+      "stations": {
+        "junior-dev": {
+          "x": 96,
+          "y": 176,
+          "slots": 3,
+          "dx": 50
+        },
+        "intern": {
+          "x": 110,
+          "y": 216,
+          "slots": 3,
+          "dx": 50
+        }
+      }
+    },
+    "4": {
+      "founder": {
+        "x": 312,
+        "y": 186
+      },
+      "stations": {
+        "dev-farm": {
+          "x": 92,
+          "y": 150,
+          "slots": 2,
+          "dx": 50
+        },
+        "senior-10x": {
+          "x": 196,
+          "y": 150,
+          "slots": 1,
+          "dx": 52
+        },
+        "scrum-team": {
+          "x": 250,
+          "y": 150,
+          "slots": 1,
+          "dx": 52
+        },
+        "junior-dev": {
+          "x": 92,
+          "y": 190,
+          "slots": 2,
+          "dx": 50
+        },
+        "ai-copilot": {
+          "x": 196,
+          "y": 190,
+          "slots": 2,
+          "dx": 50
+        },
+        "intern": {
+          "x": 120,
+          "y": 226,
+          "slots": 3,
+          "dx": 50
+        }
+      }
+    },
+    "5": {
+      "founder": {
+        "x": 312,
+        "y": 190
+      },
+      "stations": {
+        "singularity": {
+          "x": 180,
+          "y": 112,
+          "slots": 1,
+          "dx": 52
+        },
+        "mike": {
+          "x": 250,
+          "y": 112,
+          "slots": 1,
+          "dx": 52
+        },
+        "agent-swarm": {
+          "x": 92,
+          "y": 150,
+          "slots": 2,
+          "dx": 50
+        },
+        "quantum-farm": {
+          "x": 196,
+          "y": 150,
+          "slots": 1,
+          "dx": 52
+        },
+        "alien": {
+          "x": 250,
+          "y": 150,
+          "slots": 1,
+          "dx": 52
+        },
+        "senior-10x": {
+          "x": 92,
+          "y": 190,
+          "slots": 2,
+          "dx": 50
+        },
+        "ai-copilot": {
+          "x": 196,
+          "y": 190,
+          "slots": 2,
+          "dx": 50
+        },
+        "junior-dev": {
+          "x": 120,
+          "y": 226,
+          "slots": 3,
+          "dx": 50
+        }
+      }
+    }
+  },
+  "windowRain": {
+    "1": {
+      "x": 73,
+      "y": 65,
+      "w": 79,
+      "h": 33
+    }
+  },
+  "roomPropSize": {
+    "tv": {
+      "w": 56,
+      "h": 36
+    },
+    "invoice": {
+      "w": 20,
+      "h": 24
+    },
+    "calendar": {
+      "w": 20,
+      "h": 24
+    },
+    "neon": {
+      "w": 56,
+      "h": 16
+    },
+    "ci-lamp": {
+      "w": 12,
+      "h": 24
+    },
+    "rack": {
+      "w": 28,
+      "h": 56
+    }
+  },
+  "roomPropSpots": {
+    "1": {
+      "tv": {
+        "x": 284,
+        "y": 128
+      },
+      "invoice": {
+        "x": 160,
+        "y": 122
+      }
+    },
+    "2": {
+      "tv": {
+        "x": 140,
+        "y": 124
+      },
+      "invoice": {
+        "x": 284,
+        "y": 146
+      }
+    },
+    "3": {
+      "tv": {
+        "x": 140,
+        "y": 100
+      },
+      "invoice": {
+        "x": 104,
+        "y": 106
+      },
+      "ci-lamp": {
+        "x": 214,
+        "y": 104
+      }
+    },
+    "4": {
+      "invoice": {
+        "x": 96,
+        "y": 100
+      },
+      "tv": {
+        "x": 124,
+        "y": 94
+      },
+      "ci-lamp": {
+        "x": 190,
+        "y": 104
+      },
+      "neon": {
+        "x": 210,
+        "y": 100
+      },
+      "rack": {
+        "x": 398,
+        "y": 194
+      }
+    },
+    "5": {
+      "tv": {
+        "x": 96,
+        "y": 92
+      },
+      "invoice": {
+        "x": 156,
+        "y": 100
+      },
+      "ci-lamp": {
+        "x": 306,
+        "y": 100
+      },
+      "neon": {
+        "x": 326,
+        "y": 116
+      },
+      "calendar": {
+        "x": 392,
+        "y": 150
+      },
+      "rack": {
+        "x": 400,
+        "y": 198
+      }
+    }
+  },
+  "scenic": {
+    "5": {
+      "x": 96,
+      "y": 16,
+      "w": 300,
+      "h": 70
+    }
+  }
+}

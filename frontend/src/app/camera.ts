@@ -1,5 +1,9 @@
-// The camera: where the 480×270 scene sits in the window and at what whole-number
-// scale. Pure functions of the viewport and the room, so they are easy to test.
+// The camera: where the 480×270 scene sits in the window and at what scale. Pure
+// functions of the viewport and the room, so they are easy to test.
+//
+// The desktop scale is fractional on purpose (rounded up to 0.01): a whole-number scale
+// would zoom in by up to one step on most windows and crop the room. The cost is that
+// scene pixels can differ by one screen pixel in size. The UI chrome (--px) stays whole.
 
 import { SAFE_W, SCENE_H, SCENE_W, contentBox } from "../scene/layout";
 import type { propRects } from "../scene/props";

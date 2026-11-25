@@ -61,6 +61,18 @@ describe("App", () => {
     expect(await screen.findByText("Start over")).toBeTruthy();
   });
 
+  it("asks before starting over", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), loc: 500 }));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /settings/i, pressed: false }));
+    fireEvent.click(await screen.findByText("Start over"));
+    expect(confirm).toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(SAVE) ?? "{}").loc).toBe(500);
+    confirm.mockRestore();
+  });
+
   it("buys an upgrade with lines of code", async () => {
     localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), loc: 500 }));
     render(<App />);

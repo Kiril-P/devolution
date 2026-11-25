@@ -159,6 +159,9 @@ export default function App() {
             onHire={hire}
             onBuy={buyUpgrade}
             onReset={() => {
+              if (!window.confirm("Start over? Your company, staff and cash are gone for good."))
+                return;
+              game.discardClicks(); // otherwise the reload's flush sends them to the new game
               api.reset();
               window.location.reload();
             }}

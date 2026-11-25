@@ -12,7 +12,17 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/audio/lab.ts", "src/main.tsx"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}",
+        "src/test/**",
+        "src/audio/lab.ts",
+        "src/main.tsx",
+        // Web Audio node graphs: they only build and connect browser audio nodes, so there
+        // is nothing to assert without a real AudioContext. Listen in audio-lab.html instead.
+        "src/audio/voices.ts",
+        "src/audio/sfx.ts",
+        "src/audio/player.ts",
+      ],
       reporter: ["text-summary", "text"],
     },
   },

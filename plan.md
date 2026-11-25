@@ -20,7 +20,7 @@ What was wrong or risky, and what we do instead:
 
 | # | Problem in the handoff | Decision |
 |---|---|---|
-| 1 | Scope fit for a 3-week project, on a late start. | MVP = the spec rev 2 core loop: 5 stages, 11 tiers, about 16 seeded upgrades, one game screen, one editor page. Night Shift sprite art with placeholder boxes first (ADR-6), never ahead of the pipeline. No sound, no contracts or apps, no prestige, no achievements. |
+| 1 | Scope fit for a 3-week project, on a late start. | MVP = the spec rev 2 core loop: 5 stages, 11 tiers, about 16 seeded upgrades, one game screen, one editor page. Night Shift sprite art with placeholder boxes first (ADR-6), never ahead of the pipeline. Sound is in (synthesised in the browser, no audio files, mute toggle; added by #38). No contracts or apps, no prestige, no achievements. |
 | 2 | **Technical debt that piles up over time while you play** makes the production rate change over time. Offline progress then needs an integral, which is hard to test and full of off-by-one bugs. | **Debt is worked out from what you own, not from time.** Each upgrade adds or removes a fixed number of debt points. The production rate stays the same between two actions, so `offline LOC = rate × seconds` is exact. It's still the same idea: "shipping fast creates debt, refactoring pays it back". **→ superseded by spec rev 2 / ADR-3 and ADR-6.** |
 | 3 | One POST for every click. A fast clicker sends 10+ requests a second. That floods the logs (the assignment says to keep log volume low) and the SLO numbers. | The browser **groups clicks** and sends `POST /games/{id}/code {clicks:n}` about every 2 s, and also before a purchase or when the tab closes. The server caps `n` per request. |
 | 4 | A public CRUD editor for the game's economy. Anyone with the URL can delete every upgrade in the middle of the demo. | Write requests (POST/PUT/DELETE) to the catalog need an `X-Admin-Key` header. The key is a GitHub secret passed to the container as an environment variable, and the person using the editor types it in. It is never built into the UI. The assignment allows this as a "simple mechanism". |
@@ -46,10 +46,11 @@ What was wrong or risky, and what we do instead:
 - One-time upgrades bought with LoC (click, billing, wages, remote efficiency, tier output).
 - Offline progress (capped at 8 h), exact, including payroll running out while away.
 - Night Shift pixel-art scene that grows with the stages (placeholders first, art as it's ready).
+- Sound: effects and a lo-fi loop per stage, synthesised with Web Audio (no audio files), muted with one toggle. Frontend only; no service or CI work.
 - Editor page: tiers and upgrades CRUD, stage costs (needs the admin key).
 - Partial failure: if catalog is down, coding, billing and wages still work and buying says "Catalog offline". If progression is down, the game shows "Servers are waking up / offline" and the editor still works.
 
-**Out until Release 1 is deployed and documented:** contracts and app launches (Release 2), The Big Exit and Angel Investor Shares (Release 3), tier special effects, achievements, sound, leaderboards, accounts, an LLM, i18n.
+**Out until Release 1 is deployed and documented:** contracts and app launches (Release 2), The Big Exit and Angel Investor Shares (Release 3), tier special effects, achievements, leaderboards, accounts, an LLM, i18n.
 
 **Nice to have, only once the full MVP is deployed and documented:** a smoke test against the live URL in CD (credited), release tags `v0.x` (credited), Bicep (credited), a canary using revisions (credited), confetti when a new stage is reached.
 

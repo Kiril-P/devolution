@@ -202,3 +202,13 @@ def test_catalog_down_the_rest_still_works(env):
     assert res.status_code == 200
     assert res.json()["staff"][0]["quantity"] == 1
     assert catalog.calls == []
+
+
+def test_stale_hire_is_refused_before_calling_catalog(env):
+    """A double click while catalog is down is stale_quantity, not 503."""
+    client, store, catalog, gid = env
+    with_game(store, gid, stage=2, cash=1e6)
+    catalog.down = True
+    res = client.post(f"/games/{gid}/hires", json={"tier_id": "junior-dev", "owned": 1})
+    assert error(res) == (409, "stale_quantity")
+    assert catalog.calls == []

@@ -33,10 +33,13 @@ def create_app(
     configure_logging(settings.log_level)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
+    async def lifespan(app: FastAPI):
         if run_migrations_on_startup:
             run_migrations(settings)
         yield
+        close = getattr(app.state.catalog, "close", None)
+        if close:
+            close()  # the catalog client's open connections
 
     app = FastAPI(title=SERVICE_NAME, lifespan=lifespan)
     app.state.db_ping = db_ping or health.default_db_ping(settings)

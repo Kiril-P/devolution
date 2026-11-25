@@ -94,3 +94,25 @@ def test_ids_are_url_encoded():
     with pytest.raises(CatalogNotFound):
         c.tier("a/b?c")
     assert seen == ["/tiers/a%2Fb%3Fc"]
+
+
+def test_the_timeout_budget_is_split_between_connect_and_read():
+    c = HttpCatalog("http://catalog:8000", 2.0)
+    t = c.client.timeout
+    assert (t.connect, t.read) == (1.0, 1.0)
+    c.close()
+    assert c.client.is_closed
+
+
+def test_the_app_closes_the_catalog_client_on_shutdown():
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.fakes import MemoryGameStore
+
+    app = create_app(
+        run_migrations_on_startup=False, db_ping=lambda: True, game_store=MemoryGameStore()
+    )
+    with TestClient(app):
+        assert not app.state.catalog.client.is_closed
+    assert app.state.catalog.client.is_closed

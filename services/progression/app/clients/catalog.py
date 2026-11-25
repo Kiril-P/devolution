@@ -64,7 +64,15 @@ class _Stage(BaseModel):
 
 class HttpCatalog:
     def __init__(self, base_url: str, timeout: float, transport: httpx.BaseTransport | None = None):
-        self.client = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
+        # httpx timeouts apply per phase, not to the whole call. Splitting the budget keeps
+        # connect + read (+ waiting for a pooled connection) within `timeout`: catalog
+        # answers are one small JSON body, and the request has no body to write.
+        half = timeout / 2
+        limits = httpx.Timeout(connect=half, read=half, write=half, pool=half)
+        self.client = httpx.Client(base_url=base_url, timeout=limits, transport=transport)
+
+    def close(self) -> None:
+        self.client.close()
 
     def _get(self, path: str, model: type[BaseModel]) -> BaseModel:
         try:

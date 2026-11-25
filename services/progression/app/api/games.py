@@ -128,7 +128,11 @@ def _catalog(request: Request) -> Catalog:
 
 @router.post("/games/{game_id}/hires")
 def hire(request: Request, game_id: str, body: StaffChangeIn) -> dict:
-    _existing(request, game_id)
+    game = _existing(request, game_id)
+    # A stale `owned` (a double click, a retry) is refused before catalog, so it is
+    # stale_quantity even when catalog is down. hire() checks it again under the lock.
+    if body.owned != eco.owned_quantity(game, body.tier_id):
+        raise ApiError(409, "stale_quantity", "That changed in the meantime. Try again.")
     tier = _fetch(
         lambda: _catalog(request).tier(body.tier_id), "tier_not_found", "Nobody like that."
     )

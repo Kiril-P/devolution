@@ -283,7 +283,7 @@ Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown i
 - How the example adds up: LoC is only spent on upgrades (`mech-keyboard`, 50), so `loc = 9120 − 50`. Every LoC was billed at 0.5, so `total_cash_earned = 4560`; cash = 4560 − 500 (Garage) − 15 − 120 − 138 (hires) − 2507 (wages paid) = 1280.
 
 **Buying (hire, upgrade, expansion) is concurrency-safe:**
-1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout, **outside** the DB transaction. 404 → the matching `*_not_found`. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model) → `503 catalog_unavailable`.
+1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout (1 s to connect, 1 s to read), **outside** the DB transaction. 404 → the matching `*_not_found`. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model) → `503 catalog_unavailable`.
 2. `BEGIN TRAN`; `SELECT … FROM games WITH (UPDLOCK, ROWLOCK) WHERE id=@id`; settle; validate; apply; `COMMIT`.
 3. Two purchases at once on the same game run one after the other because of `UPDLOCK`, so cash or LoC can't be spent twice. Write a test for this.
 

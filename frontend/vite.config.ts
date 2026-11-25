@@ -24,6 +24,8 @@ export default defineConfig({
         "src/audio/player.ts",
       ],
       reporter: ["text-summary", "text"],
+      // The 70% rule (GA §5, ADR-4) applied to the frontend too.
+      thresholds: { statements: 70, lines: 70 },
     },
   },
 });

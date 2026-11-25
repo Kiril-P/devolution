@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { audio } from "./audio";
+import { compactCamera, COMPACT_MAX, desktopCamera } from "./app/camera";
+import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
+import { Coins, Confetti, MovingDay } from "./app/overlays";
 import { TABS, TabBody, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { Header } from "./components/Header";
 import { PermitCard, StagePath } from "./components/Progress";
 import { TooltipLayer } from "./components/Tooltip";
 import { LocalGameApi } from "./game/api";
 import { useGame } from "./game/useGame";
-import { stageBackground } from "./scene/assets";
-
-const COMPACT_MAX = 900;
+import { savePostcard } from "./scene/postcard";
+import { propRects } from "./scene/props";
+import { Scene } from "./scene/Scene";
 
 export default function App() {
   // Until the progression service has game endpoints (#9, #10), the rules run locally.
@@ -20,29 +23,32 @@ export default function App() {
   const [tab, setTab] = useState<Tab | null>("roster");
   const [permit, setPermit] = useState(false);
   const cashRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport();
   const compact = viewport.w <= COMPACT_MAX;
-  // UI pixel size: 3 on big screens, else 2 (the scene camera takes this over later).
-  const ui = !compact && viewport.w >= 1800 && viewport.h >= 1000 ? 3 : 2;
-  const [clicks, setClicks] = useState(0);
+  const purchases = usePurchases(game);
   const milestone = useMilestones(state, catalog);
   const transition = useStageTransition(state, catalog);
   useSoundtrack(state?.stage ?? null, state?.quiet_quitting ?? false, milestone);
 
-  const { writeCode: countClick, hire: apiHire, buyUpgrade: apiBuy } = game;
+  // Recomputed only when the stage, the props in the room, the window or the dock change,
+  // not on every click flush, so the scene can skip renders.
+  const dockOpen = tab !== null;
+  const stage = state?.stage ?? null;
+  const rectsKey = state ? JSON.stringify(propRects(state)) : "";
+  const camera = useMemo(() => {
+    if (stage === null) return null;
+    if (compact) return compactCamera(viewport.w);
+    return desktopCamera(viewport, stage, dockOpen, JSON.parse(rectsKey));
+  }, [stage, rectsKey, compact, viewport, dockOpen]);
+
+  const fx = useClickEffects(state, camera, viewRef, cashRef);
+  const { onClick } = fx;
+  const { writeCode: countClick } = game;
   const writeCode = useCallback(() => {
     countClick();
-    audio.play("click");
-    setClicks((n) => n + 1);
-  }, [countClick]);
-  const hire = useCallback(
-    (id: string) => void apiHire(id).then((ok) => ok && audio.play("hire")),
-    [apiHire],
-  );
-  const buyUpgrade = useCallback(
-    (id: string) => void apiBuy(id).then((ok) => ok && audio.play("buy")),
-    [apiBuy],
-  );
+    onClick();
+  }, [countClick, onClick]);
 
   const selectTab = useCallback((t: Tab | null) => {
     audio.play("tick");
@@ -62,7 +68,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [writeCode]);
 
-  if (!catalog || !state)
+  if (!catalog || !state || !camera)
     return (
       <main className="loading">
         <h1>DEVOLUTION</h1>
@@ -89,19 +95,36 @@ export default function App() {
   ].join(" ");
 
   return (
-    <div className={gameCls} style={{ "--px": `${ui}px` } as CSSProperties}>
-      {/* The stage's backdrop for now; the layered, living scene replaces it (#15). */}
-      <div className="stage-view">
-        <img
-          className="stage-view__backdrop"
-          src={stageBackground(state.stage)}
-          alt={`${stageName} background`}
-          draggable={false}
+    <div className={gameCls} style={{ "--px": `${camera.ui}px` } as CSSProperties}>
+      <div
+        className="stage-view"
+        ref={viewRef}
+        style={compact ? { height: camera.height } : undefined}
+      >
+        <Scene
+          state={state}
+          catalog={catalog}
+          stageName={stageName}
+          scale={camera.scale}
+          offset={camera.offset}
+          pan={camera.pan}
+          onWriteCode={writeCode}
+          bursts={fx.bursts}
+          typing={fx.typing}
+          lastBought={purchases.lastBought}
+          commit={fx.commit}
+          cheer={milestone?.id ?? 0}
         />
         <div className="vignette" aria-hidden="true" />
       </div>
 
-      <Header state={state} live={game.live} locPulse={clicks} cashPulse={0} cashRef={cashRef} />
+      <Header
+        state={state}
+        live={game.live}
+        locPulse={fx.clicks}
+        cashPulse={fx.cashPulse}
+        cashRef={cashRef}
+      />
 
       {milestone?.visible && (
         <div
@@ -113,6 +136,7 @@ export default function App() {
           <span>{milestone.text}</span>
         </div>
       )}
+      {milestone?.visible && <Confetti key={`c${milestone.id}`} seed={milestone.id} />}
 
       {state.quiet_quitting && (
         <p className="banner" role="alert">
@@ -156,8 +180,9 @@ export default function App() {
             catalog={catalog}
             state={state}
             game={game}
-            onHire={hire}
-            onBuy={buyUpgrade}
+            onHire={purchases.hire}
+            onBuy={purchases.buyUpgrade}
+            onPostcard={() => void savePostcard(state, catalog, stageName)}
             onReset={() => {
               if (!window.confirm("Start over? Your company, staff and cash are gone for good."))
                 return;
@@ -186,6 +211,9 @@ export default function App() {
           {writeKey}
         </Taskbar>
       )}
+
+      <Coins coins={fx.coins} />
+      {transition && <MovingDay stage={transition} scale={camera.scale} />}
 
       {game.notice && (
         <p className="toast" role="status">

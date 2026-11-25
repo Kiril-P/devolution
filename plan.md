@@ -91,11 +91,12 @@ Everyone presents a part at the review (§8) and must be able to explain it. **D
 | **Mon 23** | Monitoring queries + dashboard + SLO. Partial-failure demo checked on Azure. Coverage ≥70% per service. Docs: decisions, data model, README diagram. | F, G, all |
 | **Tue 24** | **Code freeze at 18:00.** Rehearse the review. Fill in AI_USAGE. Tag `submission` on main before 23:59. Each member submits their contribution statement **individually on Blackboard**. | All |
 
-## 6. Info we still need (blocks workstream A)
+## 6. Azure group project configuration
 
-- [ ] Class and group number → prefix `sdd-<class>-g<N>` (e.g. `sdd-3a-g3`), resource group `rg-sdd-<class>-g<N>`.
-- [ ] Every member accepted the Microsoft Invitations email from IE and can run `az login --tenant 5ca2bc70-353c-4d1f-b7d7-7f2b2259df68`.
-- [ ] Confirm `sdd-<class>-g<N>-github` exists. Its client ID goes in a GitHub secret. The group guide says to use this managed identity with OIDC. If the professor instead sent a service principal secret, follow the group assignment PDF and keep that secret in a GitHub secret only.
+- [x] Class/group: `3a` / `1`; prefix `sdd-3a-g1`; resource group `rg-sdd-3a-g1`; Azure region `westeurope`.
+- [ ] Every member has accepted the Microsoft Invitations email from IE and can run `az login --tenant 5ca2bc70-353c-4d1f-b7d7-7f2b2259df68`.
+- [x] Managed identity `sdd-3a-g1-github` exists. Client ID: `c850b643-115b-41c9-bcdf-8383b47c8c82`. It is used by CD through GitHub OIDC; no client secret is stored.
+- [ ] The `main` branch OIDC credentials are present and verified by a successful `azure/login` run; the provisioning script checks both the name and numeric-ID subjects.
 - [ ] Full names and GitHub usernames of all members (README + collaborator invites).
 - [ ] Who has the `GRADING_RUBRIC.md` the assignment mentions? Add it to `docs/` if we can share it.
 

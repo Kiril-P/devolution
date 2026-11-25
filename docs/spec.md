@@ -34,7 +34,7 @@ You are a tired developer in a basement at night. You click to write code (LoC).
 | Tests | pytest, pytest-cov, `fastapi.testclient`; repos replaced with in-memory fakes in unit tests |
 | Lint/format | ruff (`ruff check`, `ruff format --check`) |
 | Dependencies | `requirements.txt` = runtime only (goes in the image); `requirements-dev.txt` = `-r requirements.txt` + test/lint tools (CI installs this) |
-| Security scan | pip-audit, npm audit (recommended by the assignment) |
+| Security scan | pip-audit, npm audit, and Bandit SAST (recommended by the assignment) |
 | Frontend | Vite + React + TypeScript, built to static files; eslint + prettier; vitest |
 | Local DB | `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` in compose (pinned to a cumulative update) |
 | Images | `ghcr.io/<owner>/devolution-progression:<sha>`, `ghcr.io/<owner>/devolution-catalog:<sha>`, built with `provenance: false` |

@@ -1,0 +1,6 @@
+# Direct runtime dependencies. requirements.txt pins these and everything they pull in:
+#   pip-compile --strip-extras requirements.in
+
+fastapi==0.162.0
+uvicorn==0.54.0
+pymssql==2.4.6

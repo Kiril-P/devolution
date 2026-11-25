@@ -78,27 +78,50 @@ export function useGame(api: GameApi): Game {
   // Clicks the server hasn't confirmed yet (unsent or in flight) still count on screen.
   const [unconfirmed, setUnconfirmed] = useState(0);
   const unsentRef = useRef(0);
+  // Every request goes through one queue, so responses arrive in the order they were sent
+  // and a purchase always waits for the clicks before it (spec §8).
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const lastTimeRef = useRef("");
+
+  const enqueue = useCallback(<T>(call: () => Promise<T>): Promise<T> => {
+    const next = queueRef.current.then(call, call);
+    queueRef.current = next.catch(() => undefined);
+    return next;
+  }, []);
 
   const accept = useCallback((state: GameState) => {
+    // Never let an older response overwrite a newer one.
+    if (state.server_time < lastTimeRef.current) return;
+    lastTimeRef.current = state.server_time;
     setReceived({ state, at: performance.now() });
   }, []);
 
   const report = useCallback((e: unknown) => {
-    setNotice(e instanceof ApiError ? e.message : "Something broke. Trying again soon.");
+    setNotice(e instanceof ApiError ? e.message : "Couldn't reach the server. Trying again soon.");
   }, []);
 
-  const flush = useCallback(async () => {
-    const n = unsentRef.current;
-    if (n === 0) return;
-    unsentRef.current = 0;
-    try {
-      accept(await api.code(n));
-    } catch (e) {
-      report(e);
-    } finally {
-      setUnconfirmed((c) => Math.max(0, c - n));
-    }
-  }, [api, accept, report]);
+  const flush = useCallback(
+    () =>
+      enqueue(async () => {
+        const n = unsentRef.current;
+        if (n === 0) return;
+        unsentRef.current = 0;
+        try {
+          accept(await api.code(n));
+          setUnconfirmed((c) => Math.max(0, c - n));
+        } catch (e) {
+          report(e);
+          if (e instanceof ApiError && e.status < 500) {
+            // The server refused these clicks; sending them again won't help.
+            setUnconfirmed((c) => Math.max(0, c - n));
+          } else {
+            // Network or server error: keep them for the next flush.
+            unsentRef.current += n;
+          }
+        }
+      }),
+    [api, accept, enqueue, report],
+  );
 
   // Load once.
   useEffect(() => {
@@ -137,9 +160,12 @@ export function useGame(api: GameApi): Game {
   useEffect(() => {
     const t = received?.state.payroll_runs_out_in;
     if (t == null) return;
-    const id = window.setTimeout(() => void api.load().then(accept, report), t * 1000 + 50);
+    const id = window.setTimeout(
+      () => void enqueue(() => api.load()).then(accept, report),
+      t * 1000 + 50,
+    );
     return () => window.clearTimeout(id);
-  }, [received, api, accept, report]);
+  }, [received, api, accept, enqueue, report]);
 
   useEffect(() => {
     if (!notice) return;
@@ -160,7 +186,7 @@ export function useGame(api: GameApi): Game {
       setBusy(true);
       try {
         await flush(); // spec §8: send clicks before any purchase
-        accept(await call());
+        accept(await enqueue(call));
         return true;
       } catch (e) {
         report(e);
@@ -169,7 +195,7 @@ export function useGame(api: GameApi): Game {
         setBusy(false);
       }
     },
-    [flush, accept, report],
+    [flush, accept, enqueue, report],
   );
 
   const owned = (tierId: string) =>

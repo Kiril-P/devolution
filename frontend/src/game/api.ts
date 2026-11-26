@@ -58,8 +58,12 @@ export class LocalGameApi implements GameApi {
   async getCatalog() {
     return { catalog: this.catalog, offline: false };
   }
-  async load() {
-    return this.run((g) => g);
+  async load(): Promise<GameState> {
+    // Like GET /games/{id}: the state plus what this settle covered (spec §6).
+    const [settled, away] = eco.settleWithAway(this.game, this.now());
+    this.game = settled;
+    save(this.game);
+    return { ...eco.toGameState(this.game), away };
   }
   async code(clicks: number) {
     return this.run((g) => eco.writeCode(g, clicks));

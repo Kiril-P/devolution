@@ -4,7 +4,7 @@ import { compactCamera, COMPACT_MAX, desktopCamera } from "./app/camera";
 import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
-import { Coins, Confetti, MovingDay } from "./app/overlays";
+import { Coins, Confetti, MovingDay, WhileAway } from "./app/overlays";
 import { TABS, TabBody, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { Header } from "./components/Header";
 import { PermitCard, StagePath } from "./components/Progress";
@@ -215,6 +215,7 @@ export default function App() {
 
       <Coins coins={fx.coins} />
       {transition && <MovingDay stage={transition} scale={camera.scale} />}
+      {game.away && <WhileAway away={game.away} onClose={game.dismissAway} />}
 
       {game.connection !== "ok" ? (
         <p className="toast toast--sticky" role="alert">

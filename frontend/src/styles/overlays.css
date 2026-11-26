@@ -143,3 +143,65 @@
 .loading .btn {
   font-size: 16px;
 }
+
+/* "While you were away" (spec §8): over the game until the player closes it. */
+.away {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--night-0) 80%, transparent);
+}
+
+.away__card {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 5);
+  max-width: min(100%, calc(var(--px) * 220));
+  padding: calc(var(--px) * 10) calc(var(--px) * 12);
+  background: var(--night-0);
+  box-shadow:
+    0 0 0 var(--px) var(--amber-3),
+    calc(var(--px) * 3) calc(var(--px) * 3) 0 var(--wine-1);
+  text-align: center;
+}
+
+.away__card p {
+  margin: 0;
+}
+
+.away__time {
+  font: calc(var(--px) * 12) / 1.2 var(--font-label);
+  color: var(--amber-3);
+}
+
+.away__rows {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  width: 100%;
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.away__rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--px) * 8);
+}
+
+.away__rows dt {
+  color: var(--beige-2);
+}
+
+.away__rows dd {
+  margin: 0;
+  font-family: var(--font-digits);
+  color: var(--ivory);
+}
+
+.away__note {
+  font-size: var(--t-body);
+  color: var(--beige-1);
+}

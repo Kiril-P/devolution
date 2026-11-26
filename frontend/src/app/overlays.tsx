@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Icon } from "../components/Icon";
-import type { Catalog } from "../game/types";
+import { awayText } from "../game/away";
+import type { AwaySummary, Catalog } from "../game/types";
 import { hash } from "../scene/life";
 
 // Things drawn over the whole game: flying coins, confetti and moving day.
@@ -77,6 +78,37 @@ export function MovingDay({ stage, scale }: { stage: Catalog["stages"][number]; 
         <p className="transition__kicker">Moving day · Stage {stage.number}</p>
         <p className="transition__name">{stage.name}</p>
         <p className="transition__desc">{stage.description}</p>
+      </div>
+    </div>
+  );
+}
+
+/** "While you were away": what the first load's settle covered (spec §8). */
+export function WhileAway({ away, onClose }: { away: AwaySummary; onClose: () => void }) {
+  const text = awayText(away);
+  return (
+    <div className="away" role="dialog" aria-modal="true" aria-labelledby="away-title">
+      <div className="away__card">
+        <p className="transition__kicker">While you were away</p>
+        <p className="away__time" id="away-title">
+          You were gone {text.time}
+        </p>
+        <dl className="away__rows">
+          {text.rows.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {text.notes.map((n) => (
+          <p key={n} className="away__note">
+            {n}
+          </p>
+        ))}
+        <button type="button" className="btn" onClick={onClose} autoFocus>
+          Back to work
+        </button>
       </div>
     </div>
   );

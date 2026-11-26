@@ -7,7 +7,8 @@ import {
   shouldResendClicks,
   type Connection,
 } from "./connection";
-import type { Catalog, GameState } from "./types";
+import type { AwaySummary, Catalog, GameState } from "./types";
+import { shouldShowAway } from "./away";
 
 const FLUSH_MS = 2_000; // spec §8: clicks are grouped and sent every 2 s
 const TICK_MS = 100;
@@ -50,6 +51,9 @@ export interface Game {
   expand(stage: number): Promise<boolean>;
   /** Forget clicks not sent yet, before starting over. */
   discardClicks(): void;
+  /** What happened while the player was away, from the first load's settle (spec §8). */
+  away: AwaySummary | null;
+  dismissAway(): void;
 }
 
 interface Received {
@@ -151,10 +155,22 @@ export function useGame(api: GameApi): Game {
     [api, accept, enqueue, report],
   );
 
+  // Only the first successful load after the page opens can show "While you were away";
+  // retries and reconnects don't show it again (spec §8).
+  const [away, setAway] = useState<AwaySummary | null>(null);
+  const firstLoadRef = useRef(true);
   const loadGame = useCallback(
-    () => void enqueue(() => api.load()).then(accept, report),
+    () =>
+      void enqueue(() => api.load()).then((state) => {
+        if (firstLoadRef.current) {
+          firstLoadRef.current = false;
+          if (state.away && shouldShowAway(state.away)) setAway(state.away);
+        }
+        accept(state);
+      }, report),
     [api, enqueue, accept, report],
   );
+  const dismissAway = useCallback(() => setAway(null), []);
 
   const loadCatalog = useCallback(async () => {
     const { catalog: c, offline } = await api.getCatalog();
@@ -277,5 +293,7 @@ export function useGame(api: GameApi): Game {
     buyUpgrade,
     expand,
     discardClicks,
+    away,
+    dismissAway,
   };
 }

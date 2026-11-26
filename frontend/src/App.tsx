@@ -353,7 +353,14 @@ export default function App() {
           }}
         />
       )}
-      {transition && <MovingDay stage={transition} stages={catalog.stages} scale={camera.scale} />}
+      {transition && (
+        <MovingDay
+          key={transition.number}
+          stage={transition}
+          stages={catalog.stages}
+          scale={camera.scale}
+        />
+      )}
 
       {game.connection !== "ok" ? (
         <p className="toast toast--sticky" role="alert">

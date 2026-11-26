@@ -51,6 +51,27 @@ describe("useStageTransition", () => {
     expect(result.current).toBeNull();
   });
 
+  it("gives a second stage up its own full moving day", () => {
+    const { result, rerender } = renderHook(
+      ({ state }) => useStageTransition(state, DEFAULT_CATALOG),
+      { initialProps: { state: onStage(1) } },
+    );
+    rerender({ state: onStage(2) });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    rerender({ state: onStage(3) });
+    expect(result.current?.number).toBe(3);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current?.number).toBe(3);
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current).toBeNull();
+  });
+
   it("waits for the state before deciding where the player starts", () => {
     const { result, rerender } = renderHook(
       ({ state }) => useStageTransition(state, DEFAULT_CATALOG),

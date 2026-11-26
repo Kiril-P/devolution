@@ -119,6 +119,24 @@ describe("App", () => {
     expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
   });
 
+  it("starts a fresh moving day when a second stage is built during the first", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), cash: 7_000 }));
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /^build$/i, pressed: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
+    });
+    expect(await screen.findByText(/moving day · stage 2/i)).toBeTruthy();
+    const first = document.querySelector(".moving");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$6,000/i }));
+    });
+    expect(await screen.findByText(/moving day · stage 3/i)).toBeTruthy();
+    // A new element, so its animation starts from the beginning instead of the first one's fade.
+    expect(document.querySelector(".moving")).not.toBe(first);
+  });
+
   it("dims the office when payroll has bounced", async () => {
     const g = newGame("t", Date.now());
     g.stage = 2;

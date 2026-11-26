@@ -2,10 +2,17 @@ import { DEFAULT_CATALOG } from "./defaults";
 import * as eco from "./economy";
 import type { Catalog, GameState } from "./types";
 
+/** The catalog, and whether it came from a cache because catalog couldn't be reached. */
+export interface CatalogLoad {
+  catalog: Catalog;
+  offline: boolean;
+}
+
 /** What the game screen needs from the backend (spec §5, §6). */
 export interface GameApi {
   readonly kind: "local" | "http";
-  getCatalog(): Promise<Catalog>;
+  /** Never rejects: falls back to the last cached catalog (spec §8) with `offline: true`. */
+  getCatalog(): Promise<CatalogLoad>;
   load(): Promise<GameState>;
   code(clicks: number): Promise<GameState>;
   /** `owned` is the quantity the browser saw (spec §6: 409 stale_quantity otherwise). */
@@ -13,8 +20,14 @@ export interface GameApi {
   layOff(tierId: string, owned?: number): Promise<GameState>;
   buyUpgrade(upgradeId: string): Promise<GameState>;
   expand(stage: number): Promise<GameState>;
+  /** Forget this browser's game; the next load() starts a new one. */
+  reset(): void;
 }
 
+/**
+ * A refused or failed request. `status` is the HTTP status, or 0 when the server
+ * couldn't be reached at all (network error, timeout, CORS).
+ */
 export class ApiError extends Error {
   constructor(
     public readonly code: string,
@@ -29,7 +42,7 @@ const STORAGE_KEY = "devolution.localGame.v1";
 
 /**
  * Runs the spec rules in the browser, so the screen is playable before the services
- * exist. Same interface as the HTTP client that replaces it (#9, #10).
+ * exist. Same interface as HttpGameApi (http.ts), which talks to the real services.
  */
 export class LocalGameApi implements GameApi {
   readonly kind = "local";
@@ -43,7 +56,7 @@ export class LocalGameApi implements GameApi {
   }
 
   async getCatalog() {
-    return this.catalog;
+    return { catalog: this.catalog, offline: false };
   }
   async load() {
     return this.run((g) => g);
@@ -68,7 +81,6 @@ export class LocalGameApi implements GameApi {
     return this.run((g) => eco.expand(g, this.catalog, stage));
   }
 
-  /** Dev helper: start over. */
   reset() {
     this.game = eco.newGame(crypto.randomUUID(), this.now());
     save(this.game);

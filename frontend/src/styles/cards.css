@@ -5,7 +5,9 @@
   gap: calc(var(--px) * 3);
   height: 100%;
   margin: 0;
-  padding: 0 0 calc(var(--px) * 2);
+  /* Room for the scrollbar under the cards: macOS draws it over the content otherwise.
+     The dock (DOCK_UI in app/camera.ts) is tall enough for a card (65 UI px) plus this. */
+  padding: 0 0 calc(var(--px) * 6);
   list-style: none;
   overflow-x: auto;
   overflow-y: hidden;
@@ -29,7 +31,7 @@
     "pic rates"
     "buy buy";
   gap: calc(var(--px) * 2) calc(var(--px) * 4);
-  padding: calc(var(--px) * 3);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
   border-style: solid;
   border-width: calc(var(--px) * 2) calc(var(--px) * 2) calc(var(--px) * 3);
   border-image: url("../assets/ui/card.png") 2 2 3 2 fill stretch;
@@ -153,6 +155,7 @@
   min-height: var(--t-body);
   padding-right: calc(var(--px) * 14);
   font-size: var(--t-body);
+  line-height: 1;
   color: var(--ivory);
   white-space: nowrap;
   overflow: hidden;
@@ -171,6 +174,7 @@
   gap: calc(var(--px) * 4);
   align-items: end;
   min-width: 0;
+  line-height: 1;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -225,6 +229,7 @@
 .card__effect {
   grid-area: effect;
   color: var(--good);
+  line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

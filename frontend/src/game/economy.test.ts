@@ -11,6 +11,7 @@ import {
   newGame,
   rates,
   settle,
+  settleWithAway,
   toGameState,
   writeCode,
   type GameModel,
@@ -113,6 +114,45 @@ describe("settle", () => {
     const twice = settle(settle(specExample(), 700_000), 2_000_000);
     expect(twice.loc).toBeCloseTo(once.loc, 6);
     expect(twice.cash).toBeCloseTo(once.cash, 6);
+  });
+});
+
+describe("settleWithAway", () => {
+  it("matches the spec §6 away example (the §6 game left alone for 26 h)", () => {
+    const [g, away] = settleWithAway(specExample(), 26 * 3600 * 1000);
+    const t0 = 1280 / 1.5;
+    expect(away.elapsed_seconds).toBe(26 * 3600);
+    expect(away.seconds).toBe(8 * 3600);
+    expect(away.capped).toBe(true);
+    expect(away.loc).toBeCloseTo(11 * t0 + 3 * (8 * 3600 - t0), 6);
+    expect(away.loc).toBe(g.loc - specExample().loc); // the same number the settle kept
+    expect(away.cash_billed).toBeCloseTo(away.loc * 0.5, 6);
+    expect(away.cash_change).toBe(-1280);
+    expect(away.wages_paid).toBeCloseTo(away.cash_billed + 1280, 6);
+    expect(away.quiet_quitting_started).toBe(true);
+    expect(away.payroll_ran_out_after).toBeCloseTo(t0, 6);
+    expect(g).toEqual(settle(specExample(), 26 * 3600 * 1000));
+  });
+
+  it("while payroll holds, nothing bounces", () => {
+    const [, away] = settleWithAway(specExample(), 100_000);
+    expect(away.capped).toBe(false);
+    expect(away.wages_paid).toBeCloseTo(700, 6);
+    expect(away.cash_change).toBeCloseTo(-150, 6);
+    expect(away.quiet_quitting_started).toBe(false);
+    expect(away.payroll_ran_out_after).toBeNull();
+  });
+
+  it("reports when payroll ran out if cash hits exactly 0 at the end", () => {
+    const [, away] = settleWithAway({ ...specExample(), cash: 150 }, 100_000);
+    expect(away.quiet_quitting_started).toBe(true);
+    expect(away.payroll_ran_out_after).toBe(100);
+  });
+
+  it("a game that was already quiet quitting didn't start it now", () => {
+    const [, away] = settleWithAway({ ...specExample(), cash: 0 }, 60_000);
+    expect(away.quiet_quitting_started).toBe(false);
+    expect(away.wages_paid).toBeCloseTo(away.cash_billed, 9);
   });
 });
 

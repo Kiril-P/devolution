@@ -62,17 +62,27 @@ def _game_id(raw: str) -> str:
         raise _not_found() from None
 
 
-def run(request: Request, raw_id: str, action: Callable[[eco.Game], eco.Game]) -> dict:
-    """Lock the game, settle to now, apply `action`, save: one transaction (§4.4, §6)."""
+def run(
+    request: Request,
+    raw_id: str,
+    action: Callable[[eco.Game], eco.Game],
+    with_away: bool = False,
+) -> dict:
+    """Lock the game, settle to now, apply `action`, save: one transaction (§4.4, §6).
+    `with_away` adds what the settle covered (only GET /games/{id} returns it)."""
     clock = _clock(request)
     response: dict = {}
 
     def change(game: eco.Game) -> eco.Game:
-        after = action(eco.settle(game, clock()))
+        settled, away = eco.settle_with_away(game, clock())
+        after = action(settled)
         # Build the response before the save: if the numbers overflow (an absurd catalog
         # value), this raises and the transaction rolls back instead of saving a game
         # that can never be loaded again.
-        response["body"] = _finite(eco.game_state(after))
+        body = eco.game_state(after)
+        if with_away:
+            body["away"] = away
+        response["body"] = _finite(body)
         return after
 
     try:
@@ -107,7 +117,7 @@ def create_game(request: Request) -> JSONResponse:
 @router.get("/games/{game_id}")
 def load_game(request: Request, game_id: str) -> dict:
     # Loading also writes: it settles, so it takes the same lock as everything else.
-    return run(request, game_id, lambda g: g)
+    return run(request, game_id, lambda g: g, with_away=True)
 
 
 @router.post("/games/{game_id}/code")

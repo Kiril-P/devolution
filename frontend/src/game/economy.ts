@@ -3,7 +3,15 @@
 // copy for displayed prices and for the local engine that runs before the backend exists.
 // If the two disagree, the spec decides.
 
-import type { Catalog, GameState, StaffRow, Tier, Upgrade, UpgradeEffect } from "./types";
+import type {
+  AwaySummary,
+  Catalog,
+  GameState,
+  StaffRow,
+  Tier,
+  Upgrade,
+  UpgradeEffect,
+} from "./types";
 
 export const BASE_LOC_PER_CLICK = 1;
 export const BASE_BILLING_RATE = 0.5;
@@ -162,10 +170,17 @@ export function isQuietQuitting(game: GameModel, r: Rates = rates(game)): boolea
 
 /** §4.4: bring the game up to `now`. Exact, because rates are constant between actions. */
 export function settle(game: GameModel, now: number): GameModel {
+  return settleWithAway(game, now)[0];
+}
+
+/** settle(), plus what it covered: the `away` summary of GET /games/{id} (spec §6). */
+export function settleWithAway(game: GameModel, now: number): [GameModel, AwaySummary] {
   const r = rates(game);
-  const e = Math.min(Math.max((now - game.last_settled_at) / 1000, 0), OFFLINE_CAP_SECONDS);
+  const elapsed = Math.max((now - game.last_settled_at) / 1000, 0);
+  const e = Math.min(elapsed, OFFLINE_CAP_SECONDS);
   let dLoc: number;
   let cash: number;
+  let ranOutAfter: number | null = null;
   if (r.net_full >= 0 || game.cash + r.net_full * e >= 0) {
     dLoc = r.lps_full * e;
     cash = game.cash + r.net_full * e;
@@ -173,8 +188,9 @@ export function settle(game: GameModel, now: number): GameModel {
     const t0 = Math.max(game.cash, 0) / -r.net_full;
     dLoc = r.lps_full * t0 + r.lps_quiet * (e - t0);
     cash = 0;
+    if (game.cash > 0) ranOutAfter = t0;
   }
-  return {
+  const after: GameModel = {
     ...game,
     loc: game.loc + dLoc,
     cash,
@@ -182,6 +198,25 @@ export function settle(game: GameModel, now: number): GameModel {
     total_cash_earned: game.total_cash_earned + dLoc * r.billing_rate,
     last_settled_at: Math.max(now, game.last_settled_at), // never backwards (spec §4.4)
   };
+  const billed = dLoc * r.billing_rate;
+  const cashChange = cash - game.cash;
+  const started = !isQuietQuitting(game, r) && isQuietQuitting(after, r);
+  // Cash hit exactly 0 at the end of the stretch (the first branch above).
+  if (started && ranOutAfter === null) ranOutAfter = e;
+  return [
+    after,
+    {
+      elapsed_seconds: elapsed,
+      seconds: e,
+      capped: elapsed > OFFLINE_CAP_SECONDS,
+      loc: dLoc,
+      cash_billed: billed,
+      wages_paid: Math.max(0, billed - cashChange),
+      cash_change: cashChange,
+      quiet_quitting_started: started,
+      payroll_ran_out_after: ranOutAfter,
+    },
+  ];
 }
 
 export class GameRuleError extends Error {

@@ -5,7 +5,7 @@ import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
-import { Coins, Confetti, MovingDay } from "./app/overlays";
+import { Coins, Confetti, MovingDay, WhileAway } from "./app/overlays";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { useShipments } from "./app/shipments";
 import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
@@ -113,7 +113,7 @@ export default function App() {
   const [review, setReview] = useState<JobView | null>(null);
   // He waits until moving day and any minigame are over.
   const [dropEvery] = useState(() => dropInOverride(window.location.search));
-  const professor = useProfessor(state, Boolean(transition || pitch || review), {
+  const professor = useProfessor(state, Boolean(transition || pitch || review || game.away), {
     everyMs: dropEvery,
   });
   // While he talks (not while he walks out), Space moves him on to his next line.
@@ -139,10 +139,11 @@ export default function App() {
     setTab(t);
   }, []);
 
-  // Space writes code, unless a button or field has focus.
+  // Space writes code unless a control has focus or a dialog is open.
+  const awayOpen = game.away !== null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || pitch || review) return;
+      if (e.code !== "Space" || e.repeat || pitch || review || awayOpen) return;
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
@@ -151,7 +152,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode, pitch, review, nextLine]);
+  }, [writeCode, pitch, review, awayOpen, nextLine]);
 
   if (!catalog || !state || !camera) return <Connecting game={game} />;
 
@@ -367,7 +368,15 @@ export default function App() {
           }}
         />
       )}
-      {transition && <MovingDay stage={transition} stages={catalog.stages} scale={camera.scale} />}
+      {transition && (
+        <MovingDay
+          key={transition.number}
+          stage={transition}
+          stages={catalog.stages}
+          scale={camera.scale}
+        />
+      )}
+      {game.away && <WhileAway away={game.away} onClose={game.dismissAway} />}
 
       {game.connection !== "ok" ? (
         <p className="toast toast--sticky" role="alert">

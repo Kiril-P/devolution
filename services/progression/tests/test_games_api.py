@@ -72,6 +72,33 @@ def test_progress_survives_payroll_running_out_while_away(env):
     assert body["payroll_runs_out_in"] is None
 
 
+def test_load_reports_what_the_settle_covered(env):
+    client, store, clock = env
+    gid = new_game(client)
+    store.games[gid] = replace(
+        store.games[gid], stage=2, cash=1280.0, tiers={"intern": INTERN, "junior-dev": JUNIOR}
+    )
+    clock.advance(3600)
+    away = client.get(f"/games/{gid}").json()["away"]
+    t0 = 1280 / 1.5
+    assert away["seconds"] == 3600 and away["capped"] is False
+    assert away["loc"] == pytest.approx(11 * t0 + 3 * (3600 - t0))
+    assert away["cash_change"] == -1280
+    assert away["quiet_quitting_started"] is True
+    assert away["payroll_ran_out_after"] == pytest.approx(t0)
+    # Not stored: loading again straight away covers nothing.
+    again = client.get(f"/games/{gid}").json()["away"]
+    assert again["seconds"] == 0 and again["loc"] == 0
+
+
+def test_only_loading_returns_away(env):
+    client, _, clock = env
+    gid = new_game(client)
+    clock.advance(60)
+    assert "away" not in client.post(f"/games/{gid}/code", json={"clicks": 1}).json()
+    assert "away" not in client.post("/games").json()
+
+
 def test_write_code_adds_loc_and_bills_cash(env):
     client, _, _ = env
     gid = new_game(client)

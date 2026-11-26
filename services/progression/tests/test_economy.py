@@ -205,6 +205,67 @@ def test_quiet_quitting_never_builds_debt():
     assert g.cash == 0
 
 
+# --- §4.4 away summary (GET /games/{id}) -------------------------------------------------
+
+
+def test_away_matches_the_spec_example():
+    # The §6 example left alone for 26 h: cash runs out after 853.3 s, then 3 LoC/s.
+    g, away = eco.settle_with_away(spec_example(), at(26 * 3600))
+    t0 = 1280 / 1.5
+    assert away["elapsed_seconds"] == 26 * 3600
+    assert away["seconds"] == 8 * 3600
+    assert away["capped"] is True
+    assert away["loc"] == pytest.approx(11 * t0 + 3 * (8 * 3600 - t0))
+    assert away["loc"] == g.loc - 9070  # the same number the settle stored
+    assert away["cash_billed"] == pytest.approx(away["loc"] * 0.5)
+    assert away["cash_change"] == -1280
+    assert away["wages_paid"] == pytest.approx(away["cash_billed"] + 1280)
+    assert away["quiet_quitting_started"] is True
+    assert away["payroll_ran_out_after"] == pytest.approx(t0)
+    assert g == eco.settle(spec_example(), at(26 * 3600))
+
+
+def test_away_while_payroll_holds():
+    _, away = eco.settle_with_away(spec_example(), at(100))
+    assert away["seconds"] == 100 and away["capped"] is False
+    assert away["loc"] == pytest.approx(1100)
+    assert away["cash_billed"] == pytest.approx(550)
+    assert away["wages_paid"] == pytest.approx(700)
+    assert away["cash_change"] == pytest.approx(-150)
+    assert away["quiet_quitting_started"] is False
+    assert away["payroll_ran_out_after"] is None
+
+
+def test_away_when_cash_hits_exactly_zero_at_the_end():
+    # $1.50/s for 100 s from $150: the payroll branch, ending on exactly $0.
+    _, away = eco.settle_with_away(replace(spec_example(), cash=150.0), at(100))
+    assert away["cash_change"] == -150
+    assert away["quiet_quitting_started"] is True
+    assert away["payroll_ran_out_after"] == 100
+
+
+def test_away_when_already_quiet_quitting_did_not_start_it():
+    _, away = eco.settle_with_away(replace(spec_example(), cash=0.0), at(60))
+    assert away["quiet_quitting_started"] is False
+    assert away["payroll_ran_out_after"] is None
+    # All the billing went to wages; cash stayed at 0.
+    assert away["wages_paid"] == pytest.approx(away["cash_billed"])
+    assert away["cash_change"] == 0
+
+
+def test_away_with_unpaid_staff_pays_no_wages():
+    g = game(stage=2, tiers={"intern": owned(INTERN, 1)})
+    _, away = eco.settle_with_away(g, at(60))
+    assert away["wages_paid"] == 0
+    assert away["cash_billed"] == away["cash_change"] == 30
+
+
+def test_away_ignores_a_clock_that_went_backwards():
+    _, away = eco.settle_with_away(spec_example(), at(-50))
+    assert away["elapsed_seconds"] == 0 and away["seconds"] == 0
+    assert away["loc"] == 0 and away["wages_paid"] == 0
+
+
 # --- §4.5 actions ----------------------------------------------------------------------
 
 

@@ -119,22 +119,37 @@ describe("App", () => {
     expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
   });
 
+  // With reduced motion he is already standing there, so the tests don't wait for the walk.
+  const reducedMotion = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  const professorSays = (opts?: { timeout: number }) =>
+    screen.findByRole("button", { name: /^the professor:/i }, opts);
+
   it("opens with the professor's assignment, once per game", async () => {
+    reducedMotion();
     const { unmount } = render(<App />);
-    const visit = await screen.findByRole("dialog", { name: "The Professor" });
-    expect(visit.textContent).toMatch(/new student/);
-    fireEvent.click(screen.getByRole("button", { name: /go on/i }));
-    expect(visit.textContent).toMatch(/one hexillion lines of code/);
-    fireEvent.click(screen.getByRole("button", { name: /go on/i }));
-    fireEvent.click(screen.getByRole("button", { name: /challenge accepted/i }));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((await professorSays()).textContent).toMatch(/new student/);
+    fireEvent.click(await professorSays());
+    expect((await professorSays()).textContent).toMatch(/Halting Problem detector/);
+    // Space moves him on too, instead of writing code.
+    fireEvent.keyDown(document.body, { code: "Space" });
+    expect((await professorSays()).textContent).toMatch(/hexillion/);
+    fireEvent.click(await professorSays());
+    fireEvent.click(await professorSays());
+    expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull();
     unmount();
     render(<App />);
     await screen.findByText("The Basement");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull();
   });
 
   it("keeps the professor out of moving day", async () => {
+    reducedMotion();
     const game = { ...newGame("t", Date.now()), cash: 600 };
     localStorage.setItem(SAVE, JSON.stringify(game));
     localStorage.setItem(
@@ -148,9 +163,8 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
     });
     expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    const visit = await screen.findByRole("dialog", {}, { timeout: 5000 });
-    expect(visit.textContent).toMatch(/garage/i);
+    expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull();
+    expect((await professorSays({ timeout: 5000 })).textContent).toMatch(/garage/i);
   });
 
   it("dims the office when payroll has bounced", async () => {

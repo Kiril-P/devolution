@@ -7,7 +7,6 @@ import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, MovingDay } from "./app/overlays";
 import { useProfessor } from "./app/professor";
-import { ProfessorVisit } from "./app/Professor";
 import { useShipments } from "./app/shipments";
 import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
 import { CodeReview } from "./components/CodeReview";
@@ -114,7 +113,7 @@ export default function App() {
   const [review, setReview] = useState<JobView | null>(null);
   // He waits until moving day and any minigame are over.
   const professor = useProfessor(state, Boolean(transition || pitch || review));
-  const lecturing = professor !== null;
+  const nextLine = professor?.next;
   const { onClick } = fx;
   const { writeCode: countClick } = game;
   // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.
@@ -139,15 +138,17 @@ export default function App() {
   // Space writes code, unless a button or field has focus.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || pitch || review || lecturing) return;
+      if (e.code !== "Space" || e.repeat || pitch || review) return;
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
-      writeCode();
+      // While the professor talks, Space moves him on to his next line.
+      if (nextLine) nextLine();
+      else writeCode();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode, pitch, review, lecturing]);
+  }, [writeCode, pitch, review, nextLine]);
 
   if (!catalog || !state || !camera) return <Connecting game={game} />;
 
@@ -193,6 +194,7 @@ export default function App() {
           commit={fx.commit}
           cheer={milestone?.id ?? 0}
           onClaimEvent={state.studio ? claimEvent : undefined}
+          professor={professor}
         />
         <div className="vignette" aria-hidden="true" />
       </div>
@@ -358,7 +360,6 @@ export default function App() {
           }}
         />
       )}
-      {professor && !transition && <ProfessorVisit {...professor} />}
       {transition && <MovingDay stage={transition} stages={catalog.stages} scale={camera.scale} />}
 
       {game.connection !== "ok" ? (

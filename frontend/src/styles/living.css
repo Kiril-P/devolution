@@ -633,3 +633,92 @@
 .taskbar__mute[aria-pressed="true"] .icon {
   opacity: 0.8;
 }
+
+/* ---- The Professor (scene/Professor.tsx) ------------------------------------------- */
+
+.scene__prof {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.scene__prof-sprite--walk {
+  animation: anim-strip var(--dur) steps(var(--n)) infinite;
+}
+
+.scene__prof-sprite--talk {
+  background-position-x: -256px;
+  animation: prof-talk 640ms steps(2) infinite;
+}
+
+@keyframes prof-talk {
+  from {
+    background-position-x: -256px;
+  }
+  to {
+    background-position-x: -320px;
+  }
+}
+
+.scene__profbubble {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 2px;
+  padding: 1px 2px;
+  transform: translateY(-100%);
+  border-style: solid;
+  border-width: 3px;
+  border-image: url("../assets/ui/bubble.png") 3 fill stretch;
+  background: none;
+  image-rendering: pixelated;
+  font: 8px / 9px var(--font-label);
+  color: var(--night-1);
+  text-align: left;
+  cursor: pointer;
+  animation: prof-bubble 160ms steps(2) both;
+}
+
+.scene__profbubble:focus-visible {
+  outline: 1px solid var(--amber-3);
+  outline-offset: 1px;
+}
+
+.scene__profbubble-name {
+  color: var(--wine-2);
+  text-transform: uppercase;
+}
+
+.scene__profbubble-more {
+  justify-self: end;
+  color: var(--dusk-2);
+}
+
+.scene__profbubble-tail {
+  position: absolute;
+  top: calc(100% + 3px);
+  width: 5px;
+  height: 4px;
+  margin-left: -2px;
+  background: url("../assets/ui/bubble-tail.png") 0 0 / 100% 100% no-repeat;
+}
+
+@keyframes prof-bubble {
+  from {
+    transform: translateY(calc(-100% + 2px));
+    opacity: 0;
+  }
+  to {
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__prof-sprite--talk,
+  .scene__profbubble {
+    animation: none;
+  }
+}

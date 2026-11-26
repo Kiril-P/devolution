@@ -26,7 +26,7 @@ MODULES = [
     "founder", "cat", "intern", "junior_dev", "fx", "portraits",
     "dev_farm", "senior_10x", "scrum_team", "ai_copilot",
     "agent_swarm", "quantum_farm", "alien", "singularity", "mike",
-    "moving",
+    "moving", "professor",
 ]
 
 

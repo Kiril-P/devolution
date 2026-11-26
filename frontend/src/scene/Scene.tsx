@@ -44,6 +44,7 @@ import {
   type Purchase,
 } from "./props";
 import { EVENT_SIZE, EventSprite } from "./EventSprite";
+import { WalkingProfessor, type ProfessorTalk } from "./Professor";
 import { RoamingCat } from "./RoamingCat";
 import { Tv } from "./Tv";
 
@@ -67,6 +68,8 @@ interface Props {
   cheer: number;
   /** Contracts mode: click a random event (pizza box, ringing phone) while it's there. */
   onClaimEvent?(id: string, part?: number): void;
+  /** The Professor's visit, if he's in (app/professor.ts). */
+  professor?: ProfessorTalk | null;
 }
 
 /**
@@ -399,6 +402,16 @@ export const Scene = memo(function Scene(props: Props) {
       <Dust />
       {fg && <img className="sprite scene__fg" src={fg} alt="" draggable={false} />}
       <Ambient stage={state.stage} layer="front" />
+
+      {props.professor && (
+        <WalkingProfessor
+          talk={props.professor}
+          // Left of the founder's desk, feet level with its bottom edge.
+          x={desk.x - 36}
+          y={desk.y + FOUNDER_DESK.h - 48}
+          bounds={[box.x0 - 40, box.x1 - 4]}
+        />
+      )}
 
       {bursts.map((b) => (
         <div key={b.id} className="burst" style={{ left: b.x, top: b.y }}>

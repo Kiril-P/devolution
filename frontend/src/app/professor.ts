@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { GameState } from "../game/types";
 
 // The Professor: hands out an impossible assignment when a game starts, then drops by
@@ -23,40 +23,31 @@ export function percentDone(loc: number) {
   return `${p >= 0.01 ? p.toFixed(2) : p.toPrecision(2)}%`;
 }
 
-const progress = (s: GameState) =>
-  `Progress on the assignment: ${percentDone(s.total_loc_earned)}.`;
+const progress = (s: GameState) => `Detector progress: ${percentDone(s.total_loc_earned)}.`;
 
 const INTRO: Beat = {
   id: "intro",
   title: "The Professor",
   lines: () => [
-    "Ah, my new student. Sit, sit. The basement is fine. It builds character.",
-    "Your assignment: one hexillion lines of code. That's a 1 with 21 zeros after it.",
-    "Yes, it's impossible. That's the point. I'll be checking in.",
+    "Ah, my new student. The basement? It builds character.",
+    "Your assignment: a universal Halting Problem detector.",
+    "Estimated size: one hexillion lines of code. That's 10^21.",
+    "Yes, Turing proved it can't be done. It's due Friday anyway.",
   ],
 };
 
 const STAGES: Record<number, string[]> = {
-  2: [
-    "A garage. Very Silicon Valley of you.",
-    "I admire the oil stains. I do not admire your line count.",
-  ],
-  3: ["A coworking space. Hot desks, cold brew, and still no hexillion.", "I'll wait."],
-  4: [
-    "A whole tech campus, with a slide nobody uses.",
-    "Put that in your report. Leave out the line count.",
-  ],
-  5: [
-    "You went to orbit to avoid my office hours. Bold.",
-    "The assignment is still due. Space is not an extension.",
-  ],
+  2: ["A garage. Very Silicon Valley of you.", "Has your detector halted yet? I'll wait."],
+  3: ["A coworking space. Hot desks, cold brew, still no detector."],
+  4: ["A tech campus with a slide. Cute.", "Turing didn't need a slide."],
+  5: ["You went to orbit to dodge my office hours. Bold.", "Space is not an extension."],
 };
 
 const LOC_MARKS: [number, string][] = [
   [1e4, "Ten thousand lines! Only about a hexillion to go."],
-  [1e6, "A million lines. My first compiler was shorter. It also worked."],
-  [1e9, "A billion lines. Have you considered deleting some?"],
-  [1e12, "A trillion. You're a billionth of the way there. Rounded generously."],
+  [1e6, "A million lines. Does it halt? Do you?"],
+  [1e9, "A billion lines. Plan B: GTA 6 in Rust, from scratch."],
+  [1e12, "A trillion. A billionth of the way there. Rounded up."],
 ];
 
 /** Every beat, in the order they rank: when several are due at once, the last wins. */
@@ -65,24 +56,24 @@ export const BEATS: Beat[] = [
   ...LOC_MARKS.map(
     ([n, line]): Beat => ({
       id: `loc-${n}`,
-      title: "Office hours",
+      title: "The Professor",
       lines: (s) => [line, progress(s)],
     }),
   ),
   {
     id: "quiet",
-    title: "Office hours",
+    title: "The Professor",
     lines: () => ["Payroll bounced? Classic. Put it in the retrospective."],
   },
   {
     id: "ai",
-    title: "Office hours",
+    title: "The Professor",
     lines: () => ["An AI on the team. Remember to log it in AI_USAGE.md."],
   },
   ...[2, 3, 4, 5].map(
     (n): Beat => ({
       id: `stage-${n}`,
-      title: "Surprise visit",
+      title: "The Professor",
       lines: (s) => [...STAGES[n], progress(s)],
     }),
   ),
@@ -171,13 +162,19 @@ export function useProfessor(state: GameState | null, blocked: boolean) {
     setOpen(null);
   }, [open, lines.length]);
 
-  if (!open || open.game !== gameId) return null;
-  return {
-    id: open.beat.id,
-    title: open.beat.title,
-    text: lines[open.line] ?? "",
-    line: open.line,
-    count: lines.length,
-    next,
-  };
+  const text = open ? (lines[open.line] ?? "") : "";
+  const active = open && open.game === gameId ? open : null;
+  // One object per line, so the memoised scene re-renders only when he says something.
+  return useMemo(
+    () =>
+      active && {
+        id: active.beat.id,
+        title: active.beat.title,
+        text,
+        line: active.line,
+        count: lines.length,
+        next,
+      },
+    [active, text, lines.length, next],
+  );
 }

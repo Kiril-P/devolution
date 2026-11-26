@@ -98,7 +98,9 @@ describe("useProfessor", () => {
   it("walks through the intro line by line and remembers it", () => {
     const { result } = hook(fresh());
     expect(result.current?.text).toMatch(/new student/);
-    expect(result.current?.count).toBe(3);
+    expect(result.current?.count).toBe(4);
+    act(() => result.current!.next());
+    expect(result.current?.text).toMatch(/universal Halting Problem detector/);
     act(() => result.current!.next());
     expect(result.current?.text).toMatch(/hexillion/);
     finish(result);

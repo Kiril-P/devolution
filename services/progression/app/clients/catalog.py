@@ -7,6 +7,7 @@ trusts a value that catalog itself would refuse.
 """
 
 import json
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,25 @@ class _Upgrade(_Model):
     ]
     target_tier: str | None
     value: float
+
+
+# Each effect's value range (spec §4.6), the same ranges as catalog's effect_value_problem.
+# Progression can't import catalog's code, so they are written out again here.
+EFFECT_RANGES = {
+    "click_add": (0, math.inf, False),  # (low, high, low allowed)
+    "click_mult": (1, math.inf, True),
+    "tier_mult": (1, math.inf, True),
+    "billing_mult": (1, math.inf, True),
+    "wage_mult": (0.1, 1, True),
+    "remote_add": (0, 0.5, True),
+}
+
+
+def _upgrade_fits(u: _Upgrade) -> bool:
+    """True when catalog's own rules would accept `u`'s effect, value and target_tier."""
+    low, high, low_ok = EFFECT_RANGES[u.effect]
+    in_range = (low <= u.value if low_ok else low < u.value) and u.value <= high
+    return in_range and (u.target_tier is None or u.effect == "tier_mult")
 
 
 class _Stage(_Model):
@@ -158,8 +178,8 @@ class HttpCatalog:
     def upgrade(self, upgrade_id: str) -> UpgradeDef:
         path = f"/upgrades/{quote(upgrade_id, safe='')}"
         u = self._get(path, _Upgrade, "upgrade_not_found")
-        if u.id != upgrade_id:
-            raise CatalogUnavailable(f"{path}: definition doesn't fit the request")
+        if u.id != upgrade_id or not _upgrade_fits(u):
+            raise CatalogUnavailable(f"{path}: definition doesn't fit the request or spec")
         return UpgradeDef(**u.model_dump())
 
     def stage(self, number: int) -> StageDef:

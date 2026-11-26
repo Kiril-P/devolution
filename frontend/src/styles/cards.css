@@ -164,11 +164,21 @@
   justify-self: start;
 }
 
+/* One line, always: a wage growing a digit must never wrap and resize the card. */
 .card__rates {
   grid-area: rates;
   display: flex;
   gap: calc(var(--px) * 4);
   align-items: end;
+  min-width: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.card__rates > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card__buy {
@@ -215,6 +225,9 @@
 .card__effect {
   grid-area: effect;
   color: var(--good);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card--empty,

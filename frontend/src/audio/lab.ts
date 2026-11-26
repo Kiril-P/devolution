@@ -46,6 +46,7 @@ const names: SfxName[] = [
   "bounce",
   "recover",
   "tick",
+  "meow",
 ];
 for (const name of names) button(effects, name, () => audio.play(name));
 button(effects, "click (mech)", () => audio.play("click", { mech: true }));

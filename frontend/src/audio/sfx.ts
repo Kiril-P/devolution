@@ -14,7 +14,8 @@ export type SfxName =
   | "milestone"
   | "bounce"
   | "recover"
-  | "tick";
+  | "tick"
+  | "meow";
 
 export interface PlayOptions {
   /** "click" only: chunkier mechanical-keyboard clack. */
@@ -376,6 +377,32 @@ function recover(s: SfxKit, t: number, vol: number): void {
   }
 }
 
+/** The cat, petted: a sawtooth sliding up then down through a "mee-ow" vowel sweep. */
+function meow(s: SfxKit, t: number, vol: number): void {
+  const { ctx, rng } = s.kit;
+  const out = voiceOut(s, t, 1.0, vol, 0.12, 0.15);
+  const p = 0.9 + rng() * 0.25;
+  const end = t + 0.6;
+  const o = osc(ctx, "sawtooth", 480 * p);
+  o.frequency.setValueAtTime(480 * p, t);
+  o.frequency.linearRampToValueAtTime(780 * p, t + 0.2);
+  o.frequency.exponentialRampToValueAtTime(400 * p, end);
+  const lfo = osc(ctx, "sine", 6);
+  const depth = gainNode(ctx, o.frequency, 10 * p);
+  lfo.connect(depth);
+  const vowel = biquad(ctx, "bandpass", 800, 2.5);
+  vowel.frequency.setValueAtTime(700, t);
+  vowel.frequency.linearRampToValueAtTime(2000, t + 0.22);
+  vowel.frequency.exponentialRampToValueAtTime(850, end);
+  const amp = gainNode(ctx, out);
+  amp.gain.setValueAtTime(0, t);
+  amp.gain.linearRampToValueAtTime(0.16, t + 0.07);
+  amp.gain.setValueAtTime(0.16, end - 0.2);
+  amp.gain.linearRampToValueAtTime(0, end);
+  o.connect(vowel).connect(amp);
+  run([lfo, o], t, end + 0.05, [depth, vowel, amp]);
+}
+
 export const SFX: Record<SfxName, SfxDef> = {
   click: { play: click, duck: [0, 0], minGap: 0.02 },
   tick: { play: (s, t, v) => tick(s, t, v), duck: [0, 0], minGap: 0.03 },
@@ -386,4 +413,5 @@ export const SFX: Record<SfxName, SfxDef> = {
   milestone: { play: (s, t, v) => milestone(s, t, v), duck: [0.45, 1.1], minGap: 0.3 },
   bounce: { play: (s, t, v) => bounce(s, t, v), duck: [0.4, 1.2], minGap: 0.5 },
   recover: { play: (s, t, v) => recover(s, t, v), duck: [0.3, 1.4], minGap: 0.5 },
+  meow: { play: (s, t, v) => meow(s, t, v), duck: [0.25, 0.5], minGap: 0.5 },
 };

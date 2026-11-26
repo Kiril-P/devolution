@@ -214,7 +214,7 @@ export default function App() {
       )}
 
       <Coins coins={fx.coins} />
-      {transition && <MovingDay stage={transition} scale={camera.scale} />}
+      {transition && <MovingDay stage={transition} stages={catalog.stages} scale={camera.scale} />}
 
       {game.connection !== "ok" ? (
         <p className="toast toast--sticky" role="alert">

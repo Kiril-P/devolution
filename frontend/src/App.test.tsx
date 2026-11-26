@@ -98,7 +98,7 @@ describe("App", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
     });
-    expect(await screen.findByText(/moving day/i)).toBeTruthy();
+    expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
     expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
   });
 

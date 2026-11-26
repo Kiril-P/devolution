@@ -6,6 +6,7 @@ import {
   formatMoney,
   formatNumber,
   formatRate,
+  formatShortMoney,
 } from "./format";
 
 describe("formatNumber", () => {
@@ -55,5 +56,19 @@ describe("rates, money and durations", () => {
   it("formats payroll countdowns", () => {
     expect(formatDuration(853.3)).toBe("14:13");
     expect(formatDuration(4000)).toBe("1:06:40");
+  });
+});
+
+describe("formatShortMoney", () => {
+  it("keeps cents only below $100", () => {
+    expect(formatShortMoney(0)).toBe("$0.00");
+    expect(formatShortMoney(56.7)).toBe("$56.70");
+    expect(formatShortMoney(573.3)).toBe("$573");
+  });
+
+  it("uses suffixes from $1,000 and stays short", () => {
+    expect(formatShortMoney(1234.5)).toBe("$1.2K");
+    expect(formatShortMoney(999_960)).toBe("$999.9K");
+    expect(formatShortMoney(-441)).toBe("−$441");
   });
 });

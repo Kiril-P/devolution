@@ -129,6 +129,35 @@
   transform: scaleX(-1);
 }
 
+/* Pet the cat (once a minute): a hit box over the sleeping cat, or the walking cat itself. */
+.scene__pet {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.scene__pet:focus-visible {
+  outline: 1px solid var(--cyan-3);
+  outline-offset: 1px;
+}
+
+.scene__roamcat--pet {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.scene__roamcat--pet:hover {
+  filter: drop-shadow(1px 0 0 var(--cyan-2)) drop-shadow(-1px 0 0 var(--cyan-2))
+    drop-shadow(0 1px 0 var(--cyan-2)) drop-shadow(0 -1px 0 var(--cyan-2));
+}
+
+.scene__meow {
+  animation: bubble 1.4s steps(1) both;
+}
+
 /* Speech bubbles (ui/bubble.png, slices 3) with the label font at its own em. */
 .scene__bubble {
   position: absolute;
@@ -375,6 +404,156 @@
   }
 }
 
+/* Behind it all: the new room, dark, drifting slowly closer one step at a time. */
+.moving__bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+  filter: brightness(0.32) saturate(0.7);
+  animation: moving-drift 3.6s steps(12) both;
+}
+
+.moving::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 35%, var(--night-0) 85%);
+  pointer-events: none;
+}
+
+.moving > :not(.moving__bg) {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes moving-drift {
+  from {
+    transform: scale(1.12) translateX(2%);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* Caution tape across the top and bottom, scrolling opposite ways. */
+.moving__tape {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  padding: calc(var(--px) * 2) 0;
+  background: var(--amber-3);
+  box-shadow:
+    0 calc(var(--px) * -1) 0 var(--wine-1) inset,
+    0 var(--px) 0 var(--wine-1) inset;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--night-0);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.moving__tape--top {
+  top: calc(var(--px) * 12);
+}
+
+.moving__tape--bottom {
+  bottom: calc(var(--px) * 12);
+}
+
+.moving__tape > span {
+  display: inline-block;
+  animation: tape-left 3.6s steps(36) both;
+}
+
+.moving__tape--bottom > span {
+  animation-name: tape-right;
+}
+
+@keyframes tape-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-30%);
+  }
+}
+
+@keyframes tape-right {
+  from {
+    transform: translateX(-30%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* The route so far: garage to here, the new stop popping in as the founder arrives. */
+.moving__route {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moving__stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 16);
+  height: calc(var(--px) * 16);
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-4);
+}
+
+/* A dotted road between stops. */
+.moving__stop + .moving__stop::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  width: calc(var(--px) * 6);
+  height: var(--px);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--beige-1) 0 var(--px),
+    transparent var(--px) calc(var(--px) * 2)
+  );
+}
+
+.moving__stop--past .icon {
+  opacity: 0.7;
+}
+
+.moving__stop--next {
+  filter: brightness(0) opacity(0.5);
+}
+
+.moving__stop--new {
+  box-shadow: 0 0 0 var(--px) var(--amber-3);
+  animation: stop-pop 3.6s steps(1) both;
+}
+
+@keyframes stop-pop {
+  0%,
+  55% {
+    filter: brightness(0) opacity(0.5);
+    transform: none;
+  }
+  58% {
+    filter: brightness(1.6);
+    transform: translateY(calc(var(--px) * -3));
+  }
+  64%,
+  100% {
+    filter: none;
+    transform: none;
+  }
+}
+
 /* A portrait beside the text when hovering someone in the room. */
 .tooltip:has(.tooltip__img) {
   display: flex;
@@ -405,6 +584,9 @@
   .scene__commit,
   .moving__walk,
   .moving__founder,
+  .moving__bg,
+  .moving__tape > span,
+  .moving__stop--new,
   .confetti__bit,
   .banner--milestone {
     animation: none !important;

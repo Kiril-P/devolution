@@ -1,4 +1,5 @@
 import { memo, useState, type CSSProperties } from "react";
+import { audio } from "../audio";
 import { tip, tipCard } from "../components/Tooltip";
 import type { Catalog, GameState } from "../game/types";
 import { Ambient } from "./Ambient";
@@ -133,6 +134,11 @@ export const Scene = memo(function Scene(props: Props) {
     props.lastBought?.n ?? 0,
     [box.x0 + 8, box.x1 - 32],
   );
+
+  const petCat = () => {
+    if (cat.pet()) audio.play("meow");
+  };
+  const catSpot = cat.away ? { x: cat.x, y: cat.y } : { x: desk.x + CAT.x, y: desk.y + CAT.y };
 
   const tierInfo = (id: string) => catalog.tiers.find((x) => x.id === id);
   const upgradeInfo = (id: string) => catalog.upgrades.find((x) => x.id === id);
@@ -367,7 +373,16 @@ export const Scene = memo(function Scene(props: Props) {
           />
         </button>
 
-        {cat.away && <RoamingCat pose={cat} />}
+        {!cat.away && cat.pettable && (
+          <button
+            type="button"
+            className="scene__pet"
+            style={{ left: desk.x + CAT.x, top: desk.y + CAT.y, width: CAT.w, height: CAT.h }}
+            onClick={petCat}
+            aria-label="Pet the cat"
+          />
+        )}
+        {cat.away && <RoamingCat pose={cat} onPet={cat.pettable ? petCat : undefined} />}
       </div>
 
       {light && (
@@ -412,7 +427,16 @@ export const Scene = memo(function Scene(props: Props) {
           text={props.commit.text}
         />
       )}
-      {bubble && (
+      {cat.meowing && (
+        <Bubble
+          className="scene__meow"
+          x={catSpot.x + CAT.w / 2}
+          y={catSpot.y - 2}
+          text="Meow!"
+          bounds={[box.x0 + 4, box.x1 - 4]}
+        />
+      )}
+      {bubble && !cat.meowing && (
         <Bubble
           key={`b-${b.seed}`}
           x={bubble.x}

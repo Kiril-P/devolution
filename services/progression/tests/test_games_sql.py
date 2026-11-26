@@ -323,4 +323,7 @@ def test_contracts_endpoints_on_sql(store):
     clock.advance(5)
     body = client.post(f"/games/{gid}/code", json={"clicks": 60}).json()
     assert body["studio"]["delivered"] == 1
-    assert client.get(f"/games/{gid}").json()["cash"] == pytest.approx(27.5)
+    # The list price plus the early tip (a retainer, if one was signed, adds to cash).
+    assert client.get(f"/games/{gid}").json()["studio"]["deliveries"][-1]["paid"] == pytest.approx(
+        27.5
+    )

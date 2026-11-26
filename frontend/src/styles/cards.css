@@ -5,15 +5,19 @@
   gap: calc(var(--px) * 3);
   height: 100%;
   margin: 0;
-  /* Room for the scrollbar under the cards: macOS draws it over the content otherwise.
-     The dock (DOCK_UI in app/camera.ts) is tall enough for a card (65 UI px) plus this. */
-  padding: 0 0 calc(var(--px) * 6);
+  padding: 0;
   list-style: none;
+  /* No scrollbar: the row scrolls with the wheel or trackpad, and RowArrows shows arrows
+     at the ends when there are more cards. The dock (DOCK_UI in app/camera.ts) is exactly
+     as tall as the tallest card (68 UI px), and every card stretches to that height. */
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--night-4) var(--night-1);
+  scrollbar-width: none;
   scroll-snap-type: x proximity;
+}
+
+.cards::-webkit-scrollbar {
+  display: none;
 }
 
 /* Raised card (card.png, slices 2 2 3 2; 1 px hard shadow at the bottom). */
@@ -24,7 +28,7 @@
   display: grid;
   grid-template-columns: calc(var(--px) * 32) minmax(0, 1fr);
   grid-template-rows: min-content min-content 1fr min-content;
-  align-self: start;
+  align-self: stretch;
   grid-template-areas:
     "pic name"
     "pic badge"
@@ -278,4 +282,44 @@
 .badge--quiet {
   border-image-source: url("../assets/ui/badge-quiet.png");
   color: var(--wine-3);
+}
+
+/* Arrows at the ends of the card row (RowArrows), in place of a scrollbar. */
+.win__body {
+  position: relative;
+}
+
+.row-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: calc(var(--px) * 11);
+  height: calc(var(--px) * 16);
+  margin-top: calc(var(--px) * -8);
+  padding: 0;
+  border-style: solid;
+  border-width: calc(var(--px) * 3) calc(var(--px) * 2) calc(var(--px) * 4);
+  border-image: url("../assets/ui/button-small.png") 3 2 4 2 fill stretch;
+  image-rendering: pixelated;
+  background: none;
+  font: var(--t-body) / calc(var(--px) * 8) var(--font-label);
+  color: var(--ivory);
+  cursor: pointer;
+}
+
+.row-arrow:hover {
+  border-image-source: url("../assets/ui/button-small-hover.png");
+  color: var(--cyan-3);
+}
+
+.row-arrow:active {
+  border-image-source: url("../assets/ui/button-small-pressed.png");
+}
+
+.row-arrow--left {
+  left: calc(var(--px) * -3);
+}
+
+.row-arrow--right {
+  right: calc(var(--px) * -3);
 }

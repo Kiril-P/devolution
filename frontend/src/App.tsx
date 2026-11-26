@@ -12,6 +12,7 @@ import { CodeReview } from "./components/CodeReview";
 import { Header } from "./components/Header";
 import { Pitch } from "./components/Pitch";
 import { PermitCard, StagePath } from "./components/Progress";
+import { RowArrows } from "./components/RowArrows";
 import { TooltipLayer } from "./components/Tooltip";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
@@ -251,6 +252,11 @@ export default function App() {
           }}
         >
           {compact && <Tabs tab={activeTab} onTab={selectTab} tabs={tabs} />}
+          {!compact && (
+            <RowArrows
+              watch={`${activeTab}:${JSON.stringify(state.studio?.jobs.length)}:${state.staff.length}:${state.upgrades.length}:${state.stage}`}
+            />
+          )}
           {game.catalogOffline && (activeTab === "roster" || activeTab === "upgrades") && (
             <p className="offline-note" role="status">
               Catalog offline. Hiring, upgrades and building are paused; writing code still works.

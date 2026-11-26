@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { formatDuration, formatMoney, formatNumber, formatShortMoney } from "../format";
 import { RUSH_PAY, type JobView, type OfferView } from "../game/studio";
 import type { GameState } from "../game/types";
@@ -23,11 +23,18 @@ export function Jobs(props: Props) {
   const { state, live, busy } = props;
   const studio = state.studio;
   const d = useDisplay(live);
+  // A job just taken (or shipped): show the slots again, wherever the row was scrolled to.
+  const row = useRef<HTMLUListElement>(null);
+  const running = studio?.jobs.length ?? 0;
+  useEffect(() => {
+    if (row.current && "scrollTo" in row.current)
+      row.current.scrollTo({ left: 0, behavior: "smooth" });
+  }, [running]);
   if (!studio) return null;
   const offers = [...studio.board].sort((a, b) => Number(b.rush) - Number(a.rush));
   const free = Math.max(0, studio.slots - studio.jobs.length);
   return (
-    <ul className="cards">
+    <ul className="cards" ref={row}>
       {studio.jobs.map((job, i) => (
         <ActiveJob key={job.id} job={job} index={i} now={d.jobs[job.id]} actions={props} />
       ))}

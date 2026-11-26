@@ -12,7 +12,7 @@ export const COMPACT_MAX = 900;
 // Desktop chrome sizes in UI pixels (--px); the camera keeps the stage's content clear of them.
 export const HUD_UI = 30;
 export const TASKBAR_UI = 30;
-export const DOCK_UI = 98;
+export const DOCK_UI = 93;
 
 export interface Camera {
   scale: number;

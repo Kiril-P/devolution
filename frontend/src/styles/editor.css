@@ -1,0 +1,175 @@
+/*
+ * /editor (spec §8). A plain working page, not part of the game scene: same palette,
+ * fonts and buttons, but normal document flow so long forms scroll.
+ */
+.editor {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+  font: var(--t-body) / 1.4 var(--font-body);
+}
+
+.editor h1,
+.editor h2 {
+  font: var(--t-digits) / 1.2 var(--font-digits);
+  margin: 0;
+}
+
+.editor__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.editor a,
+.editor__link {
+  color: var(--loc);
+}
+
+.editor__link {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.editor__key,
+.editor__banner,
+.editor__list,
+.editor__form,
+.editor__empty {
+  background: var(--panel);
+  border: var(--px) solid var(--line);
+  padding: 12px;
+}
+
+.editor__key form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor__key label {
+  flex-basis: 100%;
+}
+
+.editor__key p,
+.editor__form p {
+  margin: 4px 0 0;
+}
+
+.editor__banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  border-color: var(--bad);
+}
+
+.editor input,
+.editor select,
+.editor textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-raised);
+  border: var(--px) solid var(--line);
+  padding: 4px 6px;
+  min-width: 0;
+}
+
+.editor [aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.editor__tabs {
+  display: flex;
+  gap: 4px;
+  margin: 16px 0 0;
+}
+
+.editor__tabs button {
+  background: var(--panel);
+  border: var(--px) solid var(--line);
+  border-bottom: 0;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.editor__tabs button.is-active {
+  background: var(--panel-raised);
+  color: var(--money);
+}
+
+.editor__body {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.editor__list ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.editor__list li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.editor__list li button:hover,
+.editor__list li button.is-active {
+  background: var(--panel-raised);
+  color: var(--money);
+}
+
+.editor__form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.editor__form h2,
+.editor__form > p,
+.editor__field:has(textarea),
+.editor__actions {
+  grid-column: 1 / -1;
+}
+
+.editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.editor__notice {
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .editor__body,
+  .editor__form {
+    grid-template-columns: 1fr;
+  }
+}

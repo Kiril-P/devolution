@@ -1,6 +1,7 @@
 """Games in SQL Server (spec §7). Every change runs in one transaction with the game's
 row locked (UPDLOCK), so two requests for the same game run one after the other (§6)."""
 
+import json
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -72,6 +73,11 @@ def _naive(value: datetime) -> datetime:
     return value.astimezone(UTC).replace(tzinfo=None)
 
 
+def _json(studio: dict) -> str:
+    # NaN or Infinity is not JSON (ISJSON would refuse it): fail before writing anything.
+    return json.dumps(studio, allow_nan=False, separators=(",", ":"))
+
+
 # Two constant queries rather than an f-string: nothing in the SQL comes from a variable
 # (and Bandit B608, which CI runs, has nothing to flag).
 LOAD_LOCKED = (
@@ -132,6 +138,11 @@ class SqlGameStore:
                     _naive(game.last_settled_at),
                 ),
             )
+            if game.studio is not None:
+                cur.execute(
+                    "INSERT INTO studios (game_id, state) VALUES (%s, %s)",
+                    (game.id, _json(game.studio)),
+                )
 
     def peek(self, game_id: str) -> Game | None:
         with self._cursor() as cur:
@@ -163,9 +174,20 @@ class SqlGameStore:
             (game_id,),
         )
         upgrades = {r[0]: OwnedUpgrade(r[1], r[2], r[3], r[4]) for r in cur.fetchall()}
+        cur.execute("SELECT state FROM studios WHERE game_id = %s", (game_id,))
+        studio = cur.fetchone()
         stage, loc, cash, total_loc, total_cash, settled = row
         return Game(
-            game_id, stage, loc, cash, total_loc, total_cash, _utc(settled), tiers, upgrades
+            game_id,
+            stage,
+            loc,
+            cash,
+            total_loc,
+            total_cash,
+            _utc(settled),
+            tiers,
+            upgrades,
+            json.loads(studio[0]) if studio else None,
         )
 
     def _save(self, cur, before: Game, after: Game) -> None:
@@ -198,6 +220,19 @@ class SqlGameStore:
                     "INSERT INTO owned_tiers (game_id, tier_id, name, quantity, lps, wage,"
                     " home_stage, global_mult) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                     (after.id, tier_id, *values),
+                )
+        if after.studio is not None and after.studio != before.studio:
+            # A game never goes back to classic, so a studio is only added or updated.
+            if before.studio is None:
+                cur.execute(
+                    "INSERT INTO studios (game_id, state) VALUES (%s, %s)",
+                    (after.id, _json(after.studio)),
+                )
+            else:
+                cur.execute(
+                    "UPDATE studios SET state = %s, updated_at = SYSUTCDATETIME()"
+                    " WHERE game_id = %s",
+                    (_json(after.studio), after.id),
                 )
         for upgrade_id, u in after.upgrades.items():
             if upgrade_id in before.upgrades:

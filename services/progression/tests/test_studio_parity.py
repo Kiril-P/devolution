@@ -145,3 +145,22 @@ def test_the_fixtures_cover_every_rule():
                 pass
     assert kinds == {"pizza", "rush", "coffee", "outage"}
     assert {"early", "on_time", "late", "dropped", "walked", "retainer"} <= results
+
+
+@pytest.mark.parametrize("scenario", FIXTURE["scenarios"], ids=lambda s: s["name"])
+def test_the_browser_gets_the_same_view(scenario):
+    """studio_state() of the final game equals the TypeScript toStudioState()."""
+    final = scenario["checkpoints"][str(len(scenario["steps"]) - 1)]
+    tiers = {k: eco.OwnedTier(**v) for k, v in final["tiers"].items()}
+    game = eco.Game(
+        final["id"],
+        final["stage"],
+        final["loc"],
+        final["cash"],
+        final["total_loc_earned"],
+        final["total_cash_earned"],
+        st.from_ms(final["last_settled_at"]),
+        tiers,
+    )
+    problems = diff(st.studio_state(st.StudioGame(game, final["studio"])), scenario["view"])
+    assert not problems, problems[:5]

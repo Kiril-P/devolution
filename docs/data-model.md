@@ -9,6 +9,7 @@ erDiagram
     %% progression DB
     GAMES ||--o{ OWNED_TIERS : employs
     GAMES ||--o{ OWNED_UPGRADES : owns
+    GAMES ||--o| STUDIOS : "plays contracts"
     GAMES {
         uniqueidentifier id PK
         tinyint stage "1-5, catalog stage number by value"
@@ -38,6 +39,11 @@ erDiagram
         nvarchar target_tier "snapshot, NULL = all"
         float value "snapshot"
         datetime2 purchased_at
+    }
+    STUDIOS {
+        uniqueidentifier game_id PK, FK
+        nvarchar state "JSON (ISJSON check), the contracts studio"
+        datetime2 updated_at
     }
     %% catalog DB
     STAGES {

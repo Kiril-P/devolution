@@ -780,3 +780,87 @@ def claim_event(sg: StudioGame, event_id: str, now: datetime, part: int | None =
         else:
             w.st["rep"] += 1
     return w.done()
+
+
+# ---- what the browser gets ---------------------------------------------------------------------
+
+
+def studio_state(sg: StudioGame) -> dict:
+    """The §6 GameState of a contracts game, from a settled game: the classic fields with
+    the contracts rates, plus `studio` (the TypeScript `StudioView`)."""
+    g, st = sg.game, sg.studio
+    now = to_ms(g.last_settled_at)
+    base = eco.game_state(g)
+    s = _speeds(g, st, now)
+    out_by_tier = {tr.tier_id: tr for tr in s.rates.tiers}
+    staff = []
+    for row in base["staff"]:
+        tr = out_by_tier[row["tier_id"]]
+        factor = (eco.QUIET_QUITTING_FACTOR if s.quiet and tr.paid else 1) * s.mult
+        staff.append({**row, "loc_per_second": tr.out * factor})
+    stars = stars_of(st["rep"])
+    nxt = next_moment(sg, now, s)
+    focus = _focused_job(st)
+    jobs = [
+        {
+            **j,
+            "due_in": (j["due_at"] - now) / 1000,
+            "quality": quality_of(j),
+            "focused": focus is not None and j["id"] == focus["id"],
+        }
+        for j in st["jobs"]
+    ]
+    board = []
+    for o in st["board"]:
+        need, hurts = _plan_fit(g, st, o, now)
+        board.append(
+            {
+                **o,
+                "expires_in": (o["expires_at"] - now) / 1000,
+                "locked": stars < o["min_stars"],
+                "team_need": need if math.isfinite(need) else None,
+                "hurts": hurts,
+            }
+        )
+    ev = st["event"]
+    event = None
+    if ev:
+        event = {
+            "id": ev["id"],
+            "kind": ev["kind"],
+            "expires_in": (ev["expires_at"] - now) / 1000,
+            "spot": ev["spot"],
+        }
+        for key in ("taps", "crawling"):
+            if key in ev:
+                event[key] = ev[key]
+    net = net_cash(s)
+    return {
+        **base,
+        "staff": staff,
+        "loc_per_click": s.rates.loc_per_click * s.mult,
+        "loc_per_second": s.lps,
+        "cash_per_second": net or 0.0,  # never -0
+        "quiet_quitting": s.quiet,
+        "payroll_runs_out_in": g.cash / -net if net < 0 and g.cash > 0 else None,
+        "studio": {
+            "rep": st["rep"],
+            "stars": stars,
+            "next_star_rep": STAR_REP[stars] if stars < len(STAR_REP) else None,
+            "board": board,
+            "jobs": jobs,
+            "job": next((j for j in jobs if j["focused"]), None),
+            "slots": slots_of(g),
+            "retainers": [{**x, "ends_in": (x["until"] - now) / 1000} for x in st["retainers"]],
+            "income": s.income,
+            "event": event,
+            "pizza_in": (st["pizza_until"] - now) / 1000 if st["pizza_until"] > now else None,
+            "mult": s.mult,
+            "bug_rate": s.bugs,
+            "deliveries": st["deliveries"],
+            "delivered": st["delivered"],
+            "autopilot": bool(st.get("autopilot")),
+            "autopilot_in": max(0, AUTOPILOT_AFTER - st["delivered"]),
+            "next_change_in": (nxt - now) / 1000 if math.isfinite(nxt) else None,
+        },
+    }

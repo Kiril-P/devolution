@@ -5,7 +5,7 @@
 
 ## 1. Where we really are
 
-- **Hand-in is in December 2026** (`TODO(Kiril)`: the exact date, and who announced the move, where and when, e.g. "announced by <lecturer> on Blackboard on <date>"; plus the new Sprint Review dates). `Group_Assignment.pdf` still says 24 Nov. *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
+- **Hand-in is 1 December 2026**, as posted on Blackboard (`TODO(Kiril)`: who posted it and when, and the new Sprint Review dates). `Group_Assignment.pdf` still says 24 Nov. *Update 23 Nov: this plan was first written assuming a 24 Nov hand-in; the real deadline is later, so the timeline in §5 is re-planned at the next Sprint Planning.*
 - Sprint 0 (4–10 Nov) asked for a repo, a backlog, a Definition of Done and a `docker compose up` skeleton. None of it existed until today.
 - Sprint 1 (11–18 Nov) asked for the skeleton deployed to Azure by the pipeline, plus the first feature end to end. That is not done either.
 - We **do not invent** Sprint 0 and Sprint 1 meetings that didn't happen. `sprint-0.md` and `sprint-1.md` record what really happened, the late start included, plus a retro agreement about it. An honest late start costs less than a made-up one that the git history disproves.
@@ -79,7 +79,7 @@ Everyone presents a part at the review (§8) and must be able to explain it. **D
 
 ## 5. Day-by-day timeline
 
-> Written for the old 24 Nov deadline. The order of work still holds (pipeline first); the dates are re-planned at Sprint Planning now that hand-in is in December.
+> **Historical:** the dates below were the targets for the old 24 Nov deadline. Hand-in is now 1 December; the revised code freeze, rehearsal and `submission` tag dates are confirmed at Sprint Planning (`TODO(team)`). The order of work still holds (pipeline first).
 
 | Day | Goal by end of day | Owners |
 |---|---|---|
@@ -91,11 +91,12 @@ Everyone presents a part at the review (§8) and must be able to explain it. **D
 | **Mon 23** | Monitoring queries + dashboard + SLO. Partial-failure demo checked on Azure. Coverage ≥70% per service. Docs: decisions, data model, README diagram. | F, G, all |
 | **Tue 24** | **Code freeze at 18:00.** Rehearse the review. Fill in AI_USAGE. Tag `submission` on main before 23:59. Each member submits their contribution statement **individually on Blackboard**. | All |
 
-## 6. Info we still need (blocks workstream A)
+## 6. Azure group project configuration
 
-- [ ] Class and group number → prefix `sdd-<class>-g<N>` (e.g. `sdd-3a-g3`), resource group `rg-sdd-<class>-g<N>`.
-- [ ] Every member accepted the Microsoft Invitations email from IE and can run `az login --tenant 5ca2bc70-353c-4d1f-b7d7-7f2b2259df68`.
-- [ ] Confirm `sdd-<class>-g<N>-github` exists. Its client ID goes in a GitHub secret. The group guide says to use this managed identity with OIDC. If the professor instead sent a service principal secret, follow the group assignment PDF and keep that secret in a GitHub secret only.
+- [x] Class/group: `3a` / `1`; prefix `sdd-3a-g1`; resource group `rg-sdd-3a-g1`; Azure region `westeurope`.
+- [ ] Every member has accepted the Microsoft Invitations email from IE and can run `az login --tenant 5ca2bc70-353c-4d1f-b7d7-7f2b2259df68`.
+- [x] Managed identity `sdd-3a-g1-github` exists. Client ID: `c850b643-115b-41c9-bcdf-8383b47c8c82`. It is used by CD through GitHub OIDC; no client secret is stored.
+- [ ] The `main` branch OIDC credentials are present and verified by a successful `azure/login` run; the provisioning script checks both the name and numeric-ID subjects.
 - [ ] Full names and GitHub usernames of all members (README + collaborator invites).
 - [ ] Who has the `GRADING_RUBRIC.md` the assignment mentions? Add it to `docs/` if we can share it.
 

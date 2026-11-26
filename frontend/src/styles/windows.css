@@ -58,7 +58,7 @@
   left: calc(var(--px) * 4);
   right: calc(var(--px) * 4);
   bottom: calc(var(--px) * 34);
-  height: calc(var(--px) * 92);
+  height: calc(var(--px) * 93);
 }
 
 .win--dock .win__body {
@@ -74,5 +74,5 @@
   right: calc(var(--px) * 4);
   bottom: calc(var(--px) * 34);
   width: calc(var(--px) * 150);
-  height: calc(var(--px) * 92);
+  height: calc(var(--px) * 93);
 }

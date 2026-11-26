@@ -1,0 +1,710 @@
+/* ---- contracts mode (Release 2 prototype): jobs, pitch, events, shipments ------------- */
+
+.warn {
+  color: var(--amber-3);
+}
+
+/* Job cards: a kicker, the job, one stats row, the buttons. Same 65 UI px as the roster. */
+.card--job {
+  width: calc(var(--px) * 150);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min-content min-content 1fr min-content;
+  grid-template-areas: none;
+  gap: calc(var(--px) * 2);
+}
+
+.card--job > * {
+  grid-area: auto;
+  min-width: 0;
+}
+
+.card--job .card__name {
+  padding-right: 0;
+}
+
+.job__kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 3);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job__row {
+  display: flex;
+  align-items: end;
+  gap: calc(var(--px) * 4);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.job__row > :last-child {
+  margin-left: auto;
+}
+
+.job__who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job__auto {
+  flex: none;
+  padding: 0 var(--px);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-4);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.job__auto--on {
+  color: var(--night-0);
+  background: var(--cyan-3);
+  box-shadow: 0 0 0 var(--px) var(--cyan-1);
+}
+
+.job__auto--locked {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.job__fit--good {
+  color: var(--good);
+}
+
+.job__fit--warn {
+  color: var(--amber-3);
+}
+
+.job__fit--bad {
+  color: var(--red);
+}
+
+.hud__auto {
+  font: var(--t-label) / 1 var(--font-label);
+  text-transform: uppercase;
+  color: var(--cyan-3);
+}
+
+.job__rep,
+.stars,
+.hud__stars {
+  color: var(--amber-4);
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+.stars__off {
+  color: var(--night-4);
+}
+
+.job__hint {
+  color: var(--beige-2);
+  font-size: var(--t-label);
+  line-height: 1.25;
+}
+
+.job__buttons {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: calc(var(--px) * 2);
+}
+
+.job__pitch {
+  padding: 0 calc(var(--px) * 3);
+}
+
+/* How long the offer stays on the board: a thin bar along the top that drains. */
+.job__expiry {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--px);
+  background: var(--cyan-2);
+  transform-origin: left;
+  /* One 240 s scale with a negative delay, so a re-render never restarts the bar. */
+  animation: drain 240s linear forwards;
+  animation-delay: calc(var(--ttl, 240s) - 240s);
+  opacity: 0.6;
+}
+
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.card--slot {
+  opacity: 0.85;
+}
+
+.card--active {
+  border-image-source: url("../assets/ui/card-hover.png");
+}
+
+.job__drop {
+  padding: 0 var(--px);
+  border: 0;
+  background: none;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.job__drop:not(:disabled):hover {
+  color: var(--red);
+}
+
+.card--late .job__kicker {
+  color: var(--red);
+}
+
+.card--rush .job__rush {
+  color: var(--night-0);
+  background: var(--amber-3);
+  padding: 0 var(--px);
+  animation: blink 0.6s steps(2) infinite;
+}
+
+.card--locked-job {
+  filter: saturate(0.4) brightness(0.8);
+}
+
+/* Progress bars: pixel blocks that fill from the left. */
+.job__bar,
+.hud__jobbar,
+.pitch__meter,
+.pitch__patience {
+  position: relative;
+  display: block;
+  height: calc(var(--px) * 4);
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+}
+
+.job__bar > span,
+.hud__jobbar > span,
+.pitch__meter > span,
+.pitch__patience > span {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+  background: repeating-linear-gradient(
+    90deg,
+    var(--cyan-3) 0 calc(var(--px) * 3),
+    var(--cyan-2) calc(var(--px) * 3) calc(var(--px) * 4)
+  );
+}
+
+/* ---- HUD: stars, the job, Pizza Friday --------------------------------------------- */
+
+.hud__job {
+  display: grid;
+  grid-template-columns: auto calc(var(--px) * 40) auto;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  padding: var(--px) calc(var(--px) * 3);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  color: var(--ivory);
+  cursor: pointer;
+}
+
+.hud__job:hover {
+  box-shadow: 0 0 0 var(--px) var(--cyan-2);
+}
+
+.hud__job {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+}
+
+.hud__jobbar {
+  width: calc(var(--px) * 40);
+}
+
+.hud__job--idle {
+  animation: blink 1.6s steps(2) infinite;
+}
+
+.hud__job--late .hud__jobtime {
+  color: var(--red);
+}
+
+.hud__jobtime {
+  font: var(--t-label) / 1 var(--font-label);
+  min-width: calc(var(--px) * 22);
+}
+
+.hud__buff {
+  margin: 0;
+  padding: var(--px) calc(var(--px) * 3);
+  font: var(--t-label) / 1 var(--font-label);
+  text-transform: uppercase;
+  color: var(--night-0);
+  background: var(--amber-3);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+}
+
+.hud__buff b {
+  font-weight: normal;
+}
+
+/* ---- events in the room ------------------------------------------------------------- */
+
+.scene__event {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  animation:
+    event-bob 0.8s steps(2) infinite,
+    event-hurry 0.25s steps(2) var(--hurry, 8s) infinite;
+  filter: drop-shadow(1px 0 0 var(--amber-4)) drop-shadow(-1px 0 0 var(--amber-4))
+    drop-shadow(0 1px 0 var(--amber-4)) drop-shadow(0 -1px 0 var(--amber-4));
+}
+
+.scene__event svg {
+  display: block;
+}
+
+.scene__event:hover {
+  filter: drop-shadow(1px 0 0 var(--cyan-3)) drop-shadow(-1px 0 0 var(--cyan-3))
+    drop-shadow(0 1px 0 var(--cyan-3)) drop-shadow(0 -1px 0 var(--cyan-3));
+}
+
+.scene__event--rush {
+  animation:
+    event-ring 0.3s steps(2) infinite,
+    event-hurry 0.25s steps(2) var(--hurry, 8s) infinite;
+}
+
+@keyframes event-bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes event-ring {
+  50% {
+    transform: translateX(1px);
+  }
+}
+
+@keyframes event-hurry {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* Pizza Friday: a warm glow around the founder's desk while it lasts. */
+.scene__pizza-glow {
+  position: absolute;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgb(240 169 74 / 0.28), transparent 70%);
+  animation: blink 1.2s steps(2) infinite;
+}
+
+/* ---- shipment toast ----------------------------------------------------------------- */
+
+.ship {
+  position: absolute;
+  top: calc(var(--px) * 34);
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 2);
+  padding: calc(var(--px) * 4) calc(var(--px) * 8);
+  transform: translateX(-50%);
+  background: var(--night-0);
+  box-shadow:
+    0 0 0 var(--px) var(--cyan-2),
+    calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0);
+  color: var(--ivory);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: ship-in 3.6s steps(1) both;
+}
+
+.ship__title {
+  font: var(--t-label) / 1 var(--font-label);
+  letter-spacing: var(--px);
+  text-transform: uppercase;
+  color: var(--cyan-3);
+}
+
+.ship--great {
+  box-shadow:
+    0 0 0 var(--px) var(--amber-3),
+    calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0);
+}
+
+.ship--great .ship__title {
+  color: var(--amber-4);
+}
+
+.ship--bad {
+  box-shadow:
+    0 0 0 var(--px) var(--wine-3),
+    calc(var(--px) * 2) calc(var(--px) * 2) 0 var(--night-0);
+}
+
+.ship--bad .ship__title {
+  color: var(--red);
+}
+
+@keyframes ship-in {
+  0% {
+    transform: translate(-50%, calc(var(--px) * -4));
+    opacity: 0;
+  }
+  4% {
+    transform: translateX(-50%);
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---- PITCH.EXE ---------------------------------------------------------------------- */
+
+.pitch {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  background: rgb(5 10 34 / 0.6);
+}
+
+.pitch__win {
+  position: relative;
+  width: calc(var(--px) * 190);
+}
+
+.pitch__body {
+  display: grid;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 4);
+}
+
+.pitch__body p {
+  margin: 0;
+}
+
+.pitch__client {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 2);
+}
+
+.pitch__price {
+  display: grid;
+  place-items: center;
+  padding: calc(var(--px) * 3);
+}
+
+.pitch__price .hud__num {
+  font-size: calc(var(--px) * 24);
+}
+
+.pitch__list {
+  font-size: var(--t-label);
+  text-align: center;
+}
+
+.pitch__meter > span {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--amber-3) 0 calc(var(--px) * 3),
+    var(--amber-2) calc(var(--px) * 3) calc(var(--px) * 4)
+  );
+}
+
+.pitch__mood {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+.pitch__label {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+}
+
+.pitch__patience--good > span {
+  background: var(--teal);
+}
+
+.pitch__patience--ok > span {
+  background: var(--cyan-2);
+}
+
+.pitch__patience--warn > span {
+  background: var(--amber-3);
+}
+
+.pitch__patience--bad > span {
+  background: var(--red);
+  animation: blink 0.3s steps(2) infinite;
+}
+
+.pitch__tell {
+  min-height: var(--t-body);
+  text-align: center;
+  color: var(--ivory);
+}
+
+.pitch__tell--warn {
+  color: var(--amber-3);
+}
+
+.pitch__tell--bad {
+  color: var(--red);
+}
+
+.pitch__buttons {
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--px) * 4);
+  min-height: calc(var(--px) * 21);
+}
+
+.pitch__deal {
+  min-width: calc(var(--px) * 90);
+}
+
+.pitch__key {
+  font: var(--t-label) / 1 var(--font-label);
+  opacity: 0.7;
+}
+
+.btn--quiet {
+  border-image-source: url("../assets/ui/button-disabled.png");
+  color: var(--beige-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__event,
+  .scene__pizza-glow,
+  .ship,
+  .card--rush .job__rush,
+  .hud__job--idle {
+    animation: none !important;
+  }
+}
+
+/* ---- slots, bugs, retainers ---------------------------------------------------------- */
+
+.card--focused {
+  box-shadow: 0 0 0 var(--px) var(--cyan-3);
+}
+
+.job__bugs {
+  font: var(--t-label) / 1 var(--font-label);
+  text-transform: uppercase;
+}
+
+.job__actions {
+  display: flex;
+  gap: calc(var(--px) * 3);
+}
+
+.job__act {
+  padding: 0 var(--px);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-4);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-2);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.job__act:not(:disabled):hover {
+  color: var(--ivory);
+  box-shadow: 0 0 0 var(--px) var(--cyan-2);
+}
+
+.job__act--review {
+  color: var(--cyan-3);
+}
+
+.job__act--drop {
+  background: none;
+  box-shadow: none;
+  color: var(--beige-1);
+}
+
+.job__act--drop:not(:disabled):hover {
+  color: var(--red);
+  box-shadow: none;
+}
+
+.card--retainers {
+  grid-template-rows: none;
+  align-content: start;
+}
+
+.card--retainers .job__row {
+  font-size: var(--t-label);
+}
+
+.hud__buff--bad {
+  color: var(--ivory);
+  background: var(--wine-2);
+  box-shadow: 0 0 0 var(--px) var(--wine-0);
+  animation: blink 1s steps(2) infinite;
+}
+
+.hud__income {
+  margin: 0;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--good);
+}
+
+/* ---- the new room events ------------------------------------------------------------- */
+
+.scene__event-count {
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  min-width: 7px;
+  padding: 0 1px;
+  font: 8px / 7px var(--font-label);
+  color: var(--ivory);
+  background: var(--wine-2);
+  box-shadow: 0 0 0 1px var(--night-0);
+}
+
+.scene__event--coffee {
+  animation: event-ring 0.5s steps(2) infinite;
+  filter: drop-shadow(1px 0 0 var(--red)) drop-shadow(-1px 0 0 var(--red))
+    drop-shadow(0 1px 0 var(--red)) drop-shadow(0 -1px 0 var(--red));
+}
+
+/* Bugs crawl back and forth across the floor, a pixel at a time. */
+.scene__event--outage {
+  animation:
+    bug-crawl 2.4s steps(24) infinite alternate,
+    event-hurry 0.25s steps(2) var(--hurry, 8s) infinite;
+  filter: drop-shadow(1px 0 0 var(--night-0)) drop-shadow(0 1px 0 var(--night-0));
+}
+
+.scene__event--outage svg {
+  animation: bug-legs 0.2s steps(2) infinite;
+}
+
+@keyframes bug-crawl {
+  to {
+    transform: translateX(var(--crawl, 0px));
+  }
+}
+
+@keyframes bug-legs {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+/* ---- REVIEW.EXE ---------------------------------------------------------------------- */
+
+.review__win {
+  width: calc(var(--px) * 220);
+}
+
+.review__options {
+  display: grid;
+  gap: calc(var(--px) * 3);
+}
+
+.review__line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  color: var(--cyan-3);
+  text-align: left;
+  cursor: pointer;
+}
+
+.review__line code {
+  font: var(--t-body) / 1 var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review__line:not(:disabled):hover {
+  box-shadow: 0 0 0 var(--px) var(--cyan-2);
+}
+
+.review__line--bug {
+  box-shadow: 0 0 0 var(--px) var(--teal);
+  background: var(--cyan-0);
+  color: var(--ivory);
+}
+
+.review__line--wrong {
+  box-shadow: 0 0 0 var(--px) var(--red);
+  background: var(--wine-0);
+}
+
+.review__key {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.review__timer > span {
+  background: var(--cyan-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__event--coffee,
+  .scene__event--outage,
+  .scene__event--outage svg,
+  .hud__buff--bad {
+    animation: none !important;
+  }
+}
+
+/* The HUD gets crowded in contracts mode: keep every item on one line and let the alarms
+   share the space on the right. */
+.hud .hud__rate,
+.hud .hud__alarm,
+.hud .hud__buff,
+.hud .hud__income {
+  white-space: nowrap;
+  flex: none;
+}
+
+.hud .hud__alarm + .hud__alarm {
+  margin-left: 0;
+}
+
+.hud {
+  gap: calc(var(--px) * 8);
+}

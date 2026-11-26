@@ -1,4 +1,4 @@
-import { formatCents, formatMoney, formatRate } from "../format";
+import { formatCents, formatMoney, formatRate, formatShortMoney } from "../format";
 import { QUIET_QUITTING_FACTOR, hirePrice } from "../game/economy";
 import type { Catalog, GameState, StaffRow, Tier } from "../game/types";
 import { useDisplay, type LiveSource } from "../game/useGame";
@@ -11,12 +11,15 @@ interface Props {
   state: GameState;
   live: LiveSource;
   busy: boolean;
+  /** Hiring needs catalog; laying off doesn't (spec §6). */
+  catalogOffline?: boolean;
   onHire(tierId: string): void;
   onLayOff(tierId: string): void;
 }
 
 /** Every unlocked tier as a card, plus the next locked one as a silhouette. */
-export function Roster({ catalog, state, live, busy, onHire, onLayOff }: Props) {
+export function Roster(props: Props) {
+  const { catalog, state, live, busy, catalogOffline = false, onHire, onLayOff } = props;
   const { cash } = useDisplay(live);
   const tiers = [...catalog.tiers].sort((a, b) => a.display_order - b.display_order);
   const stageName = (n: number) => catalog.stages.find((s) => s.number === n)?.name ?? `Stage ${n}`;
@@ -49,6 +52,7 @@ export function Roster({ catalog, state, live, busy, onHire, onLayOff }: Props) 
             homeName={stageName(tier.home_stage)}
             cash={cash}
             busy={busy}
+            catalogOffline={catalogOffline}
             onHire={onHire}
             onLayOff={onLayOff}
           />
@@ -65,6 +69,7 @@ function TierCard(props: {
   homeName: string;
   cash: number;
   busy: boolean;
+  catalogOffline: boolean;
   onHire(id: string): void;
   onLayOff(id: string): void;
 }) {
@@ -116,13 +121,14 @@ function TierCard(props: {
       <span className="card__rates">
         <span className="loc">{formatRate(staff?.loc_per_second ?? 0)}/s</span>
         <span className={tier.wage > 0 ? "money" : "muted"}>
-          −{formatCents(staff?.wages_per_second ?? 0)}/s
+          −{formatShortMoney(staff?.wages_per_second ?? 0)}/s
         </span>
       </span>
       <button
         type="button"
         className="btn card__buy"
-        disabled={props.busy || !affordable}
+        disabled={props.busy || props.catalogOffline || !affordable}
+        title={props.catalogOffline ? "Catalog offline" : undefined}
         onClick={() => props.onHire(tier.id)}
       >
         {maxed ? (

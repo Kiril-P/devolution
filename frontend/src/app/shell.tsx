@@ -177,7 +177,7 @@ export function Taskbar(props: {
         ))}
         <button
           type="button"
-          className={`taskbar__item${props.permit ? " taskbar__item--on" : ""}${props.canBuild ? " taskbar__item--ready" : ""}`}
+          className={`taskbar__item taskbar__item--build${props.permit ? " taskbar__item--on" : ""}${props.canBuild ? " taskbar__item--ready" : ""}`}
           aria-pressed={props.permit}
           onClick={props.onPermit}
         >

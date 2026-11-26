@@ -137,6 +137,74 @@ describe("App", () => {
     expect(document.querySelector(".moving")).not.toBe(first);
   });
 
+  // With reduced motion he is already standing there, so the tests don't wait for the walk.
+  const reducedMotion = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  const professorSays = (opts?: { timeout: number }) =>
+    screen.findByRole("button", { name: /^borja:/i }, opts);
+
+  it("opens with the professor's assignment, once per game", async () => {
+    reducedMotion();
+    const { unmount } = render(<App />);
+    expect((await professorSays()).textContent).toMatch(/crash course/i);
+    // The tour points at the Jobs board first.
+    expect(document.querySelector(".game")?.getAttribute("data-tour")).toBe("jobs");
+    fireEvent.click(await professorSays());
+    expect(document.querySelector(".game")?.getAttribute("data-tour")).toBe("write");
+    // Skip jumps to the assignment.
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect((await professorSays()).textContent).toMatch(/Halting Problem detector/);
+    expect(document.querySelector(".game")?.hasAttribute("data-tour")).toBe(false);
+    // Space moves him on too, instead of writing code.
+    fireEvent.keyDown(document.body, { code: "Space" });
+    expect((await professorSays()).textContent).toMatch(/hexillion/);
+    fireEvent.click(await professorSays());
+    fireEvent.click(await professorSays());
+    // He walks out (at once, with reduced motion).
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull());
+    expect(document.querySelector(".scene__prof")).toBeNull();
+    unmount();
+    render(<App />);
+    await screen.findByText("The Basement");
+    expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
+  });
+
+  it("lets Space write code while he walks in, and only moves him on once he talks", async () => {
+    render(<App />);
+    await screen.findByText("The Basement");
+    await vi.waitFor(() => expect(document.querySelector(".scene__prof")).not.toBeNull());
+    // Mashing Space during the walk-in writes code and skips nothing.
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(document.body, { code: "Space" });
+    expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
+    const bubble = await professorSays({ timeout: 5000 });
+    expect(bubble.textContent).toMatch(/crash course/i);
+    expect(bubble.textContent).toMatch(/1\/9/);
+  });
+
+  it("keeps the professor out of moving day", async () => {
+    reducedMotion();
+    const game = { ...newGame("t", Date.now()), cash: 600 };
+    localStorage.setItem(SAVE, JSON.stringify(game));
+    localStorage.setItem(
+      "devolution.professor.v1",
+      JSON.stringify({ game: game.id, seen: ["intro"] }),
+    );
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /^build$/i, pressed: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
+    });
+    expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
+    expect((await professorSays({ timeout: 5000 })).textContent).toMatch(/garage/i);
+  });
+
   it("dims the office when payroll has bounced", async () => {
     const g = newGame("t", Date.now());
     g.stage = 2;

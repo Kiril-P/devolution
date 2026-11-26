@@ -6,6 +6,7 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, MovingDay, WhileAway } from "./app/overlays";
+import { dropInOverride, useProfessor } from "./app/professor";
 import { useShipments } from "./app/shipments";
 import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
 import { CodeReview } from "./components/CodeReview";
@@ -110,6 +111,13 @@ export default function App() {
     [apiClaim, event, show],
   );
   const [review, setReview] = useState<JobView | null>(null);
+  // He waits until moving day and any minigame are over.
+  const [dropEvery] = useState(() => dropInOverride(window.location.search));
+  const professor = useProfessor(state, Boolean(transition || pitch || review || game.away), {
+    everyMs: dropEvery,
+  });
+  // While he talks (not while he walks out), Space moves him on to his next line.
+  const nextLine = professor?.talking ? professor.next : undefined;
   const { onClick } = fx;
   const { writeCode: countClick } = game;
   // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.
@@ -139,11 +147,12 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
-      writeCode();
+      if (nextLine) nextLine();
+      else writeCode();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode, pitch, review, awayOpen]);
+  }, [writeCode, pitch, review, awayOpen, nextLine]);
 
   if (!catalog || !state || !camera) return <Connecting game={game} />;
 
@@ -169,7 +178,11 @@ export default function App() {
   ].join(" ");
 
   return (
-    <div className={gameCls} style={{ "--px": `${camera.ui}px` } as CSSProperties}>
+    <div
+      className={gameCls}
+      style={{ "--px": `${camera.ui}px` } as CSSProperties}
+      data-tour={professor?.focus ?? undefined}
+    >
       <div
         className="stage-view"
         ref={viewRef}
@@ -189,6 +202,7 @@ export default function App() {
           commit={fx.commit}
           cheer={milestone?.id ?? 0}
           onClaimEvent={state.studio ? claimEvent : undefined}
+          professor={professor}
         />
         <div className="vignette" aria-hidden="true" />
       </div>

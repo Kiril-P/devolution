@@ -61,6 +61,12 @@ The provisioning script requires `SQL_ADMIN_PASSWORD`, `PROGRESSION_DB_PASSWORD`
 
 Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. This is the intended deployment path; the live URL and first successful production run still need to be recorded after a green merge.
 
+After the health gate, [`infrastructure/smoke/smoke-test.sh`](infrastructure/smoke/smoke-test.sh)
+checks the live system end to end: catalog serves its definitions, a new game is created,
+5 clicks are written and the game reads back with them. Any failure fails the CD run. Each
+run leaves one small game in the production database. It also runs against compose:
+`PROGRESSION_URL=http://localhost:8001 CATALOG_URL=http://localhost:8002 infrastructure/smoke/smoke-test.sh`.
+
 ## Monitoring
 
 Each service writes one JSON line per request to stdout (`svc`, `method`, `path`, `route`, `status`, `duration_ms`; never bodies or headers). The Container Apps environment sends stdout to the Log Analytics workspace `<prefix>-logs`, table `ContainerAppConsoleLogs_CL`.

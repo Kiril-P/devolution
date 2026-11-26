@@ -156,6 +156,17 @@ def test_the_app_closes_the_catalog_client_on_shutdown():
         ("/tiers/junior-dev", {**TIER, "max_quantity": 0}),
         ("/upgrades/slack-huddles", {**UPGRADE, "id": "other"}),
         ("/upgrades/slack-huddles", {**UPGRADE, "cost_loc": -1}),
+        # Values outside their effect's range (spec §4.6).
+        ("/upgrades/slack-huddles", {**UPGRADE, "value": 0.6}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "value": -0.1}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "effect": "wage_mult", "value": 0}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "effect": "wage_mult", "value": 1.5}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "effect": "click_add", "value": 0}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "effect": "click_mult", "value": 0.5}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "effect": "tier_mult", "value": 0}),
+        ("/upgrades/slack-huddles", {**UPGRADE, "effect": "billing_mult", "value": 0.9}),
+        # target_tier only goes with tier_mult.
+        ("/upgrades/slack-huddles", {**UPGRADE, "target_tier": "intern"}),
         ("/stages/2", {**STAGE, "cost": -500}),  # expanding would pay the player
         ("/stages/2", {**STAGE, "number": 3}),
     ],
@@ -169,6 +180,27 @@ def test_an_invalid_definition_is_unavailable(path, body):
     }[path]
     with pytest.raises(CatalogUnavailable):
         call()
+
+
+@pytest.mark.parametrize(
+    ("effect", "value", "target_tier"),
+    [
+        ("click_add", 0.01, None),
+        ("click_mult", 1, None),
+        ("tier_mult", 2, "intern"),
+        ("tier_mult", 1.5, None),
+        ("billing_mult", 1.25, None),
+        ("wage_mult", 0.1, None),
+        ("wage_mult", 1, None),
+        ("remote_add", 0, None),
+        ("remote_add", 0.5, None),
+    ],
+)
+def test_upgrade_values_at_the_edges_of_their_range_are_accepted(effect, value, target_tier):
+    body = {**UPGRADE, "effect": effect, "value": value, "target_tier": target_tier}
+    c, _ = catalog(lambda r: httpx.Response(200, json=body))
+    u = c.upgrade("slack-huddles")
+    assert (u.effect, u.value, u.target_tier) == (effect, value, target_tier)
 
 
 def test_infinity_is_unavailable():

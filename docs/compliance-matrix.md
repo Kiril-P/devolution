@@ -38,10 +38,10 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §5 | CI on every PR + push: lint, format, tests, coverage ≥70% **per service core**, image build | `ci.yml`: one job per service with `--cov-fail-under=70` | F | ci |
 | GA §5 | (Recommended) dependency/security scan | pip-audit, npm audit, Bandit SAST | F | ci |
 | GA §5 | CD on main: SHA-tagged images, deploy only if CI passed, migrations, `/health` gate | `cd.yml` calls `ci.yml` via `workflow_call` | A | pending |
-| GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test first, the rest only if there's time | A/F | pending |
-| GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` | F | pending |
-| GA §6 | Dashboard: request count, error rate, response time | Saved queries or a Workbook in the group RG | F | pending |
-| GA §6 | One SLO + measuring query | 99% of `GET /games/{game_id}` < 500 ms / 7 d | F | pending |
+| GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test: `infrastructure/smoke/smoke-test.sh`, CD step after the health gate (#18); the rest only if there's time | A/F | implemented (smoke test; not yet run on Azure) |
+| GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` (table `ContainerAppConsoleLogs_CL`) | F | implemented (not yet run against a workspace) |
+| GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh` | F | implemented (not yet created in Azure) |
+| GA §6 | One SLO + measuring query | 99% of `GET /games/{game_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | implemented |
 | GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6 (2 s timeout, 503 `catalog_unavailable`), UI banners | B/E | pending |
 | GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | pending |
 | GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) |

@@ -151,5 +151,9 @@ jobs:
           wait_for_health "$PROGRESSION_URL"
           wait_for_health "$CATALOG_URL"
 
+      # After the health gate: create a game, write code, read it back (#18). Fails the run.
+      - name: Smoke test against the deployed services
+        run: infrastructure/smoke/smoke-test.sh
+
       - name: Record migration behavior
         run: echo 'Migrations are applied by each service during container startup before health becomes ready.'

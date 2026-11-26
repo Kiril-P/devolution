@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GameState } from "../game/types";
 
-// The Professor: hands out an impossible assignment when a game starts, then drops by
+// The Professor (Borja in the game): hands out an impossible assignment when a game starts, then drops by
 // to taunt you at every new location and a few big milestones. What has been said is
 // remembered per game in localStorage, so a reload never replays it.
 
@@ -19,7 +19,7 @@ export interface Beat {
 
 export type Focus = "jobs" | "write" | "roster" | "upgrades" | "build";
 
-const TITLE = "The Professor";
+const TITLE = "Borja";
 
 const TASK = [
   "One hexillion lines of code should do it. That's 10^21. Start typing.",

@@ -146,7 +146,7 @@ describe("App", () => {
       removeEventListener() {},
     }));
   const professorSays = (opts?: { timeout: number }) =>
-    screen.findByRole("button", { name: /^the professor:/i }, opts);
+    screen.findByRole("button", { name: /^borja:/i }, opts);
 
   it("opens with the professor's assignment, once per game", async () => {
     reducedMotion();
@@ -167,13 +167,13 @@ describe("App", () => {
     fireEvent.click(await professorSays());
     // He walks out (at once, with reduced motion).
     await vi.waitFor(() =>
-      expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull(),
+      expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull(),
     );
     expect(document.querySelector(".scene__prof")).toBeNull();
     unmount();
     render(<App />);
     await screen.findByText("The Basement");
-    expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
   });
 
   it("keeps the professor out of moving day", async () => {
@@ -191,7 +191,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
     });
     expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
     expect((await professorSays({ timeout: 5000 })).textContent).toMatch(/garage/i);
   });
 

@@ -1,5 +1,7 @@
 // Shapes from docs/spec.md §5 (catalog) and §6 (progression).
 
+import type { StudioView } from "./studio";
+
 export interface Stage {
   number: number;
   name: string;
@@ -79,6 +81,8 @@ export interface GameState {
   server_time: string;
   /** Only on GET /games/{id}: what that load's settle covered (spec §6). */
   away?: AwaySummary;
+  /** Contracts mode (local engine only, a Release 2 prototype): cash comes from jobs. */
+  studio?: StudioView;
 }
 
 /** What one settle covered: the "While you were away" numbers (spec §4.4, §6). */

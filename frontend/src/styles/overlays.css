@@ -109,22 +109,6 @@
   color: var(--ivory);
 }
 
-.loading {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  min-height: 100vh;
-  gap: 8px;
-  font: 20px/1 var(--font-body);
-  color: var(--beige-1);
-}
-
-.loading h1 {
-  margin: 0;
-  font: 32px/1 var(--font-label);
-  color: var(--amber-3);
-}
-
 /* Progression unreachable during play (spec §8): stays until it answers again. */
 .toast--sticky {
   background: var(--night-0);
@@ -140,35 +124,376 @@
   color: var(--amber-3);
 }
 
-.loading .btn {
-  font-size: 16px;
-}
+/* ---- boot screen (before the first game state) ------------------------------------
+   Sizes are fixed screen px in multiples of each font's em (body 10, label 8) so the
+   pixel fonts stay crisp: there is no --px scaling before the game mounts. */
 
-/* "While you were away" (spec §8): over the game until the player closes it. */
-.away {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
+.boot {
+  position: relative;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 24px;
+  min-height: 100vh;
   padding: 16px;
-  background: color-mix(in srgb, var(--night-0) 80%, transparent);
+  overflow: hidden;
+  background: var(--night-0);
+  font: 20px / 1 var(--font-body);
+  color: var(--beige-1);
 }
 
-.away__card {
+/* The garage, dark and slightly too close, breathing in and out. */
+.boot__bg {
+  position: absolute;
+  inset: -4%;
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+  filter: brightness(0.22) saturate(0.6);
+  animation: boot-breathe 8s steps(16) infinite alternate;
+}
+
+@keyframes boot-breathe {
+  to {
+    transform: scale(1.06) translateY(-1%);
+  }
+}
+
+/* Scanlines and a vignette over everything, with a band rolling down the screen. */
+.boot__scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(transparent 0 46%, rgb(127 232 224 / 0.05) 50%, transparent 54% 100%) 0 0 / 100%
+      300% no-repeat,
+    repeating-linear-gradient(rgb(0 0 0 / 0.35) 0 2px, transparent 2px 4px),
+    radial-gradient(ellipse at center, transparent 40%, var(--night-0) 95%);
+  animation: boot-roll 5s linear infinite;
+}
+
+@keyframes boot-roll {
+  from {
+    background-position:
+      0 100%,
+      0 0,
+      0 0;
+  }
+  to {
+    background-position:
+      0 0,
+      0 0,
+      0 0;
+  }
+}
+
+.boot > :not(.boot__bg, .boot__scan, .boot__walk) {
+  position: relative;
+  z-index: 1;
+}
+
+/* The title with an RGB split that glitches now and then. */
+.boot__title {
+  margin: 0;
+  font: 64px / 1 var(--font-label);
+  color: var(--amber-3);
+  text-shadow: 4px 4px 0 var(--wine-1);
+  animation: boot-glitch 3.2s steps(1) infinite;
+}
+
+.boot__title::before,
+.boot__title::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot__title::before {
+  color: var(--cyan-3);
+  animation: boot-split-a 3.2s steps(1) infinite;
+}
+
+.boot__title::after {
+  color: var(--red);
+  animation: boot-split-b 3.2s steps(1) infinite;
+}
+
+@keyframes boot-glitch {
+  0%,
+  88%,
+  100% {
+    transform: none;
+  }
+  90% {
+    transform: translate(-4px, 0) skewX(-6deg);
+  }
+  93% {
+    transform: translate(4px, 2px);
+  }
+  96% {
+    transform: none;
+  }
+}
+
+@keyframes boot-split-a {
+  0%,
+  88%,
+  97%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+  89% {
+    opacity: 0.8;
+    transform: translate(-6px, -2px);
+    clip-path: inset(10% 0 55% 0);
+  }
+  93% {
+    opacity: 0.8;
+    transform: translate(4px, 0);
+    clip-path: inset(60% 0 5% 0);
+  }
+}
+
+@keyframes boot-split-b {
+  0%,
+  88%,
+  97%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+  90% {
+    opacity: 0.7;
+    transform: translate(6px, 2px);
+    clip-path: inset(45% 0 20% 0);
+  }
+  94% {
+    opacity: 0.7;
+    transform: translate(-4px, 0);
+    clip-path: inset(0 0 70% 0);
+  }
+}
+
+/* The monitor: a chunky bezel, a dark glass with a glow, the log inside. */
+.boot__crt {
+  width: min(640px, 100%);
+  padding: 20px 24px;
+  border: 8px solid var(--night-2);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at center, #0b1a2a 0%, #050c16 100%);
+  box-shadow:
+    0 0 0 4px var(--night-1),
+    0 0 48px rgb(127 232 224 / 0.12),
+    inset 0 0 32px rgb(0 0 0 / 0.7);
+  color: var(--cyan-3);
+  text-shadow: 0 0 6px rgb(127 232 224 / 0.45);
+  animation: boot-flicker 4s steps(1) infinite;
+}
+
+@keyframes boot-flicker {
+  0%,
+  100% {
+    filter: none;
+  }
+  47% {
+    filter: brightness(1.25);
+  }
+  48% {
+    filter: brightness(0.85);
+  }
+  49% {
+    filter: none;
+  }
+}
+
+.boot__log {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 140px; /* 7 lines of 20 px */
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.boot__line {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 20px;
+  white-space: nowrap;
+}
+
+/* Each new line types itself out, one character per step. */
+.boot__type {
+  overflow: hidden;
+  animation: boot-type 0.45s steps(var(--n, 20)) both;
+}
+
+@keyframes boot-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.boot__ok {
+  color: var(--good);
+  animation: boot-ok 0.6s steps(1) both;
+}
+
+.boot__ok--retry {
+  color: var(--amber-3);
+}
+
+@keyframes boot-ok {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.boot__status {
+  color: var(--ivory);
+}
+
+.boot__prompt {
+  color: var(--amber-3);
+}
+
+.boot__cursor {
+  display: inline-block;
+  width: 10px;
+  height: 18px;
+  margin-left: 4px;
+  vertical-align: -3px;
+  background: var(--cyan-3);
+  animation: boot-blink 1s steps(1) infinite;
+}
+
+@keyframes boot-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* A progress bar of blocks that never quite fills: we don't know how long Azure takes. */
+.boot__bar {
+  height: 16px;
+  margin-top: 12px;
+  padding: 2px;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px var(--night-2);
+}
+
+.boot__bar > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: repeating-linear-gradient(90deg, var(--cyan-3) 0 8px, transparent 8px 12px);
+  animation: boot-fill 6s steps(30) infinite;
+}
+
+@keyframes boot-fill {
+  0% {
+    width: 0;
+  }
+  80%,
+  100% {
+    width: 96%;
+  }
+}
+
+.boot .btn {
+  font-size: 20px;
+}
+
+.boot__notice {
+  margin: 0;
+  color: var(--beige-2);
+}
+
+/* The cat strolls along the bottom of the screen, 4x size. */
+.boot__walk {
+  position: absolute;
+  left: 0;
+  bottom: 24px;
+  width: 96px;
+  height: 64px;
+  animation: boot-stroll 14s steps(140) infinite;
+}
+
+.boot__cat {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-size: 576px 64px;
+  image-rendering: pixelated;
+  animation: boot-cat 0.66s steps(6) infinite;
+}
+
+@keyframes boot-stroll {
+  from {
+    transform: translateX(-120px);
+  }
+  to {
+    transform: translateX(calc(100vw + 20px));
+  }
+}
+
+@keyframes boot-cat {
+  to {
+    background-position-x: -576px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot *,
+  .boot *::before,
+  .boot *::after,
+  .boot__title {
+    animation: none !important;
+  }
+  .boot__walk {
+    display: none;
+  }
+}
+
+/* "While you were away" (spec §8): a modal <dialog> over the game until it is closed. */
+.away {
   display: grid;
   justify-items: center;
   gap: calc(var(--px) * 5);
-  max-width: min(100%, calc(var(--px) * 220));
+  max-width: min(calc(100vw - 32px), calc(var(--px) * 220));
   padding: calc(var(--px) * 10) calc(var(--px) * 12);
+  border: 0;
   background: var(--night-0);
   box-shadow:
     0 0 0 var(--px) var(--amber-3),
     calc(var(--px) * 3) calc(var(--px) * 3) 0 var(--wine-1);
+  color: var(--ivory);
+  font-family: var(--font-body);
   text-align: center;
 }
 
-.away__card p {
+.away:not([open]) {
+  display: none;
+}
+
+.away::backdrop {
+  background: color-mix(in srgb, var(--night-0) 80%, transparent);
+}
+
+.away p {
   margin: 0;
 }
 

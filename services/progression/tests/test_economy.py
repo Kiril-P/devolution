@@ -236,6 +236,14 @@ def test_away_while_payroll_holds():
     assert away["payroll_ran_out_after"] is None
 
 
+def test_away_when_cash_hits_exactly_zero_at_the_end():
+    # $1.50/s for 100 s from $150: the payroll branch, ending on exactly $0.
+    _, away = eco.settle_with_away(replace(spec_example(), cash=150.0), at(100))
+    assert away["cash_change"] == -150
+    assert away["quiet_quitting_started"] is True
+    assert away["payroll_ran_out_after"] == 100
+
+
 def test_away_when_already_quiet_quitting_did_not_start_it():
     _, away = eco.settle_with_away(replace(spec_example(), cash=0.0), at(60))
     assert away["quiet_quitting_started"] is False

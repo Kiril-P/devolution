@@ -1,11 +1,9 @@
 import { formatMoney, formatNumber } from "../format";
 import type { AwaySummary } from "./types";
 
-/** Shorter breaks (a reload, a quick tab switch) don't get a pop-up (spec §8). */
-export const AWAY_MIN_SECONDS = 60;
-
+/** Any progress the settle credited counts as offline progress (issue #64). */
 export function shouldShowAway(away: AwaySummary): boolean {
-  return away.seconds >= AWAY_MIN_SECONDS;
+  return away.loc > 0 || away.cash_change !== 0 || away.wages_paid > 0;
 }
 
 /** 59 → "59 s", 300 → "5 min", 7500 → "2 h 5 min", 93600 → "1 d 2 h". */
@@ -21,7 +19,8 @@ export function formatAwayTime(seconds: number): string {
 }
 
 export interface AwayText {
-  time: string;
+  /** The headline: the time the team was credited with (at most 8 h). */
+  title: string;
   /** Label and value rows, in the order they are shown. */
   rows: [string, string][];
   notes: string[];
@@ -31,7 +30,9 @@ export interface AwayText {
 export function awayText(away: AwaySummary): AwayText {
   const notes: string[] = [];
   if (away.capped)
-    notes.push(`Your team stops after 8 hours on their own, so only the first 8 h counted.`);
+    notes.push(
+      `You were gone ${formatAwayTime(away.elapsed_seconds)}, but your team stops after 8 hours on their own.`,
+    );
   if (away.quiet_quitting_started) {
     const when =
       away.payroll_ran_out_after === null
@@ -40,7 +41,7 @@ export function awayText(away: AwaySummary): AwayText {
     notes.push(`Payroll bounced while you were away${when}. Your team is quietly quitting.`);
   }
   return {
-    time: formatAwayTime(away.elapsed_seconds),
+    title: `Your team worked ${formatAwayTime(away.seconds)}`,
     rows: [
       ["Code written", `${formatNumber(away.loc)} LoC`],
       ["Cash billed", formatMoney(away.cash_billed)],

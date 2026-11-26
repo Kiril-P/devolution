@@ -19,7 +19,7 @@ describe("desktopCamera", () => {
   it("keeps the founder's desk above the bottom windows", () => {
     const c = desktopCamera(laptop, 2, true, []);
     const box = contentBox(2);
-    const bottomUi = (30 + 92 + 6) * c.ui;
+    const bottomUi = (30 + 93 + 6) * c.ui;
     expect(c.offset.y + box.y1 * c.scale).toBeLessThanOrEqual(laptop.h - bottomUi + c.scale * 6);
   });
 

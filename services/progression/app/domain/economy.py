@@ -264,6 +264,11 @@ def settle_with_away(game: Game, now: datetime) -> tuple[Game, dict]:
     )
     billed = d_loc * r.billing_rate
     cash_change = cash - game.cash
+    # The rates don't change during a settle, so only the cash decides this.
+    started = not is_quiet_quitting(game, r) and is_quiet_quitting(after, r)
+    if started and ran_out_after is None:
+        # Cash hit exactly 0 at the end of the stretch (the first branch above).
+        ran_out_after = e
     away = {
         "elapsed_seconds": elapsed,
         "seconds": e,
@@ -273,8 +278,7 @@ def settle_with_away(game: Game, now: datetime) -> tuple[Game, dict]:
         # Derived from the cash itself, so billed − wages = change on screen.
         "wages_paid": max(0.0, billed - cash_change),
         "cash_change": cash_change,
-        # The rates don't change during a settle, so only the cash decides this.
-        "quiet_quitting_started": not is_quiet_quitting(game, r) and is_quiet_quitting(after, r),
+        "quiet_quitting_started": started,
         "payroll_ran_out_after": ran_out_after,
     }
     return after, away

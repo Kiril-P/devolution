@@ -200,6 +200,9 @@ export function settleWithAway(game: GameModel, now: number): [GameModel, AwaySu
   };
   const billed = dLoc * r.billing_rate;
   const cashChange = cash - game.cash;
+  const started = !isQuietQuitting(game, r) && isQuietQuitting(after, r);
+  // Cash hit exactly 0 at the end of the stretch (the first branch above).
+  if (started && ranOutAfter === null) ranOutAfter = e;
   return [
     after,
     {
@@ -210,7 +213,7 @@ export function settleWithAway(game: GameModel, now: number): [GameModel, AwaySu
       cash_billed: billed,
       wages_paid: Math.max(0, billed - cashChange),
       cash_change: cashChange,
-      quiet_quitting_started: !isQuietQuitting(game, r) && isQuietQuitting(after, r),
+      quiet_quitting_started: started,
       payroll_ran_out_after: ranOutAfter,
     },
   ];

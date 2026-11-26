@@ -64,10 +64,23 @@ const WALK_PX_PER_S = 28;
 const HOP_MS = 280;
 const SIT_MS = 11000;
 const WANDER_EVERY_MS = 75000;
+/** The cat lets itself be petted once a minute. */
+export const PET_EVERY_MS = 60000;
+const MEOW_MS = 1400;
+
+export interface RoamingCat extends CatPose {
+  /** Can be petted right now (the minute since the last pet is up). */
+  pettable: boolean;
+  /** True for a moment after a pet: show the "Meow!" bubble. */
+  meowing: boolean;
+  /** Pet the cat: it meows and moves to a new spot. False while it's still on cooldown. */
+  pet(): boolean;
+}
 
 /**
- * The cat sleeps on the CRT. Now and then, and whenever something is bought, it wakes,
- * hops down, walks over, sits on the new thing for a while, and goes back to sleep.
+ * The cat sleeps on the CRT. Now and then, whenever something is bought, and when it is
+ * petted, it wakes, hops down, walks over, sits on the new thing (or a random spot) for a
+ * while, and goes back to sleep.
  * `home` is where the cat sprite sits on the CRT; `floorY` is the cat's top on the floor.
  */
 export function useRoamingCat(
@@ -76,7 +89,7 @@ export function useRoamingCat(
   target: Spot | null,
   nonce: number,
   wanderXs: [number, number],
-): CatPose {
+): RoamingCat {
   const [pose, setPose] = useState<CatPose>({
     away: false,
     x: home.x,
@@ -87,11 +100,16 @@ export function useRoamingCat(
     left: false,
   });
   const [wander, setWander] = useState(0);
+  const [pets, setPets] = useState(0);
+  const [pettable, setPettable] = useState(true);
+  const [meowing, setMeowing] = useState(false);
   // The latest spots, read when a walk starts (a stage change mid-walk can't go stale).
-  const spots = useRef({ home, floorY, target, wanderXs });
+  const spots = useRef({ home, floorY, target, wanderXs, pose });
   useEffect(() => {
-    spots.current = { home, floorY, target, wanderXs };
+    spots.current = { home, floorY, target, wanderXs, pose };
   });
+  // Which of the three triggers fired last: a pet goes to a random spot, not the purchase.
+  const lastPets = useRef(0);
 
   // An occasional stroll even when nothing is bought.
   useEffect(() => {
@@ -99,19 +117,32 @@ export function useRoamingCat(
     return () => window.clearInterval(id);
   }, []);
 
+  // Cooldown and the meow bubble.
   useEffect(() => {
-    if (nonce === 0 && wander === 0) return;
+    if (pets === 0) return;
+    const ready = window.setTimeout(() => setPettable(true), PET_EVERY_MS);
+    const quiet = window.setTimeout(() => setMeowing(false), MEOW_MS);
+    return () => {
+      window.clearTimeout(ready);
+      window.clearTimeout(quiet);
+    };
+  }, [pets]);
+
+  useEffect(() => {
+    if (nonce === 0 && wander === 0 && pets === 0) return;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduce) return;
-    const { home, floorY, target, wanderXs } = spots.current;
-    const dest: Spot = target ?? {
-      x: Math.round(wanderXs[0] + hash(wander * 5.1 + nonce) * (wanderXs[1] - wanderXs[0])),
-      y: floorY,
-    };
+    const { home, floorY, target, wanderXs, pose: now } = spots.current;
+    const petted = pets !== lastPets.current;
+    lastPets.current = pets;
+    const random = Math.round(
+      wanderXs[0] + hash(wander * 5.1 + nonce + pets * 2.7) * (wanderXs[1] - wanderXs[0]),
+    );
+    const dest: Spot = (!petted && target) || { x: random, y: floorY };
     const ground = { x: home.x + 30, y: floorY };
     const timers: number[] = [];
     let at = 0;
-    let from = { x: home.x, y: home.y };
+    let from = now.away ? { x: now.x, y: now.y } : { x: home.x, y: home.y };
     const go = (to: Spot, mode: CatPose["mode"], ms?: number, hold = 0) => {
       const dist = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y));
       const dur = ms ?? Math.max(200, Math.round((dist / WALK_PX_PER_S) * 1000));
@@ -135,9 +166,14 @@ export function useRoamingCat(
       from = to;
       at += dur + hold;
     };
-    // Wake up and sit on the CRT for a beat, then hop down, walk, hop up, sit.
-    go({ x: home.x, y: home.y }, "sit", 0, 700);
-    go(ground, "walk", HOP_MS);
+    if (now.away) {
+      // Already up and about: get down from whatever it's on and head off from there.
+      if (from.y !== floorY) go({ x: from.x, y: floorY }, "walk", HOP_MS);
+    } else {
+      // Wake up and sit on the CRT for a beat, then hop down.
+      go({ x: home.x, y: home.y }, "sit", 0, 700);
+      go(ground, "walk", HOP_MS);
+    }
     go({ x: dest.x, y: floorY }, "walk");
     if (dest.y !== floorY) go(dest, "walk", HOP_MS);
     go(dest, "sit", 0, SIT_MS);
@@ -146,7 +182,15 @@ export function useRoamingCat(
     go({ x: home.x, y: home.y }, "walk", HOP_MS);
     timers.push(window.setTimeout(() => setPose((p) => ({ ...p, away: false })), at));
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [nonce, wander]);
+  }, [nonce, wander, pets]);
 
-  return pose;
+  const pet = () => {
+    if (!pettable) return false;
+    setPettable(false);
+    setMeowing(true);
+    setPets((n) => n + 1);
+    return true;
+  };
+
+  return { ...pose, pettable, meowing, pet };
 }

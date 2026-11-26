@@ -143,6 +143,12 @@ describe("settleWithAway", () => {
     expect(away.payroll_ran_out_after).toBeNull();
   });
 
+  it("reports when payroll ran out if cash hits exactly 0 at the end", () => {
+    const [, away] = settleWithAway({ ...specExample(), cash: 150 }, 100_000);
+    expect(away.quiet_quitting_started).toBe(true);
+    expect(away.payroll_ran_out_after).toBe(100);
+  });
+
   it("a game that was already quiet quitting didn't start it now", () => {
     const [, away] = settleWithAway({ ...specExample(), cash: 0 }, 60_000);
     expect(away.quiet_quitting_started).toBe(false);

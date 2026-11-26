@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newGame, toGameState } from "../game/economy";
 import type { GameState } from "../game/types";
 import { installFakeStorage } from "../test/storage";
 import {
+  DROP_INS,
+  dropInOverride,
   dueBeat,
-  GOAL_LOC,
   loadSeen,
-  percentDone,
   PROFESSOR_KEY,
   reachedBeats,
+  BEATS,
   useProfessor,
 } from "./professor";
 
@@ -23,11 +24,18 @@ beforeEach(() => {
   installFakeStorage();
 });
 
-describe("percentDone", () => {
-  it("is tiny, by design", () => {
-    expect(percentDone(0)).toBe("0%");
-    expect(percentDone(1e4)).toBe("1.0e-15%");
-    expect(percentDone(GOAL_LOC / 2)).toBe("50.00%");
+describe("dropInOverride", () => {
+  it("reads ?professor=N as every N seconds", () => {
+    expect(dropInOverride("?professor=10")).toBe(10_000);
+    expect(dropInOverride("")).toBeNull();
+    expect(dropInOverride("?professor=nope")).toBeNull();
+  });
+});
+
+describe("lines", () => {
+  it("never report progress: the task is impossible", () => {
+    const all = [...BEATS.flatMap((b) => b.lines), ...DROP_INS.flat()];
+    expect(all.some((l) => /progress|%/i.test(l))).toBe(false);
   });
 });
 
@@ -86,19 +94,23 @@ describe("dueBeat", () => {
 });
 
 describe("useProfessor", () => {
-  const hook = (s: GameState, blocked = false) =>
-    renderHook(({ s, b }: { s: GameState; b: boolean }) => useProfessor(s, b), {
-      initialProps: { s, b: blocked },
-    });
+  const hook = (s: GameState, blocked = false, everyMs: number | null = 60_000) =>
+    renderHook(
+      ({ s, b }: { s: GameState; b: boolean }) => useProfessor(s, b, { everyMs, random: () => 0 }),
+      { initialProps: { s, b: blocked } },
+    );
 
+  /** Clicks through every line, then lets him walk out. */
   const finish = (r: { current: ReturnType<typeof useProfessor> }) => {
-    while (r.current) act(() => r.current!.next());
+    while (r.current && !r.current.leaving) act(() => r.current!.next());
+    if (r.current) act(() => r.current!.done());
   };
 
   it("walks through the intro line by line and remembers it", () => {
     const { result } = hook(fresh());
     expect(result.current?.text).toMatch(/new student/);
     expect(result.current?.count).toBe(4);
+    expect(result.current?.leaving).toBe(false);
     act(() => result.current!.next());
     expect(result.current?.text).toMatch(/universal Halting Problem detector/);
     act(() => result.current!.next());
@@ -138,5 +150,57 @@ describe("useProfessor", () => {
     const { result } = hook(fresh());
     finish(result);
     expect(result.current).toBeNull();
+  });
+});
+
+describe("unprompted visits", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.setItem(PROFESSOR_KEY, JSON.stringify({ game: "g1", seen: ["intro"] }));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const hook = (everyMs: number | null) =>
+    renderHook(
+      ({ s, b }: { s: GameState; b: boolean }) => useProfessor(s, b, { everyMs, random: () => 0 }),
+      { initialProps: { s: fresh(), b: false } },
+    );
+
+  it("drops in after a few minutes of play, then waits again", () => {
+    const { result } = hook(null);
+    act(() => vi.advanceTimersByTime(4 * 60_000 - 1));
+    expect(result.current).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current?.id).toBe("drop-0");
+    expect(result.current?.text).toBe(DROP_INS[0][0]);
+    while (result.current && !result.current.leaving) act(() => result.current!.next());
+    act(() => result.current!.done());
+    expect(result.current).toBeNull();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(result.current).toBeNull();
+    act(() => vi.advanceTimersByTime(3 * 60_000));
+    expect(result.current?.id).toBe("drop-1");
+    // Nothing about drop-ins is saved, so a reload doesn't replay one.
+    expect(loadSeen("g1")).toEqual(["intro"]);
+  });
+
+  it("doesn't count time while something else is on", () => {
+    const { result, rerender } = hook(10_000);
+    rerender({ s: fresh(), b: true });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(result.current).toBeNull();
+    rerender({ s: fresh(), b: false });
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(result.current?.id).toBe("drop-0");
+  });
+
+  it("lets a milestone go first", () => {
+    const { result, rerender } = hook(10_000);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(result.current?.id).toBe("drop-0");
+    rerender({ s: fresh({ stage: 2 }), b: false });
+    act(() => result.current!.next());
+    act(() => result.current!.done());
+    expect(result.current?.id).toBe("stage-2");
   });
 });

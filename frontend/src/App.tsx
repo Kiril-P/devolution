@@ -6,7 +6,7 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, MovingDay } from "./app/overlays";
-import { useProfessor } from "./app/professor";
+import { dropInOverride, useProfessor } from "./app/professor";
 import { useShipments } from "./app/shipments";
 import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
 import { CodeReview } from "./components/CodeReview";
@@ -112,8 +112,12 @@ export default function App() {
   );
   const [review, setReview] = useState<JobView | null>(null);
   // He waits until moving day and any minigame are over.
-  const professor = useProfessor(state, Boolean(transition || pitch || review));
-  const nextLine = professor?.next;
+  const [dropEvery] = useState(() => dropInOverride(window.location.search));
+  const professor = useProfessor(state, Boolean(transition || pitch || review), {
+    everyMs: dropEvery,
+  });
+  // While he talks (not while he walks out), Space moves him on to his next line.
+  const nextLine = professor && !professor.leaving ? professor.next : undefined;
   const { onClick } = fx;
   const { writeCode: countClick } = game;
   // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.
@@ -142,7 +146,6 @@ export default function App() {
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
-      // While the professor talks, Space moves him on to his next line.
       if (nextLine) nextLine();
       else writeCode();
     };

@@ -722,3 +722,8 @@
     animation: none;
   }
 }
+
+/* Walking back out: the same walk, facing left. */
+.scene__prof-sprite--back {
+  transform: scaleX(-1);
+}

@@ -141,7 +141,11 @@ describe("App", () => {
     expect((await professorSays()).textContent).toMatch(/hexillion/);
     fireEvent.click(await professorSays());
     fireEvent.click(await professorSays());
-    expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull();
+    // He walks out (at once, with reduced motion).
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^the professor:/i })).toBeNull(),
+    );
+    expect(document.querySelector(".scene__prof")).toBeNull();
     unmount();
     render(<App />);
     await screen.findByText("The Basement");

@@ -12,7 +12,11 @@ export interface ProfessorTalk {
   text: string;
   line: number;
   count: number;
+  /** Said his piece: he turns round and walks out. */
+  leaving: boolean;
   next(): void;
+  /** He's out of the room. */
+  done(): void;
 }
 
 const W = 32;
@@ -23,6 +27,8 @@ const BUBBLE_W = 132;
 
 const reduceMotion = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
+type Phase = "in" | "talk" | "out";
+
 export function WalkingProfessor(props: {
   talk: ProfessorTalk;
   /** Where he stops: his top-left in scene pixels. */
@@ -32,31 +38,47 @@ export function WalkingProfessor(props: {
   bounds: [number, number];
 }) {
   const { talk, x, y } = props;
+  const { done } = talk;
   const from = -W;
   const ms = Math.round(((x - from) / SPEED) * 1000);
-  const [walk, setWalk] = useState({ id: "", at: from, arrived: false });
-  // A new visit starts at the edge again (adjusting state while rendering).
-  if (walk.id !== talk.id) setWalk({ id: talk.id, at: from, arrived: reduceMotion() });
+  const [walk, setWalk] = useState<{ id: string; at: number; phase: Phase }>({
+    id: "",
+    at: from,
+    phase: "in",
+  });
+  // Adjusting state while rendering: a new visit starts at the edge, and the last line
+  // sends him back out the way he came.
+  if (walk.id !== talk.id)
+    setWalk({ id: talk.id, at: from, phase: reduceMotion() ? "talk" : "in" });
+  else if (talk.leaving && walk.phase !== "out") setWalk({ ...walk, at: x, phase: "out" });
 
   useEffect(() => {
-    if (walk.arrived) return;
-    // Two frames, so the browser paints him at the edge before the walk starts.
+    if (walk.phase === "talk") return;
+    if (walk.phase === "out" && reduceMotion()) {
+      done();
+      return;
+    }
+    const goal = walk.phase === "in" ? x : from;
+    // Two frames, so the browser paints where he starts before the walk.
     let f = requestAnimationFrame(() => {
-      f = requestAnimationFrame(() => setWalk((w) => ({ ...w, at: x })));
+      f = requestAnimationFrame(() => setWalk((w) => ({ ...w, at: goal })));
     });
-    const t = window.setTimeout(() => setWalk((w) => ({ ...w, arrived: true })), ms);
+    const t = window.setTimeout(() => {
+      if (walk.phase === "in") setWalk((w) => ({ ...w, at: x, phase: "talk" }));
+      else done();
+    }, ms);
     return () => {
       cancelAnimationFrame(f);
       window.clearTimeout(t);
     };
-  }, [talk.id, walk.arrived, x, ms]);
+  }, [walk.id, walk.phase, x, from, ms, done]);
 
   // A knock when he starts talking; silent while muted.
   useEffect(() => {
-    if (walk.arrived) audio.play("ring");
-  }, [walk.arrived, talk.id]);
+    if (walk.phase === "talk") audio.play("ring");
+  }, [walk.phase, walk.id]);
 
-  const at = walk.arrived ? x : walk.at;
+  const talking = walk.phase === "talk";
   const src = art.asset("fx/professor.png");
   const [lo, hi] = props.bounds;
   const left = Math.round(Math.min(Math.max(x + W / 2 - BUBBLE_W / 2, lo), hi - BUBBLE_W));
@@ -65,13 +87,13 @@ export function WalkingProfessor(props: {
       <span
         className="scene__prof"
         style={{
-          transform: `translate(${at}px, ${y}px)`,
-          transition: walk.arrived ? "none" : `transform ${ms}ms steps(${Math.max(1, x - from)})`,
+          transform: `translate(${walk.at}px, ${y}px)`,
+          transition: talking ? "none" : `transform ${ms}ms steps(${Math.max(1, x - from)})`,
         }}
         aria-hidden="true"
       >
         <span
-          className={`strip scene__prof-sprite scene__prof-sprite--${walk.arrived ? "talk" : "walk"}`}
+          className={`strip scene__prof-sprite scene__prof-sprite--${talking ? "talk" : "walk"}${walk.phase === "out" ? " scene__prof-sprite--back" : ""}`}
           style={
             {
               width: W,
@@ -84,7 +106,7 @@ export function WalkingProfessor(props: {
           }
         />
       </span>
-      {walk.arrived && (
+      {talking && (
         <button
           type="button"
           key={`${talk.id}-${talk.line}`}

@@ -1,82 +1,80 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GameState } from "../game/types";
 
 // The Professor: hands out an impossible assignment when a game starts, then drops by
 // to taunt you at every new location and a few big milestones. What has been said is
 // remembered per game in localStorage, so a reload never replays it.
 
-/** One hexillion (short scale, 10^21). The assignment can't be finished, by design. */
-export const GOAL_LOC = 1e21;
-
 export const PROFESSOR_KEY = "devolution.professor.v1";
 
 export interface Beat {
   id: string;
   title: string;
-  lines: (s: GameState) => string[];
+  lines: string[];
 }
 
-/** How far along the assignment is, e.g. "1.0e-15%". */
-export function percentDone(loc: number) {
-  if (loc <= 0) return "0%";
-  const p = (loc / GOAL_LOC) * 100;
-  return `${p >= 0.01 ? p.toFixed(2) : p.toPrecision(2)}%`;
-}
-
-const progress = (s: GameState) => `Detector progress: ${percentDone(s.total_loc_earned)}.`;
+const TITLE = "The Professor";
 
 const INTRO: Beat = {
   id: "intro",
-  title: "The Professor",
-  lines: () => [
-    "Ah, my new student. The basement? It builds character.",
+  title: TITLE,
+  lines: [
+    "Ah, my new student. A basement? How... character-building.",
     "Your assignment: a universal Halting Problem detector.",
-    "Estimated size: one hexillion lines of code. That's 10^21.",
-    "Yes, Turing proved it can't be done. It's due Friday anyway.",
+    "One hexillion lines of code should do it. That's 10^21. Start typing.",
+    "Yes, Turing proved it can't be done. Due Friday anyway. Don't be late.",
   ],
 };
 
 const STAGES: Record<number, string[]> = {
-  2: ["A garage. Very Silicon Valley of you.", "Has your detector halted yet? I'll wait."],
-  3: ["A coworking space. Hot desks, cold brew, still no detector."],
-  4: ["A tech campus with a slide. Cute.", "Turing didn't need a slide."],
-  5: ["You went to orbit to dodge my office hours. Bold.", "Space is not an extension."],
+  2: ["A garage. How very Silicon Valley.", "The oil stains are the best-documented thing here."],
+  3: ["A coworking space! Now strangers can watch you not finish."],
+  4: [
+    "A tech campus with a slide. Turing managed without one.",
+    "Has it halted yet? No? Slide on.",
+  ],
+  5: [
+    "You went to orbit to dodge my office hours. Bold.",
+    "Space is not an extension. Neither is the Moon.",
+  ],
 };
 
 const LOC_MARKS: [number, string][] = [
-  [1e4, "Ten thousand lines! Only about a hexillion to go."],
+  [1e4, "Ten thousand lines! Adorable. Keep going."],
   [1e6, "A million lines. Does it halt? Do you?"],
-  [1e9, "A billion lines. Plan B: GTA 6 in Rust, from scratch."],
-  [1e12, "A trillion. A billionth of the way there. Rounded up."],
+  [1e9, "A billion lines. Have you considered deleting some?"],
+  [1e12, "A trillion lines. I'd review them, but I'd like to retire first."],
 ];
+
+/** Unprompted visits, every few minutes of play. */
+export const DROP_INS: string[][] = [
+  ["Just passing by. Still no detector? Shocking."],
+  ["I see you're writing code. Bold of you to call it that."],
+  ["Have you tried turning the Halting Problem off and on again?"],
+  ["My office hours are on Tuesdays.", "You have attended zero Tuesdays."],
+  ["Is that a semicolon or a cry for help?"],
+  ["If you get bored: Plan B is GTA 6 in Rust, from scratch."],
+  ["If it compiles on the first try, be very afraid."],
+  ["The cat's keyboard walks have better test coverage than you."],
+  ["Don't mind me. Just checking whether your loop ever ends."],
+  ["I'd say 'good work', but I don't like to lie to students."],
+];
+
+/** Between unprompted visits: 4 to 7 minutes. */
+export const DROP_MIN_MS = 4 * 60_000;
+export const DROP_JITTER_MS = 3 * 60_000;
 
 /** Every beat, in the order they rank: when several are due at once, the last wins. */
 export const BEATS: Beat[] = [
   INTRO,
-  ...LOC_MARKS.map(
-    ([n, line]): Beat => ({
-      id: `loc-${n}`,
-      title: "The Professor",
-      lines: (s) => [line, progress(s)],
-    }),
-  ),
+  ...LOC_MARKS.map(([n, line]): Beat => ({ id: `loc-${n}`, title: TITLE, lines: [line] })),
   {
     id: "quiet",
-    title: "The Professor",
-    lines: () => ["Payroll bounced? Classic. Put it in the retrospective."],
+    title: TITLE,
+    lines: ["Payroll bounced? Put it in the retrospective. In big letters."],
   },
-  {
-    id: "ai",
-    title: "The Professor",
-    lines: () => ["An AI on the team. Remember to log it in AI_USAGE.md."],
-  },
-  ...[2, 3, 4, 5].map(
-    (n): Beat => ({
-      id: `stage-${n}`,
-      title: "The Professor",
-      lines: (s) => [...STAGES[n], progress(s)],
-    }),
-  ),
+  { id: "ai", title: TITLE, lines: ["An AI on the team? Log it in AI_USAGE.md. I will check."] },
+  ...[2, 3, 4, 5].map((n): Beat => ({ id: `stage-${n}`, title: TITLE, lines: STAGES[n] })),
 ];
 
 /** The beats this game has reached, in BEATS order. */
@@ -122,59 +120,106 @@ function saveSeen(gameId: string, seen: string[]) {
   }
 }
 
+/** `?professor=10` in the address bar: an unprompted visit every 10 s, for testing. */
+export function dropInOverride(search: string): number | null {
+  const n = Number(new URLSearchParams(search).get("professor"));
+  return n > 0 ? n * 1000 : null;
+}
+
 interface Open {
   game: string;
-  beat: Beat;
-  /** Saved when the visit is closed. */
-  seen: string[];
+  id: string;
+  title: string;
+  lines: string[];
+  /** Saved when the visit ends; null for an unprompted visit (nothing to remember). */
+  seen: string[] | null;
   line: number;
+  /** Said his piece and is walking out. */
+  leaving: boolean;
 }
 
 /**
- * The professor's visits. Waits while `blocked` (moving day, a minigame) so he never
- * talks over them. Returns the open visit, if any, with its current line.
+ * The professor's visits: the beats above, and now and then an unprompted one. Waits
+ * while `blocked` (moving day, a minigame) so he never talks over them. Returns the
+ * current visit, if any: `next` moves to the next line (after the last he walks out),
+ * and the scene calls `done` once he is out of the room.
  */
-export function useProfessor(state: GameState | null, blocked: boolean) {
+export function useProfessor(
+  state: GameState | null,
+  blocked: boolean,
+  opts: { everyMs?: number | null; random?: () => number } = {},
+) {
   const gameId = state?.id ?? null;
   const [mem, setMem] = useState<{ game: string | null; seen: string[] | null }>({
     game: null,
     seen: null,
   });
   const [open, setOpen] = useState<Open | null>(null);
+  const [drops, setDrops] = useState({ due: false, n: 0, retry: 0 });
+  const [first] = useState(() => Math.floor((opts.random ?? Math.random)() * DROP_INS.length));
   // Adjusting state while rendering, as in milestones.ts.
   if (gameId !== mem.game) {
     setMem({ game: gameId, seen: gameId ? loadSeen(gameId) : null });
-  } else if (state && gameId && !blocked && (!open || open.game !== gameId)) {
+  } else if (state && gameId && !blocked && !open) {
     const due = dueBeat(reachedBeats(state), mem.seen);
-    if (due) setOpen({ game: gameId, ...due, line: 0 });
-    else if (open) setOpen(null);
+    if (due) setOpen({ game: gameId, ...due.beat, seen: due.seen, line: 0, leaving: false });
+    else if (drops.due) {
+      setDrops({ ...drops, due: false, n: drops.n + 1 });
+      setOpen({
+        game: gameId,
+        id: `drop-${drops.n}`,
+        title: TITLE,
+        lines: DROP_INS[(first + drops.n) % DROP_INS.length],
+        seen: null,
+        line: 0,
+        leaving: false,
+      });
+    }
   }
 
-  const lines = open && state ? open.beat.lines(state) : [];
+  // The next unprompted visit: a few minutes after the last time he left, counted only
+  // while the game is on screen and nothing else is going on.
+  const idle = Boolean(state) && !open && !blocked && !drops.due;
+  const { everyMs, random } = opts;
+  useEffect(() => {
+    if (!idle) return;
+    const ms = everyMs ?? DROP_MIN_MS + (random ?? Math.random)() * DROP_JITTER_MS;
+    const t = window.setTimeout(
+      () => setDrops((d) => (document.hidden ? { ...d, retry: d.retry + 1 } : { ...d, due: true })),
+      ms,
+    );
+    return () => window.clearTimeout(t);
+  }, [idle, everyMs, random, drops.retry]);
+
   const next = useCallback(() => {
-    if (!open) return;
-    if (open.line + 1 < lines.length) {
+    if (!open || open.leaving) return;
+    if (open.line + 1 < open.lines.length) {
       setOpen({ ...open, line: open.line + 1 });
       return;
     }
-    saveSeen(open.game, open.seen);
-    setMem({ game: open.game, seen: open.seen });
-    setOpen(null);
-  }, [open, lines.length]);
+    // Remembered now, so a reload while he walks out doesn't bring him back.
+    if (open.seen) {
+      saveSeen(open.game, open.seen);
+      setMem({ game: open.game, seen: open.seen });
+    }
+    setOpen({ ...open, leaving: true });
+  }, [open]);
+  const done = useCallback(() => setOpen(null), []);
 
-  const text = open ? (lines[open.line] ?? "") : "";
   const active = open && open.game === gameId ? open : null;
   // One object per line, so the memoised scene re-renders only when he says something.
   return useMemo(
     () =>
       active && {
-        id: active.beat.id,
-        title: active.beat.title,
-        text,
+        id: active.id,
+        title: active.title,
+        text: active.lines[active.line] ?? "",
         line: active.line,
-        count: lines.length,
+        count: active.lines.length,
+        leaving: active.leaving,
         next,
+        done,
       },
-    [active, text, lines.length, next],
+    [active, next, done],
   );
 }

@@ -14,6 +14,8 @@ export interface ProfessorTalk {
   count: number;
   /** Said his piece: he turns round and walks out. */
   leaving: boolean;
+  /** The game knows he's talking: clicks and Space now move him on. */
+  talking: boolean;
   next(): void;
   /** During the tutorial: jump to the assignment. */
   skip?: () => void;
@@ -114,7 +116,8 @@ export function WalkingProfessor(props: {
           }
         />
       </span>
-      {talking && (
+      {/* The bubble waits until the game knows he's talking, so its first click counts. */}
+      {talking && talk.talking && (
         <div
           key={`${talk.id}-${talk.line}`}
           className="scene__profbubble"

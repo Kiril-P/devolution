@@ -22,7 +22,8 @@ export class HttpGameApi implements GameApi {
   private loading: Promise<GameState> | null = null;
 
   constructor(
-    private readonly config: Pick<AppConfig, "progressionUrl" | "catalogUrl">,
+    private readonly config: Pick<AppConfig, "progressionUrl" | "catalogUrl"> &
+      Partial<Pick<AppConfig, "rules">>,
     private readonly fetchFn: Fetch = (url, init) => fetch(url, init),
   ) {}
 
@@ -59,27 +60,31 @@ export class HttpGameApi implements GameApi {
     return this.post("expansions", { stage });
   }
 
-  // Contracts are a local-engine prototype (studio.ts); the services don't have them yet.
-  acceptContract(): Promise<GameState> {
-    return Promise.reject(notYet());
+  // Contracts (spec §6, §10). A game plays them when it was created with rules
+  // "contracts"; a classic game answers 409 wrong_rules and the Jobs window stays hidden.
+  acceptContract(offerId: string, pitch = 1) {
+    return this.post("contracts", { offer_id: offerId, pitch });
   }
-  walkAway(): Promise<GameState> {
-    return Promise.reject(notYet());
+  walkAway(offerId: string) {
+    return this.post("walkaways", { offer_id: offerId });
   }
-  dropContract(): Promise<GameState> {
-    return Promise.reject(notYet());
+  dropContract(jobId?: string) {
+    return this.post("drops", jobId ? { job_id: jobId } : {});
   }
-  claimEvent(): Promise<GameState> {
-    return Promise.reject(notYet());
+  claimEvent(eventId: string, part?: number) {
+    return this.post(
+      `events/${encodeURIComponent(eventId)}/claims`,
+      part === undefined ? {} : { part },
+    );
   }
-  setAutopilot(): Promise<GameState> {
-    return Promise.reject(notYet());
+  focusJob(jobId: string) {
+    return this.post("focus", { job_id: jobId });
   }
-  focusJob(): Promise<GameState> {
-    return Promise.reject(notYet());
+  reviewJob(jobId: string, spotted: number, missed: number) {
+    return this.post("reviews", { job_id: jobId, spotted, missed });
   }
-  reviewJob(): Promise<GameState> {
-    return Promise.reject(notYet());
+  setAutopilot(on: boolean) {
+    return this.post("autopilot", { on }, "PUT");
   }
 
   reset() {
@@ -96,15 +101,21 @@ export class HttpGameApi implements GameApi {
         if (!(e instanceof ApiError && e.code === "game_not_found")) throw e;
       }
     }
-    const created = await this.request<GameState>(`${this.config.progressionUrl}/games`, "POST");
+    // The rules are chosen once, when the game is made; a remembered game keeps its own.
+    const rules = this.config.rules ?? "classic";
+    const created = await this.request<GameState>(
+      `${this.config.progressionUrl}/games`,
+      "POST",
+      rules === "contracts" ? { rules } : undefined,
+    );
     write(GAME_ID_KEY, created.id);
     return created;
   }
 
-  private async post(action: string, body: object): Promise<GameState> {
+  private async post(action: string, body: object, method = "POST"): Promise<GameState> {
     const id = read(GAME_ID_KEY);
     if (!id) throw new ApiError("game_not_found", "No game loaded yet.", 404);
-    return this.request<GameState>(`${this.gameUrl(id)}/${action}`, "POST", body);
+    return this.request<GameState>(`${this.gameUrl(id)}/${action}`, method, body);
   }
 
   private gameUrl(id: string) {
@@ -178,8 +189,4 @@ function remove(key: string) {
   } catch {
     /* see above */
   }
-}
-
-function notYet() {
-  return new ApiError("not_supported", "Contracts aren't on the servers yet.", 501);
 }

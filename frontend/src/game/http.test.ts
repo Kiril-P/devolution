@@ -148,4 +148,63 @@ describe("HttpGameApi", () => {
     new HttpGameApi(URLS, fakeFetch().fn).reset();
     expect(localStorage.getItem("devolution.gameId.v1")).toBeNull();
   });
+
+  it("creates a contracts game when the config asks for one", async () => {
+    const f = fakeFetch(json(201, game("g1")));
+    await new HttpGameApi({ ...URLS, rules: "contracts" }, f.fn).load();
+    expect(f.calls).toEqual([
+      { method: "POST", url: "http://prog/games", body: { rules: "contracts" } },
+    ]);
+  });
+
+  it("keeps a remembered game's rules: loading never creates", async () => {
+    localStorage.setItem("devolution.gameId.v1", "g1");
+    const f = fakeFetch(json(200, game("g1")));
+    await new HttpGameApi({ ...URLS, rules: "contracts" }, f.fn).load();
+    expect(f.calls.map((c) => c.method)).toEqual(["GET"]);
+  });
+
+  it("sends every contracts action to its endpoint", async () => {
+    localStorage.setItem("devolution.gameId.v1", "g1");
+    const f = fakeFetch(...Array.from({ length: 9 }, () => json(200, game("g1"))));
+    const api = new HttpGameApi(URLS, f.fn);
+    await api.acceptContract("j4", 1.2);
+    await api.walkAway("j5");
+    await api.dropContract();
+    await api.dropContract("j4");
+    await api.claimEvent("j9");
+    await api.claimEvent("j9", 3);
+    await api.focusJob("j4");
+    await api.reviewJob("j4", 2, 1);
+    await api.setAutopilot(true);
+    const g = "http://prog/games/g1";
+    expect(f.calls).toEqual([
+      { method: "POST", url: `${g}/contracts`, body: { offer_id: "j4", pitch: 1.2 } },
+      { method: "POST", url: `${g}/walkaways`, body: { offer_id: "j5" } },
+      { method: "POST", url: `${g}/drops`, body: {} },
+      { method: "POST", url: `${g}/drops`, body: { job_id: "j4" } },
+      { method: "POST", url: `${g}/events/j9/claims`, body: {} },
+      { method: "POST", url: `${g}/events/j9/claims`, body: { part: 3 } },
+      { method: "POST", url: `${g}/focus`, body: { job_id: "j4" } },
+      { method: "POST", url: `${g}/reviews`, body: { job_id: "j4", spotted: 2, missed: 1 } },
+      { method: "PUT", url: `${g}/autopilot`, body: { on: true } },
+    ]);
+  });
+
+  it("turns contracts refusals into ApiErrors", async () => {
+    localStorage.setItem("devolution.gameId.v1", "g1");
+    const f = fakeFetch(
+      json(409, { error: "slot_busy", message: "Every slot is busy." }),
+      json(404, { error: "offer_gone", message: "That offer is gone." }),
+      json(409, { error: "wrong_rules", message: "This game doesn't use contracts." }),
+    );
+    const api = new HttpGameApi(URLS, f.fn);
+    await expect(api.acceptContract("j2")).rejects.toMatchObject({
+      code: "slot_busy",
+      status: 409,
+    });
+    await expect(api.walkAway("j2")).rejects.toMatchObject({ code: "offer_gone", status: 404 });
+    await expect(api.focusJob("j1")).rejects.toMatchObject({ code: "wrong_rules", status: 409 });
+    expect(f.calls[0].body).toEqual({ offer_id: "j2", pitch: 1 });
+  });
 });

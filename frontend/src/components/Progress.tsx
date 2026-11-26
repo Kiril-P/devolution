@@ -9,11 +9,13 @@ interface PermitProps {
   state: GameState;
   live: LiveSource;
   busy: boolean;
+  catalogOffline?: boolean;
   onExpand(stage: number): void;
 }
 
 /** The next stage as a compact card; the details live in its tooltip (spec §8). */
-export function PermitCard({ catalog, state, live, busy, onExpand }: PermitProps) {
+export function PermitCard(props: PermitProps) {
+  const { catalog, state, live, busy, catalogOffline = false, onExpand } = props;
   const { cash } = useDisplay(live);
   const next = catalog.stages.find((s) => s.number === state.stage + 1);
   if (!next)
@@ -45,10 +47,16 @@ export function PermitCard({ catalog, state, live, busy, onExpand }: PermitProps
       <button
         type="button"
         className="btn permit__buy"
-        disabled={busy || cash < next.cost}
+        disabled={busy || catalogOffline || cash < next.cost}
         onClick={() => onExpand(next.number)}
       >
-        Build <Icon name="cash" /> {formatMoney(next.cost)}
+        {catalogOffline ? (
+          "Catalog offline"
+        ) : (
+          <>
+            Build <Icon name="cash" /> {formatMoney(next.cost)}
+          </>
+        )}
       </button>
     </div>
   );

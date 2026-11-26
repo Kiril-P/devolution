@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type GameApi } from "./api";
+import {
+  connectionState,
+  isUnreachable,
+  retryDelay,
+  shouldResendClicks,
+  type Connection,
+} from "./connection";
 import type { Catalog, GameState } from "./types";
 
 const FLUSH_MS = 2_000; // spec §8: clicks are grouped and sent every 2 s
 const TICK_MS = 100;
+const CATALOG_RETRY_MS = 30_000;
 
 export interface DisplayValues {
   loc: number;
@@ -23,6 +31,12 @@ export interface LiveSource {
 
 export interface Game {
   catalog: Catalog | null;
+  /** Catalog couldn't be reached: the catalog shown is a cache and buying is paused. */
+  catalogOffline: boolean;
+  /** Whether progression answers (spec §8 cold start). */
+  connection: Connection;
+  /** Try to reach progression now instead of waiting for the next retry. */
+  retry(): void;
   state: GameState | null;
   /** Pass to useDisplay() in the components that show live numbers. */
   live: LiveSource;
@@ -74,6 +88,9 @@ export function useDisplay(live: LiveSource): DisplayValues {
 
 export function useGame(api: GameApi): Game {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogOffline, setCatalogOffline] = useState(false);
+  // Failed progression requests in a row; 0 once one succeeds.
+  const [failures, setFailures] = useState(0);
   const [received, setReceived] = useState<Received | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,10 +113,19 @@ export function useGame(api: GameApi): Game {
     if (state.server_time < lastTimeRef.current) return;
     lastTimeRef.current = state.server_time;
     setReceived({ state, at: performance.now() });
+    setFailures(0);
   }, []);
 
   const report = useCallback((e: unknown) => {
-    setNotice(e instanceof ApiError ? e.message : "Couldn't reach the server. Trying again soon.");
+    if (e instanceof ApiError && e.code === "catalog_unavailable") {
+      setCatalogOffline(true);
+      setNotice("Catalog offline. Hiring, upgrades and building are paused.");
+    } else if (isUnreachable(e)) {
+      // The connection banner says it; a toast on every retry would only nag.
+      setFailures((f) => f + 1);
+    } else {
+      setNotice(e instanceof ApiError ? e.message : "Something went wrong.");
+    }
   }, []);
 
   const flush = useCallback(
@@ -113,35 +139,49 @@ export function useGame(api: GameApi): Game {
           setUnconfirmed((c) => Math.max(0, c - n));
         } catch (e) {
           report(e);
-          if (e instanceof ApiError && e.status < 500) {
-            // The server refused these clicks; sending them again won't help.
-            setUnconfirmed((c) => Math.max(0, c - n));
-          } else {
-            // Network or server error: keep them for the next flush.
+          if (shouldResendClicks(e)) {
+            // A 503 means the server never applied them: keep them for the next flush.
             unsentRef.current += n;
+          } else {
+            // Refused, or lost on the way and maybe applied: never send them twice.
+            setUnconfirmed((c) => Math.max(0, c - n));
           }
         }
       }),
     [api, accept, enqueue, report],
   );
 
-  // Load once.
+  const loadGame = useCallback(
+    () => void enqueue(() => api.load()).then(accept, report),
+    [api, enqueue, accept, report],
+  );
+
+  const loadCatalog = useCallback(async () => {
+    const { catalog: c, offline } = await api.getCatalog();
+    // Keep a live catalog rather than replace it with a cache from a failed retry.
+    setCatalog((old) => (offline && old ? old : c));
+    setCatalogOffline(offline);
+  }, [api]);
+
+  // Load once. The game and the catalog load separately, so either can be down.
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [c, s] = await Promise.all([api.getCatalog(), api.load()]);
-        if (cancelled) return;
-        setCatalog(c);
-        accept(s);
-      } catch (e) {
-        if (!cancelled) report(e);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [api, accept, report]);
+    void loadCatalog();
+    loadGame();
+  }, [loadCatalog, loadGame]);
+
+  // Progression unreachable: retry with backoff until it answers (spec §8).
+  useEffect(() => {
+    if (failures === 0) return;
+    const id = window.setTimeout(loadGame, retryDelay(failures));
+    return () => window.clearTimeout(id);
+  }, [failures, loadGame]);
+
+  // Catalog unreachable: try again every 30 s, buying comes back when it answers.
+  useEffect(() => {
+    if (!catalogOffline) return;
+    const id = window.setInterval(() => void loadCatalog(), CATALOG_RETRY_MS);
+    return () => window.clearInterval(id);
+  }, [catalogOffline, loadCatalog]);
 
   // The 2 s click flush.
   useEffect(() => {
@@ -224,6 +264,9 @@ export function useGame(api: GameApi): Game {
 
   return {
     catalog,
+    catalogOffline,
+    connection: connectionState(failures, received !== null),
+    retry: loadGame,
     state: received?.state ?? null,
     live,
     notice,

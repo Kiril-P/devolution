@@ -38,6 +38,7 @@ export function TabBody(props: {
         state={state}
         live={game.live}
         busy={game.busy}
+        catalogOffline={game.catalogOffline}
         onHire={props.onHire}
         onLayOff={(id) => void game.layOff(id)}
       />
@@ -49,6 +50,7 @@ export function TabBody(props: {
         state={state}
         live={game.live}
         busy={game.busy}
+        catalogOffline={game.catalogOffline}
         onBuy={props.onBuy}
       />
     );

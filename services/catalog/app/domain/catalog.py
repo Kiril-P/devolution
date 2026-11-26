@@ -13,8 +13,19 @@ ID_PATTERN = re.compile(r"^[a-z0-9-]{2,40}$")
 FIRST_STAGE, LAST_STAGE = 1, 5
 CATEGORIES = ("hardware", "management", "tech")
 INT_MAX = 2_147_483_647  # SQL Server INT
-# Azure SQL resuming (40613) and DB-Lib "unexpected EOF" / "connection timed out" (spec §3).
-TRANSIENT_DB_ERRORS = frozenset({40613, 20002, 20003})
+# Errors that mean "the database can't be reached right now", worth retrying. The same
+# list as progression's repo/games.py: DB-Lib connection errors (20002 connection failed,
+# 20003 timed out, 20004 read failed, 20006 write failed, 20009 server unavailable,
+# 20017 unexpected EOF, 20047 dead connection), Azure SQL resuming or throttling
+# (40613, 40197, 40501, 49918-49920, 10928, 10929), and deadlock / lock timeout
+# (1205, 1222). Anything else is a real bug and should be a 500, not "waking up".
+TRANSIENT_DB_ERRORS = frozenset({
+    1205, 1222, 10928, 10929, 20002, 20003, 20004, 20006, 20009, 20017, 20047,
+    40197, 40501, 40613, 49918, 49919, 49920,
+})  # fmt: skip
+# pymssql's commit() flattens the server error into one string, e.g.
+# "Cannot commit transaction: (40613, b'...')", so the number is only in the text.
+COMMIT_FAILED = re.compile(r"Cannot commit transaction: \(?(\d+)")
 EFFECTS = ("click_add", "click_mult", "tier_mult", "billing_mult", "wage_mult", "remote_add")
 
 
@@ -26,9 +37,18 @@ def is_stage_number(number: int) -> bool:
     return FIRST_STAGE <= number <= LAST_STAGE
 
 
-def is_transient_db_error(number: int | None) -> bool:
-    """True for the errors that mean "try again in a minute", not "this request is wrong"."""
-    return number in TRANSIENT_DB_ERRORS
+def is_transient_db_error(number: int | None, text: str = "") -> bool:
+    """True for the errors that mean "try again in a minute", not "this request is wrong".
+
+    `number` is the error number pymssql gives first; `text` is its message, where
+    connection-level and commit failures carry the real number.
+    """
+    if number in TRANSIENT_DB_ERRORS:
+        return True
+    failed_commit = COMMIT_FAILED.search(text)
+    if failed_commit and int(failed_commit.group(1)) in TRANSIENT_DB_ERRORS:
+        return True
+    return any(f"DB-Lib error message {n}" in text for n in TRANSIENT_DB_ERRORS)
 
 
 def nvarchar_length(text: str) -> int:

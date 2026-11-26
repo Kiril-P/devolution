@@ -10,6 +10,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 log = logging.getLogger(__name__)
 
+# The detail FastAPI gives the HTTPException it raises when it can't read a request body.
+BODY_PARSE_ERROR = "There was an error parsing the body"
+
 
 class ApiError(Exception):
     def __init__(self, status: int, error: str, message: str) -> None:
@@ -27,6 +30,13 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+        if exc.status_code == 400 and exc.detail == BODY_PARSE_ERROR:
+            # FastAPI's answer to a body that isn't valid UTF-8. Spec §3: a malformed
+            # request is 422 validation_error, the same as malformed JSON.
+            return JSONResponse(
+                error_body("validation_error", "Invalid request: the body is not valid JSON"),
+                status_code=422,
+            )
         code = {404: "not_found", 405: "method_not_allowed"}.get(exc.status_code, "http_error")
         # Keep the exception's headers, e.g. `Allow` on a 405.
         return JSONResponse(

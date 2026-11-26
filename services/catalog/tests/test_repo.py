@@ -63,6 +63,7 @@ def test_cannot_connect_is_503(monkeypatch):
         pymssql.OperationalError(40613, b"Database is not currently available"),
         pymssql.OperationalError(20003, b"Adaptive Server connection timed out"),
         pymssql.InterfaceError("Connection is closed."),
+        pymssql.OperationalError("Cannot commit transaction: (40613, b'paused')"),
     ],
 )
 def test_lost_or_paused_database_is_503(monkeypatch, error):
@@ -98,3 +99,32 @@ def test_other_integrity_errors_re_raise(monkeypatch):
     row = {c: None for c in repo_module.TIER_COLS}
     with pytest.raises(pymssql.IntegrityError):
         make_repo(monkeypatch, conn).create_item("tiers", row)
+
+
+def test_non_operational_errors_are_not_503(monkeypatch):
+    conn = StubConnection(pymssql.ProgrammingError(207, b"Invalid column name"))
+    with pytest.raises(pymssql.ProgrammingError):
+        make_repo(monkeypatch, conn).list_stages()
+
+
+def test_update_and_delete_send_the_id_last(monkeypatch):
+    calls = []
+
+    class Recording(StubConnection):
+        def execute(self, sql, params=None):
+            calls.append((sql, params))
+
+    repo = make_repo(monkeypatch, Recording())
+    row = {c: c for c in repo_module.UPGRADE_COLS}
+    assert repo.update_item("upgrades", "duck", row)
+    assert repo.delete_item("upgrades", "duck")
+    update_sql, update_params = calls[0]
+    assert update_sql.count("%s") == len(update_params) == len(repo_module.UPGRADE_COLS)
+    assert update_params[-1] == "duck" and "id" not in update_params
+    assert calls[1][1] == ("duck",)
+
+
+def test_every_insert_has_one_placeholder_per_column():
+    for sql in repo_module.SQL.values():
+        assert sql["insert"].count("%s") == len(sql["cols"])
+        assert sql["update"].count("%s") == len(sql["cols"])

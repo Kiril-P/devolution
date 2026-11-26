@@ -9,11 +9,12 @@ interface Props {
   state: GameState;
   live: LiveSource;
   busy: boolean;
+  catalogOffline?: boolean;
   onBuy(upgradeId: string): void;
 }
 
 /** Upgrades as cards: available now, then next stage's as previews, then owned ones as chips. */
-export function Upgrades({ catalog, state, live, busy, onBuy }: Props) {
+export function Upgrades({ catalog, state, live, busy, catalogOffline = false, onBuy }: Props) {
   const { loc } = useDisplay(live);
   const owned = new Set(state.upgrades);
   const shop = catalog.upgrades
@@ -54,7 +55,8 @@ export function Upgrades({ catalog, state, live, busy, onBuy }: Props) {
               <button
                 type="button"
                 className="btn card__buy"
-                disabled={busy || !ready}
+                disabled={busy || catalogOffline || !ready}
+                title={catalogOffline ? "Catalog offline" : undefined}
                 onClick={() => onBuy(u.id)}
               >
                 <Icon name="loc" /> {formatNumber(u.cost_loc)}

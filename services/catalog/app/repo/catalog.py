@@ -2,6 +2,9 @@
 
 Unit tests replace this class with the in-memory fake in tests/fakes.py, which has the
 same methods. Connection failures and timeouts become `503 db_unavailable` (spec §3).
+
+Every query is a constant string: nothing in the SQL comes from a variable, values always
+go in as parameters (and Bandit B608, which CI runs, has nothing to flag).
 """
 
 from collections.abc import Iterator
@@ -23,12 +26,55 @@ UPGRADE_COLS = (
     "id", "name", "description", "category", "required_stage", "cost_loc",
     "effect", "target_tier", "value", "display_order",
 )  # fmt: skip
-# Fixed table and column names only; values always go in as parameters.
-TABLES = {
-    "tiers": (TIER_COLS, "display_order, id"),
-    "upgrades": (UPGRADE_COLS, "required_stage, display_order, id"),
-}
 DUPLICATE_KEY = 2627  # SQL Server: violation of PRIMARY KEY constraint
+
+_STAGE_SELECT = "SELECT number, name, description, cost FROM stages"
+_TIER_SELECT = (
+    "SELECT id, name, description, display_order, unlock_stage, home_stage,"
+    " base_cost, cost_growth, lps, wage, global_mult, max_quantity FROM tiers"
+)
+_UPGRADE_SELECT = (
+    "SELECT id, name, description, category, required_stage, cost_loc,"
+    " effect, target_tier, value, display_order FROM upgrades"
+)
+
+# The same five statements for each table. Parameters follow the column order above
+# (for UPDATE: every column except id, then the id).
+SQL = {
+    "tiers": {
+        "cols": TIER_COLS,
+        "list": _TIER_SELECT + " ORDER BY display_order, id",
+        "get": _TIER_SELECT + " WHERE id = %s",
+        "insert": (
+            "INSERT INTO tiers (id, name, description, display_order, unlock_stage,"
+            " home_stage, base_cost, cost_growth, lps, wage, global_mult, max_quantity)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        ),
+        "update": (
+            "UPDATE tiers SET name = %s, description = %s, display_order = %s,"
+            " unlock_stage = %s, home_stage = %s, base_cost = %s, cost_growth = %s,"
+            " lps = %s, wage = %s, global_mult = %s, max_quantity = %s,"
+            " updated_at = SYSUTCDATETIME() WHERE id = %s"
+        ),
+        "delete": "DELETE FROM tiers WHERE id = %s",
+    },
+    "upgrades": {
+        "cols": UPGRADE_COLS,
+        "list": _UPGRADE_SELECT + " ORDER BY required_stage, display_order, id",
+        "get": _UPGRADE_SELECT + " WHERE id = %s",
+        "insert": (
+            "INSERT INTO upgrades (id, name, description, category, required_stage,"
+            " cost_loc, effect, target_tier, value, display_order)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        ),
+        "update": (
+            "UPDATE upgrades SET name = %s, description = %s, category = %s,"
+            " required_stage = %s, cost_loc = %s, effect = %s, target_tier = %s,"
+            " value = %s, display_order = %s, updated_at = SYSUTCDATETIME() WHERE id = %s"
+        ),
+        "delete": "DELETE FROM upgrades WHERE id = %s",
+    },
+}
 
 
 def db_unavailable() -> ApiError:
@@ -38,6 +84,15 @@ def db_unavailable() -> ApiError:
 def _error_number(exc: Exception) -> int | None:
     """pymssql puts the SQL Server / DB-Lib error number first in `args`."""
     return exc.args[0] if exc.args and isinstance(exc.args[0], int) else None
+
+
+def _is_unavailable(exc: pymssql.Error) -> bool:
+    if isinstance(exc, pymssql.InterfaceError):
+        return True  # the connection is gone or was never made
+    if not isinstance(exc, pymssql.OperationalError):
+        return False
+    text = str(exc.args[1] if len(exc.args) > 1 else exc)
+    return is_transient_db_error(_error_number(exc), text)
 
 
 class SqlCatalogRepo:
@@ -59,7 +114,7 @@ class SqlCatalogRepo:
             # Only a lost connection or a paused Azure SQL is "waking up" (spec §3). Any
             # other server error is a bug, so it re-raises and becomes 500 `internal`:
             # the browser retries every 503, and retrying a bug never helps.
-            if isinstance(exc, pymssql.InterfaceError) or is_transient_db_error(_error_number(exc)):
+            if _is_unavailable(exc):
                 raise db_unavailable() from exc
             raise
         except BaseException:
@@ -71,12 +126,12 @@ class SqlCatalogRepo:
     # Stages: fixed rows 1-5, so only read and update.
     def list_stages(self) -> list[dict]:
         with self._cursor() as cur:
-            cur.execute(f"SELECT {', '.join(STAGE_COLS)} FROM stages ORDER BY number")
+            cur.execute(_STAGE_SELECT + " ORDER BY number")
             return cur.fetchall()
 
     def get_stage(self, number: int) -> dict | None:
         with self._cursor() as cur:
-            cur.execute(f"SELECT {', '.join(STAGE_COLS)} FROM stages WHERE number = %d", (number,))
+            cur.execute(_STAGE_SELECT + " WHERE number = %d", (number,))
             return cur.fetchone()
 
     def update_stage(self, number: int, data: dict) -> bool:
@@ -90,27 +145,21 @@ class SqlCatalogRepo:
 
     # Tiers and upgrades share the same four operations.
     def list_items(self, table: str) -> list[dict]:
-        cols, order = TABLES[table]
         with self._cursor() as cur:
-            cur.execute(f"SELECT {', '.join(cols)} FROM {table} ORDER BY {order}")
+            cur.execute(SQL[table]["list"])
             return cur.fetchall()
 
     def get_item(self, table: str, item_id: str) -> dict | None:
-        cols, _ = TABLES[table]
         with self._cursor() as cur:
-            cur.execute(f"SELECT {', '.join(cols)} FROM {table} WHERE id = %s", (item_id,))
+            cur.execute(SQL[table]["get"], (item_id,))
             return cur.fetchone()
 
     def create_item(self, table: str, data: dict) -> bool:
         """False when the id already exists."""
-        cols, _ = TABLES[table]
-        placeholders = ", ".join(["%s"] * len(cols))
+        sql = SQL[table]
         try:
             with self._cursor() as cur:
-                cur.execute(
-                    f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})",
-                    tuple(data[c] for c in cols),
-                )
+                cur.execute(sql["insert"], tuple(data[c] for c in sql["cols"]))
         except pymssql.IntegrityError as exc:
             if _error_number(exc) == DUPLICATE_KEY:
                 return False
@@ -118,16 +167,13 @@ class SqlCatalogRepo:
         return True
 
     def update_item(self, table: str, item_id: str, data: dict) -> bool:
-        cols = [c for c in TABLES[table][0] if c != "id"]
-        assignments = ", ".join(f"{c} = %s" for c in cols)
+        sql = SQL[table]
+        values = tuple(data[c] for c in sql["cols"] if c != "id")
         with self._cursor() as cur:
-            cur.execute(
-                f"UPDATE {table} SET {assignments}, updated_at = SYSUTCDATETIME() WHERE id = %s",
-                (*(data[c] for c in cols), item_id),
-            )
+            cur.execute(sql["update"], (*values, item_id))
             return cur.rowcount == 1
 
     def delete_item(self, table: str, item_id: str) -> bool:
         with self._cursor() as cur:
-            cur.execute(f"DELETE FROM {table} WHERE id = %s", (item_id,))
+            cur.execute(SQL[table]["delete"], (item_id,))
             return cur.rowcount == 1

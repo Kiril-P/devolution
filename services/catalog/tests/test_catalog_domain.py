@@ -158,9 +158,20 @@ def test_invalid_upgrade(change, fragment):
 
 
 def test_transient_db_errors():
-    assert all(is_transient_db_error(n) for n in (40613, 20002, 20003))
+    assert all(is_transient_db_error(n) for n in (40613, 20002, 20003, 20047, 1205))
     # Real bugs (INT overflow, truncated string) and unknown errors are not "waking up".
     assert not any(is_transient_db_error(n) for n in (8115, 2628, 2627, None))
+
+
+def test_transient_db_errors_found_in_the_message():
+    # A failed commit only has the number in its text.
+    assert is_transient_db_error(None, "Cannot commit transaction: (40613, b'paused')")
+    assert not is_transient_db_error(None, "Cannot commit transaction: (8115, b'overflow')")
+    # Connection-level failures carry the DB-Lib number inside the message.
+    text = "DB-Lib error message 20009, severity 9: Unable to connect"
+    assert is_transient_db_error(20009, text)
+    assert is_transient_db_error(None, text)
+    assert not is_transient_db_error(None, "Arithmetic overflow error")
 
 
 def test_nvarchar_length_counts_utf16_units():

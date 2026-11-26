@@ -4,6 +4,7 @@ import { compactCamera, COMPACT_MAX, desktopCamera } from "./app/camera";
 import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
+import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, MovingDay } from "./app/overlays";
 import { TABS, TabBody, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { Header } from "./components/Header";
@@ -238,20 +239,22 @@ export default function App() {
 /** Before the first game state: booting, or the servers are still waking up (spec §8). */
 function Connecting({ game }: { game: Game }) {
   const { connection } = game;
+  const status =
+    connection === "waking" ? (
+      <span role="status">Servers are waking up (≈30–60 s)…</span>
+    ) : connection === "offline" ? (
+      <span role="alert">The servers look offline. Still trying every 30 s.</span>
+    ) : (
+      <span>Booting the CRT…</span>
+    );
   return (
-    <main className="loading">
-      <h1>DEVOLUTION</h1>
-      {connection === "connecting" && <p>Booting the CRT…</p>}
-      {connection === "waking" && <p role="status">Servers are waking up (≈30–60 s)…</p>}
+    <BootScreen status={status}>
       {connection === "offline" && (
-        <>
-          <p role="alert">The servers look offline. Still trying every 30 s.</p>
-          <button type="button" className="btn" onClick={game.retry}>
-            Try again now
-          </button>
-        </>
+        <button type="button" className="btn" onClick={game.retry}>
+          Try again now
+        </button>
       )}
-      {game.notice && <p className="muted">{game.notice}</p>}
-    </main>
+      {game.notice && <p className="boot__notice">{game.notice}</p>}
+    </BootScreen>
   );
 }

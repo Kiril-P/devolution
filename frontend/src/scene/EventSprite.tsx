@@ -1,0 +1,106 @@
+import type { EventKind } from "../game/studio";
+
+// Random events in the room: a pizza box (Pizza Friday) or a ringing desk phone (Rush job).
+// Drawn here from character grids, one scene pixel per character, in the Night Shift palette.
+
+const COLORS: Record<string, string> = {
+  o: "#050a22", // outline (night-0)
+  b: "#c77a3a", // cardboard (amber-2)
+  l: "#f0a94a", // cardboard light (amber-3)
+  d: "#8a4a2a", // cardboard dark (amber-1)
+  r: "#e0564a", // print (red)
+  w: "#f3ead8", // ivory
+  p: "#202b44", // phone body (night-3)
+  q: "#33426e", // phone light (night-4)
+  c: "#7fe8e0", // lit button (cyan-3)
+  y: "#ffd98a", // ring (amber-4)
+};
+
+// prettier-ignore
+const PIZZA = [
+  "..oooooooooooooo..",
+  ".ollllllllllllllo.",
+  "olllllrrrrlllllllo",
+  "ollllrwwwwrllllllo",
+  "ollllrwrrwrllllllo",
+  "ollllrwwwwrllllllo",
+  "olllllrrrrlllllllo",
+  "obbbbbbbbbbbbbbbbo",
+  "obddddddddddddddbo",
+  ".oooooooooooooooo.",
+];
+
+// prettier-ignore
+const PHONE = [
+  "y..............y",
+  ".y..oooooooo..y.",
+  "...oqqqqqqqqo...",
+  "y.oqoooooooqqo.y",
+  "..oqo......oqo..",
+  "..oooppppppooo..",
+  "..oppcpcpcppppo.",
+  ".oppppppppppppo.",
+  ".oppcpcpcppppo..",
+  ".oppppppppppppo.",
+  ".oooooooooooooo.",
+];
+
+const SPRITES: Record<EventKind, string[]> = { pizza: PIZZA, rush: PHONE };
+
+export const EVENT_SIZE: Record<EventKind, { w: number; h: number }> = {
+  pizza: { w: PIZZA[0].length, h: PIZZA.length },
+  rush: { w: PHONE[0].length, h: PHONE.length },
+};
+
+function Pixels({ rows }: { rows: string[] }) {
+  return (
+    <svg
+      width={rows[0].length}
+      height={rows.length}
+      viewBox={`0 0 ${rows[0].length} ${rows.length}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      {rows.flatMap((row, y) =>
+        [...row].map((ch, x) =>
+          COLORS[ch] ? (
+            <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={COLORS[ch]} />
+          ) : null,
+        ),
+      )}
+    </svg>
+  );
+}
+
+/** A clickable event in the room. It bobs, and blinks in its last seconds. */
+export function EventSprite(props: {
+  kind: EventKind;
+  x: number;
+  y: number;
+  /** Seconds it stays; drives the "hurry" blink. */
+  expiresIn: number;
+  onClaim(): void;
+}) {
+  const label =
+    props.kind === "pizza"
+      ? "Pizza Friday! Click for 7× code for 77 s"
+      : "The phone is ringing: a rush job";
+  return (
+    <button
+      type="button"
+      className={`scene__event scene__event--${props.kind}`}
+      style={
+        {
+          left: props.x,
+          top: props.y,
+          "--hurry": `${Math.max(0, props.expiresIn - 4)}s`,
+        } as React.CSSProperties
+      }
+      onClick={props.onClaim}
+      aria-label={label}
+      title={label}
+    >
+      <Pixels rows={SPRITES[props.kind]} />
+    </button>
+  );
+}

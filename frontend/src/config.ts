@@ -8,6 +8,11 @@ export interface AppConfig {
    * default until progression has its game endpoints (#9, #10); then flip FALLBACK.
    */
   engine: Engine;
+  /**
+   * Local engine only: "contracts" (default) is the Release 2 prototype where cash comes
+   * from delivered jobs; "classic" bills every LoC like the services do.
+   */
+  rules: "classic" | "contracts";
 }
 
 declare global {
@@ -20,6 +25,7 @@ const FALLBACK: AppConfig = {
   progressionUrl: "http://localhost:8001",
   catalogUrl: "http://localhost:8002",
   engine: "local",
+  rules: "contracts",
 };
 
 /** Service URLs from public/config.js, loaded before the app (spec §8). */
@@ -32,6 +38,7 @@ export function getConfig(): AppConfig {
       fromWindow.engine === "http" || fromWindow.engine === "local"
         ? fromWindow.engine
         : FALLBACK.engine,
+    rules: fromWindow.rules === "classic" ? "classic" : FALLBACK.rules,
   };
 }
 

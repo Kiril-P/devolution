@@ -59,6 +59,20 @@ export class HttpGameApi implements GameApi {
     return this.post("expansions", { stage });
   }
 
+  // Contracts are a local-engine prototype (studio.ts); the services don't have them yet.
+  acceptContract(): Promise<GameState> {
+    return Promise.reject(notYet());
+  }
+  walkAway(): Promise<GameState> {
+    return Promise.reject(notYet());
+  }
+  dropContract(): Promise<GameState> {
+    return Promise.reject(notYet());
+  }
+  claimEvent(): Promise<GameState> {
+    return Promise.reject(notYet());
+  }
+
   reset() {
     remove(GAME_ID_KEY);
   }
@@ -155,4 +169,8 @@ function remove(key: string) {
   } catch {
     /* see above */
   }
+}
+
+function notYet() {
+  return new ApiError("not_supported", "Contracts aren't on the servers yet.", 501);
 }

@@ -6,12 +6,15 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, MovingDay } from "./app/overlays";
-import { TABS, TabBody, Tabs, Taskbar, Window, type Tab } from "./app/shell";
+import { useShipments } from "./app/shipments";
+import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
 import { Header } from "./components/Header";
+import { Pitch } from "./components/Pitch";
 import { PermitCard, StagePath } from "./components/Progress";
 import { TooltipLayer } from "./components/Tooltip";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
+import type { OfferView } from "./game/studio";
 import { useGame, type Game } from "./game/useGame";
 import { savePostcard } from "./scene/postcard";
 import { propRects } from "./scene/props";
@@ -22,7 +25,9 @@ export default function App() {
   const api = useMemo(() => createGameApi(getConfig()), []);
   const game = useGame(api);
   const { catalog, state } = game;
-  const [tab, setTab] = useState<Tab | null>("roster");
+  const [tab, setTab] = useState<Tab | null>("jobs");
+  const [pitch, setPitch] = useState<OfferView | null>(null);
+  const jobRef = useRef<HTMLButtonElement>(null);
   const [permit, setPermit] = useState(false);
   const cashRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -45,6 +50,24 @@ export default function App() {
   }, [stage, rectsKey, compact, viewport, dockOpen]);
 
   const fx = useClickEffects(state, camera, viewRef, cashRef);
+  const ship = useShipments(state, jobRef, cashRef);
+  const { claimEvent: apiClaim } = game;
+  const claimEvent = useCallback(
+    (id: string) => {
+      const kind = state?.studio?.event?.kind;
+      void apiClaim(id).then((ok) => {
+        if (!ok) return;
+        audio.play("milestone");
+        ship.show(
+          kind === "pizza"
+            ? { tone: "great", title: "Pizza Friday!", text: "Everyone writes 7× code for 77 s." }
+            : { tone: "info", title: "Rush job!", text: "4× pay on the board, 30 s to take it." },
+        );
+        if (kind === "rush") setTab("jobs");
+      });
+    },
+    [apiClaim, state?.studio?.event?.kind, ship],
+  );
   const { onClick } = fx;
   const { writeCode: countClick } = game;
   const writeCode = useCallback(() => {
@@ -60,7 +83,7 @@ export default function App() {
   // Space writes code, unless a button or field has focus.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
+      if (e.code !== "Space" || e.repeat || pitch) return;
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
@@ -68,12 +91,15 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode]);
+  }, [writeCode, pitch]);
 
   if (!catalog || !state || !camera) return <Connecting game={game} />;
 
   const stageName = catalog.stages.find((s) => s.number === state.stage)?.name ?? "";
-  const activeTab = compact ? (tab ?? "roster") : tab;
+  const tabs = tabsFor(state);
+  // Jobs only exists in contracts mode; anywhere else it falls back to the roster.
+  const known = (t: Tab | null) => (t && tabs.some((x) => x.id === t) ? t : t && "roster");
+  const activeTab = compact ? (known(tab) ?? tabs[0].id) : known(tab);
   const nextStage = catalog.stages.find((s) => s.number === state.stage + 1);
   const canBuild = Boolean(nextStage && state.cash >= nextStage.cost);
   const writeKey = (
@@ -110,6 +136,7 @@ export default function App() {
           lastBought={purchases.lastBought}
           commit={fx.commit}
           cheer={milestone?.id ?? 0}
+          onClaimEvent={state.studio ? claimEvent : undefined}
         />
         <div className="vignette" aria-hidden="true" />
       </div>
@@ -118,8 +145,10 @@ export default function App() {
         state={state}
         live={game.live}
         locPulse={fx.clicks}
-        cashPulse={fx.cashPulse}
+        cashPulse={fx.cashPulse + ship.pulse}
         cashRef={cashRef}
+        jobRef={jobRef}
+        onJobs={() => selectTab("jobs")}
       />
 
       {milestone?.visible && (
@@ -171,7 +200,7 @@ export default function App() {
             if (row && Math.abs(e.deltaY) > Math.abs(e.deltaX)) row.scrollLeft += e.deltaY;
           }}
         >
-          {compact && <Tabs tab={activeTab} onTab={selectTab} />}
+          {compact && <Tabs tab={activeTab} onTab={selectTab} tabs={tabs} />}
           {game.catalogOffline && (activeTab === "roster" || activeTab === "upgrades") && (
             <p className="offline-note" role="status">
               Catalog offline. Hiring, upgrades and building are paused; writing code still works.
@@ -184,6 +213,10 @@ export default function App() {
             game={game}
             onHire={purchases.hire}
             onBuy={purchases.buyUpgrade}
+            onPitch={(id) => {
+              const offer = state.studio?.board.find((o) => o.id === id);
+              if (offer) setPitch(offer);
+            }}
             onPostcard={() => void savePostcard(state, catalog, stageName)}
             onReset={() => {
               if (!window.confirm("Start over? Your company, staff and cash are gone for good."))
@@ -209,12 +242,35 @@ export default function App() {
           }}
           stage={state.stage}
           stageName={stageName}
+          tabs={tabs}
         >
           {writeKey}
         </Taskbar>
       )}
 
-      <Coins coins={fx.coins} />
+      <Coins coins={[...fx.coins, ...ship.coins]} />
+
+      {ship.flash && (
+        <div key={ship.flash.id} className={`ship ship--${ship.flash.tone}`} role="status">
+          <span className="ship__title">{ship.flash.title}</span>
+          <span>{ship.flash.text}</span>
+        </div>
+      )}
+
+      {pitch && (
+        <Pitch
+          offer={pitch}
+          onClose={() => setPitch(null)}
+          onDeal={(m) => {
+            setPitch(null);
+            void game.acceptContract(pitch.id, m);
+          }}
+          onWalk={() => {
+            setPitch(null);
+            void game.walkAway(pitch.id);
+          }}
+        />
+      )}
       {transition && <MovingDay stage={transition} stages={catalog.stages} scale={camera.scale} />}
 
       {game.connection !== "ok" ? (

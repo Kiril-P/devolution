@@ -18,6 +18,11 @@ export interface DisplayValues {
   cash: number;
   /** Seconds until payroll bounces, counting down locally. */
   payrollIn: number | null;
+  /** Contracts mode: LoC written into the active job so far, and seconds left on it. */
+  jobProgress: number | null;
+  jobDueIn: number | null;
+  /** Seconds of Pizza Friday left. */
+  pizzaIn: number | null;
 }
 
 /**
@@ -48,6 +53,10 @@ export interface Game {
   layOff(tierId: string): Promise<boolean>;
   buyUpgrade(upgradeId: string): Promise<boolean>;
   expand(stage: number): Promise<boolean>;
+  acceptContract(offerId: string, pitch?: number): Promise<boolean>;
+  walkAway(offerId: string): Promise<boolean>;
+  dropContract(): Promise<boolean>;
+  claimEvent(eventId: string): Promise<boolean>;
   /** Forget clicks not sent yet, before starting over. */
   discardClicks(): void;
 }
@@ -60,16 +69,31 @@ interface Received {
 /** The counters at time `now`: settled locally between server updates. */
 export function displayAt(live: LiveSource, now: number): DisplayValues {
   const { received, unconfirmed } = live;
-  if (!received) return { loc: 0, cash: 0, payrollIn: null };
+  if (!received)
+    return {
+      loc: 0,
+      cash: 0,
+      payrollIn: null,
+      jobProgress: null,
+      jobDueIn: null,
+      pizzaIn: null,
+    };
   const s = received.state;
   const elapsed = Math.max(0, (now - received.at) / 1000);
   const clickLoc = unconfirmed * s.loc_per_click;
   const runsOut = s.payroll_runs_out_in;
   const cash = runsOut !== null && elapsed >= runsOut ? 0 : s.cash + s.cash_per_second * elapsed;
+  const job = s.studio?.job ?? null;
   return {
     loc: s.loc + s.loc_per_second * elapsed + clickLoc,
-    cash: Math.max(0, cash) + clickLoc * s.billing_rate,
+    // In contracts mode a click is code, not money.
+    cash: Math.max(0, cash) + (s.studio ? 0 : clickLoc * s.billing_rate),
     payrollIn: runsOut === null ? null : Math.max(0, runsOut - elapsed),
+    jobProgress: job
+      ? Math.min(job.size, job.progress + s.loc_per_second * elapsed + clickLoc)
+      : null,
+    jobDueIn: job ? job.due_in - elapsed : null,
+    pizzaIn: s.studio?.pizza_in != null ? Math.max(0, s.studio.pizza_in - elapsed) : null,
   };
 }
 
@@ -198,10 +222,15 @@ export function useGame(api: GameApi): Game {
     };
   }, [flush]);
 
-  // When payroll runs out, ask the server for the quiet-quitting rates.
+  // When payroll runs out, ask the server for the quiet-quitting rates. In contracts mode,
+  // also reload whenever a job ships, a deadline passes or an event comes or goes.
   useEffect(() => {
-    const t = received?.state.payroll_runs_out_in;
-    if (t == null) return;
+    const s = received?.state;
+    const times = [s?.payroll_runs_out_in, s?.studio?.next_change_in].filter(
+      (x): x is number => typeof x === "number",
+    );
+    if (times.length === 0) return;
+    const t = Math.min(...times);
     const id = window.setTimeout(
       () => void enqueue(() => api.load()).then(accept, report),
       t * 1000 + 50,
@@ -257,6 +286,13 @@ export function useGame(api: GameApi): Game {
   );
   const buyUpgrade = useCallback((id: string) => act(() => api.buyUpgrade(id)), [act, api]);
   const expand = useCallback((stage: number) => act(() => api.expand(stage)), [act, api]);
+  const acceptContract = useCallback(
+    (id: string, pitch?: number) => act(() => api.acceptContract(id, pitch)),
+    [act, api],
+  );
+  const walkAway = useCallback((id: string) => act(() => api.walkAway(id)), [act, api]);
+  const dropContract = useCallback(() => act(() => api.dropContract()), [act, api]);
+  const claimEvent = useCallback((id: string) => act(() => api.claimEvent(id)), [act, api]);
   const discardClicks = useCallback(() => {
     unsentRef.current = 0;
     setUnconfirmed(0);
@@ -276,6 +312,10 @@ export function useGame(api: GameApi): Game {
     layOff,
     buyUpgrade,
     expand,
+    acceptContract,
+    walkAway,
+    dropContract,
+    claimEvent,
     discardClicks,
   };
 }

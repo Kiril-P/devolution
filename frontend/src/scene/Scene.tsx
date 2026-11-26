@@ -43,6 +43,7 @@ import {
   tvProps,
   type Purchase,
 } from "./props";
+import { EVENT_SIZE, EventSprite } from "./EventSprite";
 import { RoamingCat } from "./RoamingCat";
 import { Tv } from "./Tv";
 
@@ -64,6 +65,8 @@ interface Props {
   commit: { id: number; text: string } | null;
   /** Bumps on every milestone: the whole office hops. */
   cheer: number;
+  /** Contracts mode: click a random event (pizza box, ringing phone) while it's there. */
+  onClaimEvent?(id: string): void;
 }
 
 /**
@@ -443,6 +446,39 @@ export const Scene = memo(function Scene(props: Props) {
           y={bubble.y}
           text={bubble.text}
           bounds={[box.x0 + 4, box.x1 - 4]}
+        />
+      )}
+
+      {state.studio?.event &&
+        props.onClaimEvent &&
+        (() => {
+          const ev = state.studio.event;
+          const size = EVENT_SIZE[ev.kind];
+          const x = Math.round(box.x0 + 8 + ev.spot * Math.max(0, box.x1 - box.x0 - 16 - size.w));
+          // On the floor in front of the desks, but inside what the camera keeps in view.
+          const y = Math.min(desk.y + FOUNDER_DESK.h + 2, box.y1 - size.h);
+          const claim = props.onClaimEvent;
+          return (
+            <EventSprite
+              key={ev.id}
+              kind={ev.kind}
+              x={x}
+              y={y}
+              expiresIn={ev.expires_in}
+              onClaim={() => claim(ev.id)}
+            />
+          );
+        })()}
+      {state.studio?.pizza_in != null && (
+        <span
+          className="scene__pizza-glow"
+          style={{
+            left: desk.x - 8,
+            top: desk.y - 8,
+            width: FOUNDER_DESK.w + 16,
+            height: FOUNDER_DESK.h + 12,
+          }}
+          aria-hidden="true"
         />
       )}
 

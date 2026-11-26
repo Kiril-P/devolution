@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useMuted } from "../audio";
 import { Icon } from "../components/Icon";
+import { Jobs } from "../components/Jobs";
 import { Roster } from "../components/Roster";
 import { Settings, Stats } from "../components/Stats";
 import { Upgrades } from "../components/Upgrades";
@@ -10,9 +11,10 @@ import type { Game } from "../game/useGame";
 
 // The desktop around the scene: windows, tabs, the taskbar and its tray.
 
-export type Tab = "roster" | "upgrades" | "stats" | "settings";
+export type Tab = "jobs" | "roster" | "upgrades" | "stats" | "settings";
 
 export const TABS: { id: Tab; label: string; file: string }[] = [
+  { id: "jobs", label: "Jobs", file: "JOBS.EXE" },
   { id: "roster", label: "Roster", file: "ROSTER.EXE" },
   { id: "upgrades", label: "Upgrades", file: "UPGRADES.EXE" },
   { id: "stats", label: "Stats", file: "STATS.TXT" },
@@ -27,10 +29,22 @@ export function TabBody(props: {
   engine: "local" | "http";
   onHire(id: string): void;
   onBuy(id: string): void;
+  onPitch(offerId: string): void;
   onPostcard?: () => void;
   onReset?: () => void;
 }) {
   const { tab, catalog, state, game } = props;
+  if (tab === "jobs")
+    return (
+      <Jobs
+        state={state}
+        live={game.live}
+        busy={game.busy}
+        onTake={(id) => void game.acceptContract(id)}
+        onPitch={props.onPitch}
+        onDrop={() => void game.dropContract()}
+      />
+    );
   if (tab === "roster")
     return (
       <Roster
@@ -92,10 +106,16 @@ export function Window(props: {
   );
 }
 
-export function Tabs({ tab, onTab }: { tab: Tab; onTab(t: Tab): void }) {
+/** The tabs this game has: Jobs only in contracts mode. */
+export function tabsFor(state: GameState) {
+  return TABS.filter((t) => t.id !== "jobs" || state.studio);
+}
+
+export function Tabs(props: { tab: Tab; onTab(t: Tab): void; tabs?: typeof TABS }) {
+  const { tab, onTab } = props;
   return (
     <div className="tabs" role="tablist">
-      {TABS.map((t) => (
+      {(props.tabs ?? TABS).map((t) => (
         <button
           key={t.id}
           type="button"
@@ -112,6 +132,7 @@ export function Tabs({ tab, onTab }: { tab: Tab; onTab(t: Tab): void }) {
 }
 
 export const TAB_ICONS: Record<Tab, string> = {
+  jobs: "desk",
   roster: "roster",
   upgrades: "upgrades",
   stats: "stats",
@@ -127,6 +148,7 @@ export function Taskbar(props: {
   onPermit(): void;
   stage: number;
   stageName: string;
+  tabs?: typeof TABS;
   children: ReactNode;
 }) {
   const clock = useClock();
@@ -137,7 +159,7 @@ export function Taskbar(props: {
         DEVOLUTION
       </span>
       <span className="taskbar__items">
-        {TABS.map((t) => (
+        {(props.tabs ?? TABS).map((t) => (
           <button
             key={t.id}
             type="button"

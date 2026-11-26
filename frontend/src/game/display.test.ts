@@ -8,6 +8,9 @@ describe("displayAt", () => {
       loc: 0,
       cash: 0,
       payrollIn: null,
+      jobProgress: null,
+      jobDueIn: null,
+      pizzaIn: null,
     });
   });
 

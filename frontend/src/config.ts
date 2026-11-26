@@ -4,8 +4,9 @@ export interface AppConfig {
   progressionUrl: string;
   catalogUrl: string;
   /**
-   * "http" talks to the services; "local" runs the rules in the browser. Local stays the
-   * default until progression has its game endpoints (#9, #10); then flip FALLBACK.
+   * "http" talks to the services; "local" runs the rules in the browser. Deployments set
+   * it in public/config.js (CD and compose use "http"; set "local" there to work on the UI
+   * without the backend). Without a config, e.g. in tests, the game runs locally.
    */
   engine: Engine;
   /**

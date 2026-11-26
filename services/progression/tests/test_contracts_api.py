@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
+from app.domain import studio as st
 from app.domain.economy import OwnedTier
 from app.main import create_app
 from tests.fakes import FakeCatalog, FakeClock, MemoryGameStore
@@ -22,6 +23,17 @@ def env():
         catalog=FakeCatalog(),
     )
     return TestClient(app, raise_server_exceptions=False), store, clock
+
+
+FIXED_ID = "6c1d2e3f-0000-4000-8000-00000000c0de"
+
+
+def fixed_game(store, clock) -> str:
+    """A contracts game with a known id: offers and events are rolled from the id, so a
+    random one would change the board and the events from run to run."""
+    sg = st.new_studio_game(FIXED_ID, clock())
+    store.create(replace(sg.game, studio=sg.studio))
+    return FIXED_ID
 
 
 def contracts_game(client) -> str:
@@ -51,7 +63,7 @@ def test_a_contracts_game_starts_with_a_board(env):
 
 def test_take_a_job_ship_it_and_reload(env):
     client, store, clock = env
-    gid = contracts_game(client)
+    gid = fixed_game(store, clock)
     body = client.post(f"/games/{gid}/contracts", json={"offer_id": "j1"}).json()
     assert body["studio"]["job"]["id"] == "j1"
     clock.advance(5)
@@ -67,24 +79,24 @@ def test_take_a_job_ship_it_and_reload(env):
 
 def test_every_contracts_action(env):
     client, store, clock = env
-    gid = contracts_game(client)
+    gid = fixed_game(store, clock)
     g = store.games[gid]
     # A small team so events and jobs move on their own.
     store.games[gid] = replace(g, stage=3, cash=500.0, tiers={"intern": OwnedTier("I", 3, 1, 0, 2)})
-    assert client.post(f"/games/{gid}/contracts", json={"offer_id": "j2"}).status_code == 200
-    assert client.post(f"/games/{gid}/focus", json={"job_id": "j2"}).status_code == 200
-    review = client.post(f"/games/{gid}/reviews", json={"job_id": "j2", "spotted": 2, "missed": 0})
+    assert client.post(f"/games/{gid}/contracts", json={"offer_id": "j3"}).status_code == 200
+    assert client.post(f"/games/{gid}/focus", json={"job_id": "j3"}).status_code == 200
+    review = client.post(f"/games/{gid}/reviews", json={"job_id": "j3", "spotted": 2, "missed": 0})
     assert review.json()["studio"]["jobs"][0]["reviewed"] is True
-    again = client.post(f"/games/{gid}/reviews", json={"job_id": "j2", "spotted": 2, "missed": 0})
+    again = client.post(f"/games/{gid}/reviews", json={"job_id": "j3", "spotted": 2, "missed": 0})
     assert (again.status_code, again.json()["error"]) == (409, "already_reviewed")
-    walked = client.post(f"/games/{gid}/walkaways", json={"offer_id": "j3"}).json()
+    walked = client.post(f"/games/{gid}/walkaways", json={"offer_id": "j1"}).json()
     assert walked["studio"]["deliveries"][-1]["outcome"] == "walked"
     dropped = client.post(f"/games/{gid}/drops").json()
     assert dropped["studio"]["jobs"] == [] and dropped["studio"]["deliveries"][-1]["rep"] == -1
     locked = client.put(f"/games/{gid}/autopilot", json={"on": True})
     assert (locked.status_code, locked.json()["error"]) == (409, "autopilot_locked")
     assert client.put(f"/games/{gid}/autopilot", json={"on": False}).status_code == 200
-    # The first event (always pizza) comes after 75 s.
+    # The first event comes after 75 s (pizza, for this game id).
     clock.advance(80)
     ev = client.get(f"/games/{gid}").json()["studio"]["event"]
     assert ev["kind"] == "pizza"
@@ -171,8 +183,8 @@ def test_an_unknown_game_is_404(env):
 
 
 def test_two_accepts_at_once_fill_one_slot(env):
-    client, _, _ = env
-    gid = contracts_game(client)
+    client, store, clock = env
+    gid = fixed_game(store, clock)
     barrier = threading.Barrier(2)
     codes: list[int] = []
 
@@ -182,9 +194,10 @@ def test_two_accepts_at_once_fill_one_slot(env):
             client.post(f"/games/{gid}/contracts", json={"offer_id": offer_id}).status_code
         )
 
-    threads = [threading.Thread(target=accept, args=(o,)) for o in ("j1", "j2")]
+    threads = [threading.Thread(target=accept, args=(o,)) for o in ("j1", "j3")]
     for t in threads:
         t.start()
     for t in threads:
         t.join(10)
     assert sorted(codes) == [200, 409]
+    assert len(store.games[gid].studio["jobs"]) == 1

@@ -166,9 +166,7 @@ describe("App", () => {
     fireEvent.click(await professorSays());
     fireEvent.click(await professorSays());
     // He walks out (at once, with reduced motion).
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull(),
-    );
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull());
     expect(document.querySelector(".scene__prof")).toBeNull();
     unmount();
     render(<App />);

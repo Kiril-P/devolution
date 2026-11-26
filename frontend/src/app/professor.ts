@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GameState } from "../game/types";
 
-// The Professor (Borja in the game): hands out an impossible assignment when a game starts, then drops by
-// to taunt you at every new location and a few big milestones. What has been said is
+// The Professor, called Borja in the game: hands out an impossible assignment when a game
+// starts, then drops by to taunt you at every new location and a few big milestones. What has been said is
 // remembered per game in localStorage, so a reload never replays it.
 
 export const PROFESSOR_KEY = "devolution.professor.v1";

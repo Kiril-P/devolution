@@ -17,6 +17,8 @@ export interface ProfessorTalk {
   next(): void;
   /** During the tutorial: jump to the assignment. */
   skip?: () => void;
+  /** He has walked in and starts talking. */
+  arrived(): void;
   /** He's out of the room. */
   done(): void;
 }
@@ -75,10 +77,14 @@ export function WalkingProfessor(props: {
     };
   }, [walk.id, walk.phase, x, from, ms, done]);
 
-  // A knock when he starts talking; silent while muted.
+  // Once he stands still: tell the game (so clicks and Space now move him on), and a
+  // knock, which is silent while muted.
+  const { arrived } = talk;
   useEffect(() => {
-    if (walk.phase === "talk") audio.play("ring");
-  }, [walk.phase, walk.id]);
+    if (walk.phase !== "talk") return;
+    arrived();
+    audio.play("ring");
+  }, [walk.phase, walk.id, arrived]);
 
   const talking = walk.phase === "talk";
   const src = art.asset("fx/professor.png");

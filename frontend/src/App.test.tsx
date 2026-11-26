@@ -174,6 +174,18 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
   });
 
+  it("lets Space write code while he walks in, and only moves him on once he talks", async () => {
+    render(<App />);
+    await screen.findByText("The Basement");
+    await vi.waitFor(() => expect(document.querySelector(".scene__prof")).not.toBeNull());
+    // Mashing Space during the walk-in writes code and skips nothing.
+    for (let i = 0; i < 5; i++) fireEvent.keyDown(document.body, { code: "Space" });
+    expect(screen.queryByRole("button", { name: /^borja:/i })).toBeNull();
+    const bubble = await professorSays({ timeout: 5000 });
+    expect(bubble.textContent).toMatch(/crash course/i);
+    expect(bubble.textContent).toMatch(/1\/9/);
+  });
+
   it("keeps the professor out of moving day", async () => {
     reducedMotion();
     const game = { ...newGame("t", Date.now()), cash: 600 };

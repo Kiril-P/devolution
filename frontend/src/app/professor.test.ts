@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newGame, toGameState } from "../game/economy";
 import type { GameState } from "../game/types";
@@ -93,12 +94,32 @@ describe("dueBeat", () => {
   });
 });
 
+/** useProfessor plus what the scene does: he has walked in as soon as a visit opens. */
+function useWalkedIn(s: GameState, blocked: boolean, everyMs: number | null) {
+  const p = useProfessor(s, blocked, { everyMs, random: () => 0 });
+  useEffect(() => {
+    p?.arrived();
+  }, [p]);
+  return p;
+}
+
 describe("useProfessor", () => {
   const hook = (s: GameState, blocked = false, everyMs: number | null = 60_000) =>
-    renderHook(
-      ({ s, b }: { s: GameState; b: boolean }) => useProfessor(s, b, { everyMs, random: () => 0 }),
-      { initialProps: { s, b: blocked } },
-    );
+    renderHook(({ s, b }: { s: GameState; b: boolean }) => useWalkedIn(s, b, everyMs), {
+      initialProps: { s, b: blocked },
+    });
+
+  it("ignores next() and skip() until he has walked in", () => {
+    const { result } = renderHook(() => useProfessor(fresh(), false, { everyMs: null }));
+    act(() => result.current!.next());
+    act(() => result.current!.skip!());
+    expect(result.current?.line).toBe(0);
+    expect(result.current?.talking).toBe(false);
+    act(() => result.current!.arrived());
+    expect(result.current?.talking).toBe(true);
+    act(() => result.current!.next());
+    expect(result.current?.line).toBe(1);
+  });
 
   /** Clicks through every line, then lets him walk out. */
   const finish = (r: { current: ReturnType<typeof useProfessor> }) => {
@@ -181,10 +202,9 @@ describe("unprompted visits", () => {
   afterEach(() => vi.useRealTimers());
 
   const hook = (everyMs: number | null) =>
-    renderHook(
-      ({ s, b }: { s: GameState; b: boolean }) => useProfessor(s, b, { everyMs, random: () => 0 }),
-      { initialProps: { s: fresh(), b: false } },
-    );
+    renderHook(({ s, b }: { s: GameState; b: boolean }) => useWalkedIn(s, b, everyMs), {
+      initialProps: { s: fresh(), b: false },
+    });
 
   it("drops in after a few minutes of play, then waits again", () => {
     const { result } = hook(null);

@@ -183,6 +183,8 @@ interface Open {
   /** Saved when the visit ends; null for an unprompted visit (nothing to remember). */
   seen: string[] | null;
   line: number;
+  /** Standing in the room and talking (the scene says when he has walked in). */
+  talking: boolean;
   /** Said his piece and is walking out. */
   leaving: boolean;
 }
@@ -213,7 +215,7 @@ export function useProfessor(
     const due = dueBeat(reachedBeats(state), mem.seen);
     if (due) {
       const beat = due.beat.id === "intro" ? introBeat(state) : due.beat;
-      setOpen({ game: gameId, ...beat, seen: due.seen, line: 0, leaving: false });
+      setOpen({ game: gameId, ...beat, seen: due.seen, line: 0, talking: false, leaving: false });
     } else if (drops.due) {
       setDrops({ ...drops, due: false, n: drops.n + 1 });
       setOpen({
@@ -223,6 +225,7 @@ export function useProfessor(
         lines: DROP_INS[(first + drops.n) % DROP_INS.length],
         seen: null,
         line: 0,
+        talking: false,
         leaving: false,
       });
     }
@@ -243,7 +246,8 @@ export function useProfessor(
   }, [idle, everyMs, random, drops.retry]);
 
   const next = useCallback(() => {
-    if (!open || open.leaving) return;
+    // Nothing to move on from until he has walked in and started talking.
+    if (!open || !open.talking || open.leaving) return;
     if (open.line + 1 < open.lines.length) {
       setOpen({ ...open, line: open.line + 1 });
       return;
@@ -256,8 +260,12 @@ export function useProfessor(
     setOpen({ ...open, leaving: true });
   }, [open]);
   const done = useCallback(() => setOpen(null), []);
+  const arrived = useCallback(
+    () => setOpen((o) => (o && !o.talking ? { ...o, talking: true } : o)),
+    [],
+  );
   const skip = useCallback(() => {
-    if (open?.skipTo !== undefined && open.line < open.skipTo)
+    if (open?.talking && open.skipTo !== undefined && open.line < open.skipTo)
       setOpen({ ...open, line: open.skipTo });
   }, [open]);
 
@@ -272,13 +280,16 @@ export function useProfessor(
         line: active.line,
         count: active.lines.length,
         leaving: active.leaving,
+        /** In the room and talking: only then do clicks and Space move him on. */
+        talking: active.talking && !active.leaving,
         /** What this line is about, for the highlight. */
         focus: active.leaving ? null : (active.focus?.[active.line] ?? null),
         /** Only during the tour: jump straight to the assignment. */
         skip: active.skipTo !== undefined && active.line < active.skipTo ? skip : undefined,
         next,
+        arrived,
         done,
       },
-    [active, next, done, skip],
+    [active, next, arrived, done, skip],
   );
 }

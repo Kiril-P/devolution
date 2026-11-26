@@ -117,7 +117,7 @@ export default function App() {
     everyMs: dropEvery,
   });
   // While he talks (not while he walks out), Space moves him on to his next line.
-  const nextLine = professor && !professor.leaving ? professor.next : undefined;
+  const nextLine = professor?.talking ? professor.next : undefined;
   const { onClick } = fx;
   const { writeCode: countClick } = game;
   // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.

@@ -59,6 +59,26 @@ def test_settle_never_goes_backwards():
     assert back.game.last_settled_at == T0
 
 
+def test_more_than_8_h_away_catches_the_board_and_events_up_to_now():
+    sg = st.new_studio_game("g1", T0)
+    sg = st.accept_offer(sg, "j1", 1, T0)
+    now = at(20 * 3600)
+    after = st.settle_studio(sg, now)
+    now_ms = st.to_ms(now)
+    assert after.game.last_settled_at == now
+    assert len([o for o in after.studio["board"] if not o["rush"]]) == st.BOARD_SIZE
+    assert all(o["expires_at"] > now_ms for o in after.studio["board"])
+    assert after.studio["next_event_at"] > now_ms
+    assert after.studio["event"]["expires_at"] > now_ms
+    view = st.studio_state(after)["studio"]
+    assert all(o["expires_in"] > 0 for o in view["board"])
+    # An offer the player sees (and has the stars for) can be taken in the next request.
+    offer = next(o["id"] for o in view["board"] if not o["locked"])
+    later = now + timedelta(seconds=1)
+    again = st.drop_job(st.settle_studio(after, later), later)  # free the only slot
+    st.accept_offer(again, offer, 1, later)
+
+
 def test_clicks_ship_the_first_job_early_with_a_tip():
     sg = st.new_studio_game("g1", T0)
     sg = st.accept_offer(sg, "j1", 1, T0)

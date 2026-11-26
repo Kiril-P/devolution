@@ -726,6 +726,10 @@ export function settleStudio(game: StudioGame, now: number): StudioGame {
     t = next;
     g = happen(g, t);
   }
+  // Away longer than the cap: the work stopped at `end`, but the board and the events
+  // live in real time, so catch them up to now (expired offers go, the board refills, an
+  // overdue event comes). Otherwise the player comes back to offers that are already gone.
+  if (now > end) g = happen(g, now);
   return { ...g, last_settled_at: Math.max(now, start) };
 }
 

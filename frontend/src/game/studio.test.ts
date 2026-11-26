@@ -98,6 +98,21 @@ describe("studio: jobs", () => {
     expect(steps.studio.seq).toBe(once.studio.seq);
   });
 
+  it("catches the board and events up to now after more than 8 h away", () => {
+    const g0 = st.acceptOffer(withStaff("junior-dev", 3, 50), "j2", 1, T0);
+    const now = T0 + 20 * 3600_000;
+    const g = st.settleStudio(g0, now);
+    expect(g.last_settled_at).toBe(now);
+    expect(g.studio.board.filter((o) => !o.rush)).toHaveLength(st.BOARD_SIZE);
+    for (const o of g.studio.board) expect(o.expires_at).toBeGreaterThan(now);
+    expect(g.studio.next_event_at).toBeGreaterThan(now);
+    expect(g.studio.event?.expires_at).toBeGreaterThan(now);
+    // An offer the player sees (and has the stars for) can be taken in the next request.
+    const open = g.studio.board.find((o) => o.min_stars <= st.starsOf(g.studio.rep))!;
+    const again = st.settleStudio(g, now + 1000);
+    expect(() => st.acceptOffer(again, open.id, 1, now + 1000)).not.toThrow();
+  });
+
   it("pays half and costs reputation when late", () => {
     let g = st.newStudioGame("g", T0);
     g = { ...g, studio: { ...g.studio, rep: 5 } };

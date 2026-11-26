@@ -677,11 +677,40 @@
   font: 8px / 9px var(--font-label);
   color: var(--night-1);
   text-align: left;
-  cursor: pointer;
   animation: prof-bubble 160ms steps(2) both;
 }
 
-.scene__profbubble:focus-visible {
+.scene__profbubble-main {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.scene__profbubble-skip {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--dusk-2);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.scene__profbubble-skip:hover {
+  color: var(--wine-2);
+}
+
+.scene__profbubble-main:focus-visible,
+.scene__profbubble-skip:focus-visible {
   outline: 1px solid var(--amber-3);
   outline-offset: 1px;
 }
@@ -716,7 +745,32 @@
   }
 }
 
+/* The tutorial points at what it talks about (App sets data-tour on .game). */
+.game[data-tour="jobs"] .taskbar__item--jobs,
+.game[data-tour="roster"] .taskbar__item--roster,
+.game[data-tour="upgrades"] .taskbar__item--upgrades,
+.game[data-tour="build"] .taskbar__item--build,
+.game[data-tour="write"] .key-write {
+  outline: calc(var(--px) * 1) solid var(--amber-3);
+  outline-offset: calc(var(--px) * 1);
+  animation: tour-pulse 0.8s steps(2) infinite;
+}
+
+/* The desk is inside the scaled scene, so its outline is in scene pixels. */
+.game[data-tour="write"] .scene__founder {
+  outline: 1px solid var(--amber-3);
+  outline-offset: 1px;
+  animation: tour-pulse 0.8s steps(2) infinite;
+}
+
+@keyframes tour-pulse {
+  50% {
+    outline-color: var(--amber-4);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .game[data-tour] *,
   .scene__prof-sprite--talk,
   .scene__profbubble {
     animation: none;

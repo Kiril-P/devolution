@@ -11,9 +11,20 @@ export interface Beat {
   id: string;
   title: string;
   lines: string[];
+  /** Per line, the part of the screen it talks about (highlighted by App), if any. */
+  focus?: (Focus | null)[];
+  /** Where the tutorial ends and the assignment starts: Skip jumps here. */
+  skipTo?: number;
 }
 
+export type Focus = "jobs" | "write" | "roster" | "upgrades" | "build";
+
 const TITLE = "The Professor";
+
+const TASK = [
+  "One hexillion lines of code should do it. That's 10^21. Start typing.",
+  "Yes, Turing proved it can't be done. Due Friday anyway. Don't be late.",
+];
 
 const INTRO: Beat = {
   id: "intro",
@@ -21,10 +32,46 @@ const INTRO: Beat = {
   lines: [
     "Ah, my new student. A basement? How... character-building.",
     "Your assignment: a universal Halting Problem detector.",
-    "One hexillion lines of code should do it. That's 10^21. Start typing.",
-    "Yes, Turing proved it can't be done. Due Friday anyway. Don't be late.",
+    ...TASK,
   ],
 };
+
+/** The tutorial, for contracts mode (a job board) or classic billing. */
+const TOUR: Record<"contracts" | "classic", [string, Focus | null][]> = {
+  contracts: [
+    ["Ah, my new student. Crash course first. Take a job from the Jobs board.", "jobs"],
+    ["Click the desk or press Space to write it. It only pays once it ships.", "write"],
+  ],
+  classic: [
+    ["Ah, my new student. Crash course first. Click the desk or press Space.", "write"],
+    ["Every line you write bills as cash. Cash is the point. Of the game.", "write"],
+  ],
+};
+const TOUR_REST: [string, Focus | null][] = [
+  ["Hire staff in Roster. They code while you nap, and want wages every second.", "roster"],
+  ["Hit $0 and payroll bounces. Then they quietly quit. Relatable.", "roster"],
+  ["Spare lines of code buy Upgrades. Spend them, don't frame them.", "upgrades"],
+  ["Save up and Build to move somewhere less... damp.", "build"],
+];
+
+/**
+ * The intro for this game. A brand-new game gets the tour of the controls first (which
+ * Skip jumps over); an old save that never met him gets only the assignment.
+ */
+export function introBeat(s: GameState): Beat {
+  if (s.total_loc_earned > 0 || s.stage > 1) return INTRO;
+  const tour = [...TOUR[s.studio ? "contracts" : "classic"], ...TOUR_REST];
+  return {
+    ...INTRO,
+    lines: [
+      ...tour.map(([line]) => line),
+      "Now, your actual assignment: a universal Halting Problem detector.",
+      ...TASK,
+    ],
+    focus: tour.map(([, f]) => f),
+    skipTo: tour.length,
+  };
+}
 
 const STAGES: Record<number, string[]> = {
   2: ["A garage. How very Silicon Valley.", "The oil stains are the best-documented thing here."],
@@ -131,6 +178,8 @@ interface Open {
   id: string;
   title: string;
   lines: string[];
+  focus?: (Focus | null)[];
+  skipTo?: number;
   /** Saved when the visit ends; null for an unprompted visit (nothing to remember). */
   seen: string[] | null;
   line: number;
@@ -162,8 +211,10 @@ export function useProfessor(
     setMem({ game: gameId, seen: gameId ? loadSeen(gameId) : null });
   } else if (state && gameId && !blocked && !open) {
     const due = dueBeat(reachedBeats(state), mem.seen);
-    if (due) setOpen({ game: gameId, ...due.beat, seen: due.seen, line: 0, leaving: false });
-    else if (drops.due) {
+    if (due) {
+      const beat = due.beat.id === "intro" ? introBeat(state) : due.beat;
+      setOpen({ game: gameId, ...beat, seen: due.seen, line: 0, leaving: false });
+    } else if (drops.due) {
       setDrops({ ...drops, due: false, n: drops.n + 1 });
       setOpen({
         game: gameId,
@@ -205,6 +256,10 @@ export function useProfessor(
     setOpen({ ...open, leaving: true });
   }, [open]);
   const done = useCallback(() => setOpen(null), []);
+  const skip = useCallback(() => {
+    if (open?.skipTo !== undefined && open.line < open.skipTo)
+      setOpen({ ...open, line: open.skipTo });
+  }, [open]);
 
   const active = open && open.game === gameId ? open : null;
   // One object per line, so the memoised scene re-renders only when he says something.
@@ -217,9 +272,13 @@ export function useProfessor(
         line: active.line,
         count: active.lines.length,
         leaving: active.leaving,
+        /** What this line is about, for the highlight. */
+        focus: active.leaving ? null : (active.focus?.[active.line] ?? null),
+        /** Only during the tour: jump straight to the assignment. */
+        skip: active.skipTo !== undefined && active.line < active.skipTo ? skip : undefined,
         next,
         done,
       },
-    [active, next, done],
+    [active, next, done, skip],
   );
 }

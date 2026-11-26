@@ -15,6 +15,8 @@ export interface ProfessorTalk {
   /** Said his piece: he turns round and walks out. */
   leaving: boolean;
   next(): void;
+  /** During the tutorial: jump to the assignment. */
+  skip?: () => void;
   /** He's out of the room. */
   done(): void;
 }
@@ -107,24 +109,40 @@ export function WalkingProfessor(props: {
         />
       </span>
       {talking && (
-        <button
-          type="button"
+        <div
           key={`${talk.id}-${talk.line}`}
           className="scene__profbubble"
           style={{ left, top: y - 4, width: BUBBLE_W }}
-          aria-label={`${talk.title}: ${talk.text} (continue)`}
-          onClick={() => {
-            audio.play("tick");
-            talk.next();
-          }}
         >
-          <span className="scene__profbubble-name">{talk.title}</span>
-          <span className="scene__profbubble-text">{talk.text}</span>
-          <span className="scene__profbubble-more">
-            {talk.line + 1}/{talk.count} ▸
-          </span>
+          <button
+            type="button"
+            className="scene__profbubble-main"
+            aria-label={`${talk.title}: ${talk.text} (continue)`}
+            onClick={() => {
+              audio.play("tick");
+              talk.next();
+            }}
+          >
+            <span className="scene__profbubble-name">{talk.title}</span>
+            <span className="scene__profbubble-text">{talk.text}</span>
+            <span className="scene__profbubble-more">
+              {talk.line + 1}/{talk.count} ▸
+            </span>
+          </button>
+          {talk.skip && (
+            <button
+              type="button"
+              className="scene__profbubble-skip"
+              onClick={() => {
+                audio.play("tick");
+                talk.skip?.();
+              }}
+            >
+              Skip
+            </button>
+          )}
           <span className="scene__profbubble-tail" style={{ left: Math.round(x + W / 2 - left) }} />
-        </button>
+        </div>
       )}
     </>
   );

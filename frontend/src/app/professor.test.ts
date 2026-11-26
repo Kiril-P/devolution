@@ -106,18 +106,38 @@ describe("useProfessor", () => {
     if (r.current) act(() => r.current!.done());
   };
 
-  it("walks through the intro line by line and remembers it", () => {
+  it("tours a new game's controls, then gives the assignment, and remembers it", () => {
     const { result } = hook(fresh());
-    expect(result.current?.text).toMatch(/new student/);
-    expect(result.current?.count).toBe(4);
+    expect(result.current?.text).toMatch(/crash course/i);
+    expect(result.current?.focus).toBe(fresh().studio ? "jobs" : "write");
     expect(result.current?.leaving).toBe(false);
-    act(() => result.current!.next());
+    const seen: (string | null)[] = [];
+    while (result.current?.skip) {
+      seen.push(result.current.focus);
+      act(() => result.current!.next());
+    }
+    expect(seen).toContain("roster");
+    expect(seen).toContain("upgrades");
+    expect(seen.at(-1)).toBe("build");
     expect(result.current?.text).toMatch(/universal Halting Problem detector/);
-    act(() => result.current!.next());
-    expect(result.current?.text).toMatch(/hexillion/);
+    expect(result.current?.focus).toBeNull();
     finish(result);
     expect(result.current).toBeNull();
     expect(loadSeen("g1")).toEqual(["intro"]);
+  });
+
+  it("skips the tour straight to the assignment", () => {
+    const { result } = hook(fresh());
+    act(() => result.current!.skip!());
+    expect(result.current?.text).toMatch(/universal Halting Problem detector/);
+    expect(result.current?.skip).toBeUndefined();
+  });
+
+  it("gives an old save the assignment without the tour", () => {
+    const { result } = hook(fresh({ total_loc_earned: 500 }));
+    expect(result.current?.text).toMatch(/character-building/);
+    expect(result.current?.skip).toBeUndefined();
+    expect(result.current?.count).toBe(4);
   });
 
   it("does not replay after a reload", () => {

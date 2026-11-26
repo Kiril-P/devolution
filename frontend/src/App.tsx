@@ -177,7 +177,11 @@ export default function App() {
   ].join(" ");
 
   return (
-    <div className={gameCls} style={{ "--px": `${camera.ui}px` } as CSSProperties}>
+    <div
+      className={gameCls}
+      style={{ "--px": `${camera.ui}px` } as CSSProperties}
+      data-tour={professor?.focus ?? undefined}
+    >
       <div
         className="stage-view"
         ref={viewRef}

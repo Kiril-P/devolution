@@ -133,9 +133,15 @@ describe("App", () => {
   it("opens with the professor's assignment, once per game", async () => {
     reducedMotion();
     const { unmount } = render(<App />);
-    expect((await professorSays()).textContent).toMatch(/new student/);
+    expect((await professorSays()).textContent).toMatch(/crash course/i);
+    // The tour points at the Jobs board first.
+    expect(document.querySelector(".game")?.getAttribute("data-tour")).toBe("jobs");
     fireEvent.click(await professorSays());
+    expect(document.querySelector(".game")?.getAttribute("data-tour")).toBe("write");
+    // Skip jumps to the assignment.
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect((await professorSays()).textContent).toMatch(/Halting Problem detector/);
+    expect(document.querySelector(".game")?.hasAttribute("data-tour")).toBe(false);
     // Space moves him on too, instead of writing code.
     fireEvent.keyDown(document.body, { code: "Space" });
     expect((await professorSays()).textContent).toMatch(/hexillion/);

@@ -1,4 +1,4 @@
-import { formatCents, formatMoney, formatRate } from "../format";
+import { formatCents, formatMoney, formatRate, formatShortMoney } from "../format";
 import { QUIET_QUITTING_FACTOR, hirePrice } from "../game/economy";
 import type { Catalog, GameState, StaffRow, Tier } from "../game/types";
 import { useDisplay, type LiveSource } from "../game/useGame";
@@ -121,7 +121,7 @@ function TierCard(props: {
       <span className="card__rates">
         <span className="loc">{formatRate(staff?.loc_per_second ?? 0)}/s</span>
         <span className={tier.wage > 0 ? "money" : "muted"}>
-          −{formatCents(staff?.wages_per_second ?? 0)}/s
+          −{formatShortMoney(staff?.wages_per_second ?? 0)}/s
         </span>
       </span>
       <button

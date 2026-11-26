@@ -5,7 +5,7 @@ import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
-import { Coins, Confetti, MovingDay } from "./app/overlays";
+import { Coins, Confetti, MovingDay, WhileAway } from "./app/overlays";
 import { useShipments } from "./app/shipments";
 import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
 import { CodeReview } from "./components/CodeReview";
@@ -131,10 +131,11 @@ export default function App() {
     setTab(t);
   }, []);
 
-  // Space writes code, unless a button or field has focus.
+  // Space writes code unless a control has focus or a dialog is open.
+  const awayOpen = game.away !== null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || pitch || review) return;
+      if (e.code !== "Space" || e.repeat || pitch || review || awayOpen) return;
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
@@ -142,7 +143,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode, pitch, review]);
+  }, [writeCode, pitch, review, awayOpen]);
 
   if (!catalog || !state || !camera) return <Connecting game={game} />;
 
@@ -361,6 +362,7 @@ export default function App() {
           scale={camera.scale}
         />
       )}
+      {game.away && <WhileAway away={game.away} onClose={game.dismissAway} />}
 
       {game.connection !== "ok" ? (
         <p className="toast toast--sticky" role="alert">

@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeStorage } from "../test/storage";
 import { ApiError, LocalGameApi } from "./api";
+import { DEFAULT_CATALOG } from "./defaults";
 import type { GameState } from "./types";
 import { useGame } from "./useGame";
 
@@ -61,6 +62,42 @@ describe("useGame", () => {
     await waitFor(() => expect(hook.result.current.state).not.toBeNull());
     return hook;
   }
+
+  it("shows what happened while away on the first load only", async () => {
+    let now = 0;
+    await new LocalGameApi(DEFAULT_CATALOG, () => now).load(); // saved, settled at 0
+    const KEY = "devolution.localGame.v1";
+    const saved = JSON.parse(localStorage.getItem(KEY)!);
+    saved.tiers = {
+      intern: {
+        name: "Unpaid Intern",
+        quantity: 1,
+        lps: 1,
+        wage: 0,
+        home_stage: 1,
+        global_mult: 1,
+      },
+    };
+    localStorage.setItem(KEY, JSON.stringify(saved)); // one intern writing while we're away
+    now = 3600 * 1000;
+    const api = new ControlledApi(DEFAULT_CATALOG, () => now);
+    const { result } = await start(api);
+    expect(result.current.away?.loc).toBe(3600);
+
+    act(() => result.current.dismissAway());
+    now += 3600 * 1000;
+    act(() => result.current.retry());
+    await waitFor(() =>
+      expect(result.current.state?.server_time).toBe(new Date(now).toISOString()),
+    );
+    expect(result.current.away).toBeNull();
+  });
+
+  it("shows no pop-up when nothing happened while away (a new game)", async () => {
+    const api = new ControlledApi();
+    const { result } = await start(api);
+    expect(result.current.away).toBeNull();
+  });
 
   it("makes a purchase wait for clicks that are already in flight", async () => {
     const api = new ControlledApi();

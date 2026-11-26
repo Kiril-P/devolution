@@ -134,6 +134,7 @@ loc += Δloc;  total_loc_earned += Δloc;  last_settled_at = max(now, last_settl
 - **Quiet quitting** is a derived state, not a stored flag: `quiet_quitting = (cash == 0 and net_full < 0)`.
 - While quiet quitting, billing income is smaller than the wages it pays, so cash stays at 0 and no debt builds up. (Proof: `lps_quiet ≤ lps_full`, so `lps_quiet · billing_rate − wages ≤ net_full < 0`.)
 - The way out is to make `net_full ≥ 0`: lay staff off (§4.5), buy a billing, wage or remote-efficiency upgrade with LoC (LoC still trickles in at 20%), or build the next stage so remote staff become supervised. Clicking still writes LoC and bills cash, but that cash drains again at `net_full`.
+- **Away summary:** the settle at the start of `GET /games/{id}` also reports what it covered (§6 `away`). It comes from the same numbers the settle stores, so the browser never estimates offline progress. `payroll_ran_out_after` is `t0` when cash was above 0 before and ran out during the stretch (`e` when it hits exactly 0 at the end), otherwise `null`.
 - `total_cash_earned` grows by billing income only: `Δloc · billing_rate` plus click billing. It is for stats and The Big Exit (§10).
 
 ### 4.5 Actions
@@ -257,7 +258,7 @@ DELETE is a hard delete (progression's snapshots keep owned copies working).
 |---|---|---|---|
 | GET | `/health` | | 200 / 503 |
 | POST | `/games` | | 201 `GameState` |
-| GET | `/games/{id}` | | 200 `GameState` (settled) · 404 `game_not_found` |
+| GET | `/games/{id}` | | 200 `GameState` (settled) with `away` · 404 `game_not_found` |
 | POST | `/games/{id}/code` | `{"clicks": int}` | 200 `GameState` |
 | POST | `/games/{id}/hires` | `{"tier_id": str, "owned": int}` | 200 · 404 `tier_not_found` · 409 `stale_quantity` / `stage_locked` / `max_quantity_reached` / `insufficient_cash` · 503 `catalog_unavailable` |
 | POST | `/games/{id}/layoffs` | `{"tier_id": str, "owned": int}` | 200 · 409 `stale_quantity` / `not_owned` |
@@ -285,6 +286,18 @@ Every endpoint under `/games/{id}` returns `404 game_not_found` for an unknown i
 - Numbers are unrounded floats; the browser formats them (§8). The example shows 853.3 for brevity.
 - `server_time` is the new `last_settled_at` in UTC with milliseconds (`YYYY-MM-DDTHH:MM:SS.mmmZ`, the same format as JavaScript's `toISOString()`), for information and ordering: it never decreases for a game, and its fixed-width UTC format compares correctly as a string (the browser uses that to ignore out-of-order responses; see §8 Behaviour).
 - How the example adds up: LoC is only spent on upgrades (`mech-keyboard`, 50), so `loc = 9120 − 50`. Every LoC was billed at 0.5, so `total_cash_earned = 4560`; cash = 4560 − 500 (Garage) − 15 − 120 − 138 (hires) − 2507 (wages paid) = 1280.
+
+`GET /games/{id}` adds one field to `GameState`, `away`: what this request's settle covered (§4.4). No other endpoint returns it, because only loading the game follows time away.
+```json
+"away":{"elapsed_seconds":93600.0,"seconds":28800.0,"capped":true,
+        "loc":93226.7,"cash_billed":46613.3,"wages_paid":47893.3,"cash_change":-1280.0,
+        "quiet_quitting_started":true,"payroll_ran_out_after":853.3}
+```
+(The example is the `GameState` example above left alone for 26 h: cash runs out after 853.3 s, then 3 LoC/s for the rest of the 8 h.)
+- `elapsed_seconds` is real time since the last settle (`now − last_settled_at`, at least 0). `seconds` is the part that was credited, `min(elapsed_seconds, OFFLINE_CAP_SECONDS)`; `capped` is `elapsed_seconds > OFFLINE_CAP_SECONDS`.
+- `loc` is the settle's `Δloc`. `cash_billed` is `Δloc · billing_rate`. `cash_change` is cash after minus cash before. `wages_paid` is `max(0, cash_billed − cash_change)`, so the three always add up on screen.
+- `quiet_quitting_started` is true when the game was not quiet quitting before the settle and is after it. A game that was already quiet quitting has `false` and `quiet_quitting: true`.
+- The summary is not stored. If the response is lost, the progress is kept but that summary is gone; the next load reports only the time since this settle.
 
 **Buying (hire, upgrade, expansion) is concurrency-safe:**
 1. Call catalog (`GET /tiers/{id}`, `/upgrades/{id}` or `/stages/{n}`) with a 2 s timeout for the whole call, **outside** the DB transaction. 404 with catalog's matching body (`{"error":"tier_not_found"}` etc.) → that `*_not_found`; any other 404 (a stopped Container App, a wrong `CATALOG_URL`) counts as unavailable. Any other response than 200/404 (timeout, connection error, 5xx, another 4xx, or a body that fails the `Tier`/`Upgrade`/`Stage` model, breaks the §5 validation rules, contains NaN/Infinity, or names a different id or stage than was asked for) → `503 catalog_unavailable`. At most 8 catalog calls wait at once; while catalog hangs, further purchases get `503` immediately instead of queueing.
@@ -346,6 +359,7 @@ Write code and lay off need no catalog call. `GET /games/{id}` also writes (it s
 - Displayed prices use the same formula as the server, but the server decides (it returns 409 when the browser's numbers are stale).
 - The game id lives in `localStorage`. The last good `GET /catalog` response is kept in `localStorage` as a **display cache only**, so the roster still renders when catalog is down; Hire, Upgrade and Expand are then disabled with "Catalog offline".
 - Cold start: a `fetch` that fails, or a `502/503/504`, shows "Servers are waking up (≈30–60 s)…" and retries with backoff (2, 4, 8, 15, then every 30 s). After about 90 s of failures it says the servers look offline, keeps retrying, and offers "Try again now". Never a blank screen or a stack trace. During play the same failure shows a "Reconnecting…" strip instead. A click batch is resent only after a `503` (the server never applied it); after a network error or timeout it is dropped (§6). `503 catalog_unavailable` from a purchase switches the game to "Catalog offline", not to the cold-start screen.
+- **While you were away:** when the first successful `GET /games/{id}` after the page opens has `away.seconds ≥ 60` and credited some progress (`away.loc > 0`, or cash or wages moved), a modal pop-up shows the credited time (`away.seconds`, at most 8 h), LoC written, cash billed, wages paid, and "Payroll bounced while you were away" if `quiet_quitting_started`. When `capped`, it also says how long the player was really gone and that the team stops after 8 hours. It uses the server's `away` numbers only, never the browser's clock. Later loads (retries, reconnects) don't show it again. Breaks under a minute (a reload, a quick tab switch) get no pop-up: with staff, every reload credits a little progress, and a pop-up on each would nag.
 - Number format: whole numbers below 1 000, then `1.2K, 3.5M, 8.7B, 1.1T, 4.2Qa, 9.9Qi` (truncated, never rounded up).
 
 ## 9. Visual direction and art contract

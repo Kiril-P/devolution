@@ -1,7 +1,7 @@
 import { DEFAULT_CATALOG } from "./defaults";
 import * as eco from "./economy";
 import * as studio from "./studio";
-import type { Catalog, GameState } from "./types";
+import type { AwaySummary, Catalog, GameState } from "./types";
 
 /** The catalog, and whether it came from a cache because catalog couldn't be reached. */
 export interface CatalogLoad {
@@ -84,8 +84,8 @@ export class LocalGameApi implements GameApi {
   async getCatalog() {
     return { catalog: this.catalog, offline: false };
   }
-  async load() {
-    return this.run((g) => g);
+  async load(): Promise<GameState> {
+    return this.run((g) => g, true);
   }
   async code(clicks: number) {
     return this.run((g, t) =>
@@ -148,12 +148,22 @@ export class LocalGameApi implements GameApi {
     return g;
   }
 
-  private run(action: (g: studio.StudioGame, now: number) => eco.GameModel): GameState {
+  /** `withAway`: like GET /games/{id}, add what the settle covered (classic rules, spec §6). */
+  private run(
+    action: (g: studio.StudioGame, now: number) => eco.GameModel,
+    withAway = false,
+  ): GameState {
     const t = this.now();
     // Both modes keep the studio part in the save, so switching rules never loses it.
-    const settled = this.contracts
-      ? studio.settleStudio(this.game, t)
-      : { ...eco.settle(this.game, t), studio: this.game.studio };
+    let away: AwaySummary | undefined;
+    let settled: studio.StudioGame;
+    if (this.contracts) {
+      settled = studio.settleStudio(this.game, t);
+    } else {
+      const [g, a] = eco.settleWithAway(this.game, t);
+      settled = { ...g, studio: this.game.studio };
+      away = a;
+    }
     try {
       this.game = action(settled, t) as studio.StudioGame;
     } catch (e) {
@@ -163,7 +173,9 @@ export class LocalGameApi implements GameApi {
       throw e;
     }
     save(this.game);
-    return this.contracts ? studio.toStudioState(this.game) : eco.toGameState(this.game);
+    if (this.contracts) return studio.toStudioState(this.game);
+    const state = eco.toGameState(this.game);
+    return withAway && away ? { ...state, away } : state;
   }
 
   private find<T extends { id: string }>(items: T[], id: string, code: string): T {

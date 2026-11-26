@@ -10,8 +10,9 @@ export interface AppConfig {
    */
   engine: Engine;
   /**
-   * Local engine only: "contracts" (default) is the Release 2 prototype where cash comes
-   * from delivered jobs; "classic" bills every LoC like the services do.
+   * "contracts" (default) is Release 2, where cash comes from delivered jobs; "classic"
+   * bills every LoC (Release 1). With the http engine it only picks the rules of a new
+   * game: a game the browser already has keeps the rules it was created with.
    */
   rules: "classic" | "contracts";
 }

@@ -116,7 +116,8 @@ jobs:
       - name: Write runtime UI configuration
         run: |
           mkdir -p frontend/public
-          printf 'window.DEVOLUTION_CONFIG = { progressionUrl: "%s", catalogUrl: "%s", engine: "http" };\n' "$PROGRESSION_URL" "$CATALOG_URL" > frontend/public/config.js
+          # rules picks the rules of new games only (spec §8, §10); existing games keep theirs.
+          printf 'window.DEVOLUTION_CONFIG = { progressionUrl: "%s", catalogUrl: "%s", engine: "http", rules: "contracts" };\n' "$PROGRESSION_URL" "$CATALOG_URL" > frontend/public/config.js
 
       - name: Deploy UI to Static Web Apps
         uses: Azure/static-web-apps-deploy@v1

@@ -1,0 +1,95 @@
+// DEVOLUTION monitoring queries (GA §6, ADR-5). Run them in the Log Analytics workspace
+// <prefix>-logs (Azure portal → Log Analytics workspaces → Logs), or open the
+// "DEVOLUTION" workbook in the group resource group, which is built from this file by
+// monitoring/build_workbook.py.
+//
+// Source: each service writes one JSON line per request to stdout (spec §3):
+//   {"svc":"progression","method":"GET","path":"/games/4f1c…","route":"/games/{game_id}",
+//    "status":200,"duration_ms":12.4}
+// The Container Apps environment sends stdout to the workspace (provision.sh uses
+// --logs-workspace-id), where it lands in ContainerAppConsoleLogs_CL, column Log_s.
+// If the environment is ever switched to diagnostic settings ("azure-monitor"), the
+// table is ContainerAppConsoleLogs and the column is Log: change the first two lines of
+// each query.
+//
+// Every query starts with the same filter so it can be copied on its own. Startup logs
+// go to stderr and aren't JSON, so `startswith "{"` drops them. /health is left out of
+// error rate, latency and the SLO: CD and the cold-start polling hit it while the
+// database is still waking up, which isn't what a player sees.
+//
+// Format, read by build_workbook.py: a line `// @query <title> | <chart>` starts a query;
+// <chart> is a workbook visualization (table, timechart, barchart, tiles). The query runs
+// until the next `// @query` line.
+
+// @query Requests per service and route (24 h) | table
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(24h) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where isnotempty(r.svc)
+| summarize requests = count() by svc = tostring(r.svc), method = tostring(r.method), route = tostring(r.route)
+| order by requests desc
+
+// @query Request count per service (5 min bins, 24 h) | timechart
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(24h) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where isnotempty(r.svc)
+| summarize requests = count() by svc = tostring(r.svc), bin(TimeGenerated, 5m)
+
+// @query Error rate (5xx %) per service (15 min bins, 24 h) | timechart
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(24h) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where isnotempty(r.svc) and tostring(r.route) != "/health"
+| summarize error_pct = round(100.0 * countif(toint(r.status) >= 500) / count(), 2)
+    by svc = tostring(r.svc), bin(TimeGenerated, 15m)
+
+// @query Errors by service, route and status (24 h) | table
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(24h) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where isnotempty(r.svc) and toint(r.status) >= 400
+| summarize responses = count() by svc = tostring(r.svc), route = tostring(r.route), status = toint(r.status)
+| order by status desc, responses desc
+
+// @query Latency p50 / p95 per service and route (24 h) | table
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(24h) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where isnotempty(r.svc) and tostring(r.route) != "/health" and tostring(r.method) != "OPTIONS"
+| summarize requests = count(),
+    p50_ms = round(percentile(todouble(r.duration_ms), 50), 1),
+    p95_ms = round(percentile(todouble(r.duration_ms), 95), 1)
+    by svc = tostring(r.svc), method = tostring(r.method), route = tostring(r.route)
+| order by p95_ms desc
+
+// @query Latency p95 per service (15 min bins, 24 h) | timechart
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(24h) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where isnotempty(r.svc) and tostring(r.route) != "/health" and tostring(r.method) != "OPTIONS"
+| summarize p95_ms = percentile(todouble(r.duration_ms), 95) by svc = tostring(r.svc), bin(TimeGenerated, 15m)
+
+// @query SLO: 99% of GET /games/{game_id} under 500 ms (7 days) | table
+// The SLO (ADR-5): over a rolling 7 days, at least 99% of GET /games/{game_id} answer
+// in under 500 ms. Every request counts, errors included (a fast 503 is still "fast", so
+// the error-rate panel is read next to this one). met = 1 when the target holds.
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(7d) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where tostring(r.svc) == "progression" and tostring(r.method) == "GET"
+    and tostring(r.route) matches regex @"^/games/\{[a-z_]+\}$"
+| summarize requests = count(), fast = countif(todouble(r.duration_ms) < 500)
+| extend fast_pct = iff(requests == 0, real(null), round(100.0 * fast / requests, 2))
+| extend met = iff(isnull(fast_pct), "no traffic", iff(fast_pct >= 99.0, "met", "missed"))
+| project fast_pct, requests, fast, met
+
+// @query SLO per day: GET /games/{game_id} under 500 ms (7 days) | barchart
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(7d) and Log_s startswith "{"
+| extend r = parse_json(Log_s)
+| where tostring(r.svc) == "progression" and tostring(r.method) == "GET"
+    and tostring(r.route) matches regex @"^/games/\{[a-z_]+\}$"
+| summarize fast_pct = round(100.0 * countif(todouble(r.duration_ms) < 500) / count(), 2)
+    by day = bin(TimeGenerated, 1d)
+| order by day asc

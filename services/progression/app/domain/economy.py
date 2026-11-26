@@ -231,9 +231,16 @@ def payroll_runs_out_in(game: Game, r: Rates | None = None) -> float | None:
 
 def settle(game: Game, now: datetime) -> Game:
     """Bring the game up to `now`. Exact, because the rates are constant between actions."""
+    return settle_with_away(game, now)[0]
+
+
+def settle_with_away(game: Game, now: datetime) -> tuple[Game, dict]:
+    """`settle`, plus what it covered: the `away` summary of GET /games/{id} (§4.4, §6)."""
     now, last = _utc(now), _utc(game.last_settled_at)
     r = rates(game)
-    e = min(max((now - last).total_seconds(), 0.0), OFFLINE_CAP_SECONDS)
+    elapsed = max((now - last).total_seconds(), 0.0)
+    e = min(elapsed, OFFLINE_CAP_SECONDS)
+    ran_out_after = None
     if r.net_full >= 0 or game.cash + r.net_full * e >= 0:
         # Payroll holds the whole time.
         d_loc = r.lps_full * e
@@ -243,7 +250,9 @@ def settle(game: Game, now: datetime) -> Game:
         t0 = max(game.cash, 0.0) / -r.net_full
         d_loc = r.lps_full * t0 + r.lps_quiet * (e - t0)
         cash = 0.0
-    return replace(
+        if game.cash > 0:
+            ran_out_after = t0
+    after = replace(
         game,
         loc=game.loc + d_loc,
         cash=cash,
@@ -253,6 +262,22 @@ def settle(game: Game, now: datetime) -> Game:
         # next request count the same stretch twice.
         last_settled_at=max(now, last),
     )
+    billed = d_loc * r.billing_rate
+    cash_change = cash - game.cash
+    away = {
+        "elapsed_seconds": elapsed,
+        "seconds": e,
+        "capped": elapsed > OFFLINE_CAP_SECONDS,
+        "loc": d_loc,
+        "cash_billed": billed,
+        # Derived from the cash itself, so billed − wages = change on screen.
+        "wages_paid": max(0.0, billed - cash_change),
+        "cash_change": cash_change,
+        # The rates don't change during a settle, so only the cash decides this.
+        "quiet_quitting_started": not is_quiet_quitting(game, r) and is_quiet_quitting(after, r),
+        "payroll_ran_out_after": ran_out_after,
+    }
+    return after, away
 
 
 # ---------------------------------------------------------------------------------------

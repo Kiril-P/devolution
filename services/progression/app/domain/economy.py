@@ -97,6 +97,9 @@ class Game:
     last_settled_at: datetime  # UTC
     tiers: dict[str, OwnedTier] = field(default_factory=dict)
     upgrades: dict[str, OwnedUpgrade] = field(default_factory=dict)
+    # Contracts games only (spec §10, app/domain/studio.py): the studio as stored JSON.
+    # None is a classic game. The rules here never read it; replace() carries it along.
+    studio: dict | None = None
 
 
 def _utc(t: datetime) -> datetime:

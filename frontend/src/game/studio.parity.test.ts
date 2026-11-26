@@ -136,6 +136,8 @@ class Script {
       steps: this.steps,
       outcomes: this.outcomes,
       checkpoints: this.checkpoints,
+      // What the browser gets for the final game (GameState with `studio`).
+      view: JSON.parse(JSON.stringify(st.toStudioState(this.g))),
     };
   }
 }

@@ -236,3 +236,91 @@ def test_two_upgrades_at_once_cannot_spend_the_same_loc(store):
     final = store.peek(g.id)
     assert final.loc == 30
     assert len(final.upgrades) == 1
+
+
+# --- Contracts (spec §10): the studios table --------------------------------------------
+
+
+def test_a_classic_game_has_no_studio(store):
+    assert fresh(store).studio is None
+
+
+def test_a_studio_round_trips_as_json(store):
+    import uuid
+
+    from app.domain import studio as st
+
+    sg = st.new_studio_game(str(uuid.uuid4()), T0)
+    store.create(replace(sg.game, studio=sg.studio))
+    assert store.peek(sg.game.id).studio == sg.studio
+    taken = st.accept_offer(sg, "j1", 1, T0)
+    store.transact(sg.game.id, lambda g: replace(g, studio=taken.studio))
+    assert store.peek(sg.game.id).studio["jobs"][0]["id"] == "j1"
+
+
+def test_a_studio_is_added_to_a_game_that_had_none(store):
+    from app.domain import studio as st
+
+    g = fresh(store)
+    sg = st.with_new_studio(g)
+    store.transact(g.id, lambda game: replace(game, studio=sg.studio))
+    assert store.peek(g.id).studio == sg.studio
+
+
+def test_two_accepts_at_once_cannot_fill_the_same_slot(store):
+    """Stage 1 has one job slot; UPDLOCK makes the second accept see the first job."""
+    import uuid
+
+    from app.domain import studio as st
+
+    sg = st.new_studio_game(str(uuid.uuid4()), T0)
+    store.create(replace(sg.game, studio=sg.studio))
+    first_id, second_id = (o["id"] for o in sg.studio["board"][:2])
+    inside, release = threading.Event(), threading.Event()
+    results: list[str] = []
+
+    def accept(offer_id, hold=False):
+        def change(game):
+            if hold:
+                inside.set()
+                release.wait(5)
+            taken = st.accept_offer(st.StudioGame(game, game.studio), offer_id, 1, T0)
+            return replace(taken.game, studio=taken.studio)
+
+        try:
+            store.transact(sg.game.id, change)
+            results.append("ok")
+        except eco.GameRuleError as e:
+            results.append(e.code)
+
+    first = threading.Thread(target=accept, args=(first_id, True))
+    first.start()
+    assert inside.wait(5)
+    second = threading.Thread(target=accept, args=(second_id,))
+    second.start()
+    second.join(0.5)
+    assert second.is_alive(), "the second accept should wait for the lock"
+    release.set()
+    first.join(10)
+    second.join(10)
+    assert sorted(results) == ["ok", "slot_busy"]
+    assert [j["id"] for j in store.peek(sg.game.id).studio["jobs"]] == [first_id]
+
+
+def test_contracts_endpoints_on_sql(store):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.fakes import FakeClock
+
+    clock = FakeClock()
+    app = create_app(
+        run_migrations_on_startup=False, db_ping=lambda: True, game_store=store, clock=clock
+    )
+    client = TestClient(app)
+    gid = client.post("/games", json={"rules": "contracts"}).json()["id"]
+    assert client.post(f"/games/{gid}/contracts", json={"offer_id": "j1"}).status_code == 200
+    clock.advance(5)
+    body = client.post(f"/games/{gid}/code", json={"clicks": 60}).json()
+    assert body["studio"]["delivered"] == 1
+    assert client.get(f"/games/{gid}").json()["cash"] == pytest.approx(27.5)

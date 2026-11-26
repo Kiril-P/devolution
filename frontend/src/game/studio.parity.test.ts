@@ -190,6 +190,21 @@ function offline(name: string, everySeconds: number) {
   return s.done();
 }
 
+/** Away for 20 hours, past the 8 h cap: the board and events catch up to now, and an
+ * offer from the board the player comes back to can be taken. */
+function pastTheCap() {
+  const s = new Script("past-the-cap", "9a1c0d2e-0000-4000-8000-000000000005");
+  s.run(1000, { op: "patch", cash: 400, stage: 2 });
+  for (const tier of ["intern", "intern", "junior-dev"]) s.run(500, { op: "hire", tier });
+  const o = s.waitPick();
+  s.run(500, { op: "accept", offer: o.id, pitch: 1 });
+  s.run(20 * 3600 * 1000, { op: "settle" });
+  s.checkpoint();
+  if (s.g.studio.jobs.length > 0) s.run(500, { op: "drop" });
+  s.run(500, { op: "accept", offer: s.waitPick().id, pitch: 1 });
+  return s.done();
+}
+
 /** A bigger studio played actively for 90 minutes: several slots, reviews, every event. */
 function studioDepth() {
   const s = new Script("studio-depth", "9a1c0d2e-0000-4000-8000-000000000003");
@@ -269,6 +284,7 @@ describe("parity fixtures for the progression copy of the contracts rules", () =
         offline("offline-steps", 60),
         studioDepth(),
         broke(),
+        pastTheCap(),
       ],
     };
     await expect(JSON.stringify(fixture) + "\n").toMatchFileSnapshot(FIXTURE);

@@ -600,6 +600,11 @@ def settle_studio(sg: StudioGame, now: datetime) -> StudioGame:
         w.g = replace(w.g, cash=cash, total_cash_earned=w.g.total_cash_earned + earned)
         t = nxt
         _happen(w, t)
+    # Away longer than the cap: the work stopped at `end`, but the board and the events
+    # live in real time, so catch them up to now (expired offers go, the board refills, an
+    # overdue event comes). Otherwise the player comes back to offers that are already gone.
+    if now_ms > end:
+        _happen(w, now_ms)
     # Never backwards, like economy.settle.
     if now_ms > start:
         w.g = replace(w.g, last_settled_at=eco._utc(now))

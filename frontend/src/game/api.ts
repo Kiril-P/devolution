@@ -25,9 +25,13 @@ export interface GameApi {
   acceptContract(offerId: string, pitch?: number): Promise<GameState>;
   /** The pitch asked too much: the client leaves. */
   walkAway(offerId: string): Promise<GameState>;
-  dropContract(): Promise<GameState>;
-  /** Click a random event (pizza box, ringing phone) while it's in the room. */
-  claimEvent(eventId: string): Promise<GameState>;
+  dropContract(jobId?: string): Promise<GameState>;
+  /** Click a random event while it's in the room; `part` is the bug squashed in an outage. */
+  claimEvent(eventId: string, part?: number): Promise<GameState>;
+  /** Send your clicks to this job. */
+  focusJob(jobId: string): Promise<GameState>;
+  /** The code review minigame's result for a job. */
+  reviewJob(jobId: string, spotted: number, missed: number): Promise<GameState>;
   /** Let the team pick its own jobs (unlocks after a few deliveries). */
   setAutopilot(on: boolean): Promise<GameState>;
   /** Forget this browser's game; the next load() starts a new one. */
@@ -105,20 +109,32 @@ export class LocalGameApi implements GameApi {
     return this.run((g) => eco.expand(g, this.catalog, stage));
   }
   async acceptContract(offerId: string, pitch = 1) {
-    return this.run((g, t) => studio.acceptOffer(this.studioOnly(g), offerId, pitch, t));
+    return this.run((g, t) =>
+      studio.acceptOffer(studio.seen(this.studioOnly(g), t), offerId, pitch, t),
+    );
   }
   async walkAway(offerId: string) {
-    return this.run((g, t) => studio.walkAway(this.studioOnly(g), offerId, t));
+    return this.run((g, t) => studio.walkAway(studio.seen(this.studioOnly(g), t), offerId, t));
   }
-  async dropContract() {
-    return this.run((g, t) => studio.dropJob(this.studioOnly(g), t));
+  async dropContract(jobId?: string) {
+    return this.run((g, t) => studio.dropJob(studio.seen(this.studioOnly(g), t), t, jobId));
   }
-  async claimEvent(eventId: string) {
-    return this.run((g, t) => studio.claimEvent(this.studioOnly(g), eventId, t));
+  async claimEvent(eventId: string, part?: number) {
+    return this.run((g, t) =>
+      studio.claimEvent(studio.seen(this.studioOnly(g), t), eventId, t, part),
+    );
+  }
+  async focusJob(jobId: string) {
+    return this.run((g, t) => studio.focusJob(studio.seen(this.studioOnly(g), t), jobId));
+  }
+  async reviewJob(jobId: string, spotted: number, missed: number) {
+    return this.run((g, t) =>
+      studio.reviewJob(studio.seen(this.studioOnly(g), t), jobId, spotted, missed),
+    );
   }
 
   async setAutopilot(on: boolean) {
-    return this.run((g, t) => studio.setAutopilot(this.studioOnly(g), on, t));
+    return this.run((g, t) => studio.setAutopilot(studio.seen(this.studioOnly(g), t), on, t));
   }
 
   reset() {

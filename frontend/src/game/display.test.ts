@@ -11,6 +11,7 @@ describe("displayAt", () => {
       jobProgress: null,
       jobDueIn: null,
       pizzaIn: null,
+      jobs: {},
     });
   });
 

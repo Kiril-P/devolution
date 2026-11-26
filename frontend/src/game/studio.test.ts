@@ -60,13 +60,13 @@ describe("studio: jobs", () => {
     expect(g.cash).toBe(0);
     expect(g.loc).toBe(10);
     g = st.acceptOffer(g, firstOffer(g).id, 1, T0);
-    expect(g.studio.job?.title).toBe("Fix my WordPress");
+    expect(g.studio.jobs[0]?.title).toBe("Fix my WordPress");
     g = st.writeCodeStudio(g, 39, T0 + 5_000);
     expect(g.cash).toBe(0);
     g = st.writeCodeStudio(g, 1, T0 + 6_000);
     // Shipped in the first half of the deadline: the 25% tip, and an extra star point.
     expect(g.cash).toBeCloseTo(25 * (1 + st.EARLY_TIP), 9);
-    expect(g.studio.job).toBeNull();
+    expect(g.studio.jobs).toHaveLength(0);
     expect(g.studio.rep).toBe(2);
     expect(g.studio.deliveries.at(-1)?.outcome).toBe("early");
     // The code still counts for upgrades.
@@ -79,9 +79,9 @@ describe("studio: jobs", () => {
     g = st.acceptOffer(g, offer.id, 1, T0);
     const doneAt = T0 + (offer.size / 20) * 1000;
     const before = st.settleStudio(g, doneAt - 10);
-    expect(before.studio.job).not.toBeNull();
+    expect(before.studio.jobs).toHaveLength(1);
     const after = st.settleStudio(g, doneAt + 10);
-    expect(after.studio.job).toBeNull();
+    expect(after.studio.jobs).toHaveLength(0);
     expect(after.studio.delivered).toBe(1);
   });
 
@@ -116,7 +116,7 @@ describe("studio: jobs", () => {
     const other = g.studio.board.find((o) => o.min_stars <= 1)!;
     expect(() => st.acceptOffer(g, other.id, 1, T0)).toThrow(/Finish or drop/);
     g = st.dropJob(g, T0 + 1000);
-    expect(g.studio.job).toBeNull();
+    expect(g.studio.jobs).toHaveLength(0);
     expect(g.studio.rep).toBe(3 - st.DROP_REP);
   });
 
@@ -126,7 +126,7 @@ describe("studio: jobs", () => {
     g = { ...g, studio: { ...g.studio, board: [locked, ...g.studio.board] } };
     expect(() => st.acceptOffer(g, "x", 1, T0)).toThrow(/reputation/);
     g = { ...g, studio: { ...g.studio, rep: st.STAR_REP[1] } };
-    expect(st.acceptOffer(g, "x", 1, T0).studio.job?.id).toBe("x");
+    expect(st.acceptOffer(g, "x", 1, T0).studio.jobs[0]?.id).toBe("x");
   });
 
   it("counts stars from reputation", () => {
@@ -141,7 +141,7 @@ describe("studio: the pitch", () => {
   it("pays the pitched price up to the client's patience", () => {
     const g = st.newStudioGame("g", T0);
     const o = firstOffer(g); // patience 1.3
-    expect(st.acceptOffer(g, o.id, 1.25, T0).studio.job?.payout).toBe(Math.round(25 * 1.25));
+    expect(st.acceptOffer(g, o.id, 1.25, T0).studio.jobs[0]?.payout).toBe(Math.round(25 * 1.25));
     expect(() => st.acceptOffer(g, o.id, 1.31, T0)).toThrow(/walked/);
   });
 
@@ -226,7 +226,7 @@ describe("studio: autopilot", () => {
     let g = withStaff("junior-dev", 5, 1e6);
     g = { ...g, studio: { ...g.studio, delivered: st.AUTOPILOT_AFTER } };
     g = st.setAutopilot(g, true, T0);
-    const job = g.studio.job!;
+    const job = g.studio.jobs[0];
     expect(job).not.toBeNull();
     expect(st.teamNeeds(g, job, T0)).toBeLessThanOrEqual(job.deadline * 0.8);
     const offer = withStaff("junior-dev", 5, 1e6).studio.board.find((o) => o.id === job.id);
@@ -259,5 +259,178 @@ describe("nice", () => {
     expect(st.nice(87)).toBe(87);
     expect(st.nice(1234)).toBe(1200);
     expect(st.nice(56_789)).toBe(57_000);
+  });
+});
+
+describe("studio: slots and focus", () => {
+  it("adds slots with bigger offices and a Scrum Team", () => {
+    const g = st.newStudioGame("g", T0);
+    expect(st.slotsOf(g)).toBe(1);
+    expect(st.slotsOf({ ...g, stage: 3 })).toBe(2);
+    const scrum = withStaff("scrum-team", 1, 0, 3);
+    expect(st.slotsOf(scrum)).toBe(3);
+  });
+
+  it("splits the team over the running jobs; clicks go to the focused one", () => {
+    let g = withStaff("junior-dev", 2, 1e6); // 20 LoC/s, two slots at stage 3
+    const [a, b] = g.studio.board.filter((o) => o.min_stars === 0);
+    g = st.acceptOffer(g, a.id, 1, T0);
+    g = st.acceptOffer(g, b.id, 1, T0);
+    expect(() => st.acceptOffer(g, g.studio.board[0].id, 1, T0)).toThrow(/slot/);
+    const later = st.settleStudio(g, T0 + 1000);
+    const live = later.studio.jobs.filter((j) => j.progress < j.size);
+    for (const j of live) expect(j.progress).toBeCloseTo(10, 6);
+    const focused = st.writeCodeStudio(st.focusJob(later, b.id), 5, T0 + 1000);
+    expect(focused.studio.jobs.find((j) => j.id === b.id)!.progress).toBeCloseTo(15, 6);
+    expect(focused.studio.jobs.find((j) => j.id === a.id)!.progress).toBeCloseTo(10, 6);
+  });
+
+  it("warns when a new job would make a running one late", () => {
+    let g = withStaff("junior-dev", 1, 1e6, 3);
+    const big: st.Offer = { ...firstOffer(g), id: "big", size: 1000, deadline: 110 };
+    g = { ...g, studio: { ...g.studio, board: [big, ...g.studio.board] } };
+    g = st.acceptOffer(g, "big", 1, T0);
+    const another = g.studio.board.find((o) => o.min_stars === 0)!;
+    expect(st.planFit(g, another, T0).hurts).toBe(big.title);
+  });
+});
+
+describe("studio: bugs and reviews", () => {
+  it("interns write buggier code than seniors", () => {
+    expect(st.BUG_RATE.intern).toBeGreaterThan(st.BUG_RATE["senior-10x"] * 5);
+    const interns = st.toStudioState(withStaff("intern", 5, 1e6)).studio!;
+    const seniors = st.toStudioState(withStaff("senior-10x", 1, 1e6)).studio!;
+    expect(interns.bug_rate).toBeCloseTo(st.BUG_RATE.intern);
+    expect(seniors.bug_rate).toBeCloseTo(st.BUG_RATE["senior-10x"]);
+  });
+
+  it("pays less for buggy code, and costs a star point when it's bad", () => {
+    expect(st.qualityOf({ bugs: 10, tolerance: 0.025, size: 1000 })).toBe(1);
+    expect(st.qualityOf({ bugs: 50, tolerance: 0.025, size: 1000 })).toBeCloseTo(0.7);
+    expect(st.qualityOf({ bugs: 500, tolerance: 0.025, size: 1000 })).toBe(0.4);
+    let g = withStaff("intern", 20, 1e6, 3);
+    g = { ...g, studio: { ...g.studio, rep: 10 } };
+    const o = firstOffer(g);
+    g = st.acceptOffer(g, o.id, 1, T0);
+    const job = g.studio.jobs[0];
+    g = { ...g, studio: { ...g.studio, jobs: [{ ...job, bugs: job.size * 0.2 }] } };
+    const done = st.settleStudio(g, T0 + 600_000);
+    const d = done.studio.deliveries.find((x) => x.id === o.id)!;
+    expect(d.quality).toBeLessThan(st.BUGGY_QUALITY);
+    expect(d.rep).toBe(-1);
+  });
+
+  it("a review cleans up a job once", () => {
+    let g = st.acceptOffer(st.newStudioGame("g", T0), "j1", 1, T0);
+    g = { ...g, studio: { ...g.studio, jobs: [{ ...g.studio.jobs[0], bugs: 10 }] } };
+    const r = st.reviewJob(g, "j1", 2, 1);
+    expect(r.studio.jobs[0].bugs).toBeCloseTo(
+      10 * (1 - st.REVIEW_FIX) ** 2 + st.REVIEW_MISS * 40,
+      9,
+    );
+    expect(() => st.reviewJob(r, "j1", 3, 0)).toThrow(/Already/);
+  });
+});
+
+describe("studio: retainers", () => {
+  it("a happy client may keep paying for a while", () => {
+    // Find a seed whose first job's client signs a retainer.
+    for (let k = 0; k < 40; k++) {
+      let g = st.newStudioGame(`r${k}`, T0);
+      g = st.acceptOffer(g, firstOffer(g).id, 1, T0);
+      g = st.writeCodeStudio(st.settleStudio(g, T0 + 1000), 40, T0 + 1000);
+      const d = g.studio.deliveries.at(-1)!;
+      if (!d.retainer) continue;
+      const r = g.studio.retainers[0];
+      expect(r.per_s).toBeCloseTo((25 * st.RETAINER_SHARE) / (st.RETAINER_MS / 1000));
+      const later = st.settleStudio(g, T0 + 1000 + st.RETAINER_MS + 5000);
+      expect(later.cash - g.cash).toBeCloseTo(25 * st.RETAINER_SHARE, 6);
+      expect(later.studio.retainers).toHaveLength(0);
+      return;
+    }
+    throw new Error("no seed signed a retainer");
+  });
+});
+
+describe("studio: bad events", () => {
+  const present = (g: st.StudioGame, t: number) => st.seen(g, t);
+
+  it("coffee: half speed until it's fixed", () => {
+    let g = withStaff("junior-dev", 1, 1e6);
+    g = {
+      ...g,
+      studio: {
+        ...g.studio,
+        event: { id: "c", kind: "coffee", expires_at: T0 + st.COFFEE_MS, spot: 0, taps: 2 },
+      },
+    };
+    expect(st.toStudioState(g).loc_per_second).toBe(10 * st.COFFEE_MULT);
+    g = st.claimEvent(g, "c", T0);
+    expect(g.studio.event?.taps).toBe(1);
+    g = st.claimEvent(g, "c", T0);
+    expect(g.studio.event).toBeNull();
+    expect(st.toStudioState(g).loc_per_second).toBe(10);
+  });
+
+  it("outage: squash every bug for a star point; ignore it and pay", () => {
+    let g = st.acceptOffer(withStaff("junior-dev", 1, 1e6), "j1", 1, T0);
+    // A long job, so it's still running when the outage ends.
+    const long = { ...g.studio.jobs[0], size: 1e6, due_at: T0 + 3600_000 };
+    g = { ...g, studio: { ...g.studio, rep: 10, jobs: [long] } };
+    const ev: st.StudioEvent = {
+      id: "o",
+      kind: "outage",
+      expires_at: T0 + st.OUTAGE_MS,
+      spot: 0.3,
+      crawling: [0, 1],
+    };
+    const on = { ...g, studio: { ...g.studio, event: ev } };
+    let fixed = st.claimEvent(on, "o", T0, 0);
+    expect(() => st.claimEvent(fixed, "o", T0, 0)).toThrow(/Missed/);
+    fixed = st.claimEvent(fixed, "o", T0, 1);
+    expect(fixed.studio.rep).toBe(11);
+    const ignored = st.settleStudio(on, T0 + st.OUTAGE_MS + 1);
+    const calm = st.settleStudio(g, T0 + st.OUTAGE_MS + 1);
+    expect(ignored.studio.rep).toBe(calm.studio.rep - st.OUTAGE_REP);
+    expect(ignored.studio.jobs[0].bugs).toBeGreaterThan(on.studio.jobs[0].bugs);
+  });
+
+  it("only hits a player who's there", () => {
+    const away = st.settleStudio(withStaff("junior-dev", 3, 1e9), T0 + 8 * 3600_000);
+    const kinds = new Set<string>();
+    let g = withStaff("junior-dev", 3, 1e9);
+    for (let t = T0; t < T0 + 3 * 3600_000; t += 10_000) {
+      g = st.settleStudio(g, t);
+      if (g.studio.event) kinds.add(g.studio.event.kind);
+    }
+    expect(kinds.has("coffee")).toBe(false);
+    expect(kinds.has("outage")).toBe(false);
+    expect(away.loc).toBeGreaterThan(0);
+    let here = withStaff("junior-dev", 3, 1e9);
+    here = st.acceptOffer(here, here.studio.board[0].id, 1, T0);
+    const seenKinds = new Set<string>();
+    for (let t = T0; t < T0 + 3 * 3600_000; t += 10_000) {
+      here = st.settleStudio(present(here, t), t);
+      if (here.studio.event) seenKinds.add(here.studio.event.kind);
+      if (here.studio.jobs.length === 0) {
+        const o = here.studio.board.find((x) => x.min_stars <= st.starsOf(here.studio.rep));
+        if (o) here = st.acceptOffer(here, o.id, 1, t);
+      }
+    }
+    expect(seenKinds.has("coffee") || seenKinds.has("outage")).toBe(true);
+  });
+});
+
+describe("studio: older saves", () => {
+  it("turns a save with one job into the list of jobs", () => {
+    const g = st.newStudioGame("old", T0);
+    const job = { ...g.studio.board[0], progress: 5, due_at: T0 + 60_000 };
+    const { jobs: _jobs, ...rest } = g.studio;
+    void _jobs;
+    const old = { ...g, studio: { ...rest, job } } as unknown as eco.GameModel;
+    const back = st.asStudioGame(old, T0);
+    expect(back.studio.jobs).toHaveLength(1);
+    expect(back.studio.jobs[0]).toMatchObject({ progress: 5, bugs: 0, reviewed: false });
+    expect(back.studio.retainers).toEqual([]);
   });
 });

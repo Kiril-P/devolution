@@ -23,6 +23,8 @@ export interface DisplayValues {
   jobDueIn: number | null;
   /** Seconds of Pizza Friday left. */
   pizzaIn: number | null;
+  /** Every running job's live progress and seconds left, by job id. */
+  jobs: Record<string, { progress: number; dueIn: number }>;
 }
 
 /**
@@ -55,8 +57,10 @@ export interface Game {
   expand(stage: number): Promise<boolean>;
   acceptContract(offerId: string, pitch?: number): Promise<boolean>;
   walkAway(offerId: string): Promise<boolean>;
-  dropContract(): Promise<boolean>;
-  claimEvent(eventId: string): Promise<boolean>;
+  dropContract(jobId?: string): Promise<boolean>;
+  claimEvent(eventId: string, part?: number): Promise<boolean>;
+  focusJob(jobId: string): Promise<boolean>;
+  reviewJob(jobId: string, spotted: number, missed: number): Promise<boolean>;
   setAutopilot(on: boolean): Promise<boolean>;
   /** Forget clicks not sent yet, before starting over. */
   discardClicks(): void;
@@ -78,22 +82,32 @@ export function displayAt(live: LiveSource, now: number): DisplayValues {
       jobProgress: null,
       jobDueIn: null,
       pizzaIn: null,
+      jobs: {},
     };
   const s = received.state;
   const elapsed = Math.max(0, (now - received.at) / 1000);
   const clickLoc = unconfirmed * s.loc_per_click;
   const runsOut = s.payroll_runs_out_in;
   const cash = runsOut !== null && elapsed >= runsOut ? 0 : s.cash + s.cash_per_second * elapsed;
+  // The team's output is split over the running jobs; unconfirmed clicks go to the focused one.
+  const running = s.studio?.jobs ?? [];
+  const jobs: DisplayValues["jobs"] = {};
+  for (const j of running) {
+    const team = (s.loc_per_second / running.length) * elapsed;
+    jobs[j.id] = {
+      progress: Math.min(j.size, j.progress + team + (j.focused ? clickLoc : 0)),
+      dueIn: j.due_in - elapsed,
+    };
+  }
   const job = s.studio?.job ?? null;
   return {
     loc: s.loc + s.loc_per_second * elapsed + clickLoc,
     // In contracts mode a click is code, not money.
     cash: Math.max(0, cash) + (s.studio ? 0 : clickLoc * s.billing_rate),
     payrollIn: runsOut === null ? null : Math.max(0, runsOut - elapsed),
-    jobProgress: job
-      ? Math.min(job.size, job.progress + s.loc_per_second * elapsed + clickLoc)
-      : null,
+    jobProgress: job ? (jobs[job.id]?.progress ?? job.progress) : null,
     jobDueIn: job ? job.due_in - elapsed : null,
+    jobs,
     pizzaIn: s.studio?.pizza_in != null ? Math.max(0, s.studio.pizza_in - elapsed) : null,
   };
 }
@@ -292,8 +306,19 @@ export function useGame(api: GameApi): Game {
     [act, api],
   );
   const walkAway = useCallback((id: string) => act(() => api.walkAway(id)), [act, api]);
-  const dropContract = useCallback(() => act(() => api.dropContract()), [act, api]);
-  const claimEvent = useCallback((id: string) => act(() => api.claimEvent(id)), [act, api]);
+  const dropContract = useCallback(
+    (jobId?: string) => act(() => api.dropContract(jobId)),
+    [act, api],
+  );
+  const claimEvent = useCallback(
+    (id: string, part?: number) => act(() => api.claimEvent(id, part)),
+    [act, api],
+  );
+  const focusJob = useCallback((id: string) => act(() => api.focusJob(id)), [act, api]);
+  const reviewJob = useCallback(
+    (id: string, spotted: number, missed: number) => act(() => api.reviewJob(id, spotted, missed)),
+    [act, api],
+  );
   const setAutopilot = useCallback((on: boolean) => act(() => api.setAutopilot(on)), [act, api]);
   const discardClicks = useCallback(() => {
     unsentRef.current = 0;
@@ -318,6 +343,8 @@ export function useGame(api: GameApi): Game {
     walkAway,
     dropContract,
     claimEvent,
+    focusJob,
+    reviewJob,
     setAutopilot,
     discardClicks,
   };

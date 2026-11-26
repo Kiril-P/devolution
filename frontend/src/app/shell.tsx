@@ -30,6 +30,7 @@ export function TabBody(props: {
   onHire(id: string): void;
   onBuy(id: string): void;
   onPitch(offerId: string): void;
+  onReview(jobId: string): void;
   onPostcard?: () => void;
   onReset?: () => void;
 }) {
@@ -42,7 +43,9 @@ export function TabBody(props: {
         busy={game.busy}
         onTake={(id) => void game.acceptContract(id)}
         onPitch={props.onPitch}
-        onDrop={() => void game.dropContract()}
+        onDrop={(id) => void game.dropContract(id)}
+        onFocus={(id) => void game.focusJob(id)}
+        onReview={props.onReview}
         onAutopilot={(on) => void game.setAutopilot(on)}
       />
     );

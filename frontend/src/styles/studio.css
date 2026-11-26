@@ -513,3 +513,198 @@
     animation: none !important;
   }
 }
+
+/* ---- slots, bugs, retainers ---------------------------------------------------------- */
+
+.card--focused {
+  box-shadow: 0 0 0 var(--px) var(--cyan-3);
+}
+
+.job__bugs {
+  font: var(--t-label) / 1 var(--font-label);
+  text-transform: uppercase;
+}
+
+.job__actions {
+  display: flex;
+  gap: calc(var(--px) * 3);
+}
+
+.job__act {
+  padding: 0 var(--px);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-4);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-2);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.job__act:not(:disabled):hover {
+  color: var(--ivory);
+  box-shadow: 0 0 0 var(--px) var(--cyan-2);
+}
+
+.job__act--review {
+  color: var(--cyan-3);
+}
+
+.job__act--drop {
+  background: none;
+  box-shadow: none;
+  color: var(--beige-1);
+}
+
+.job__act--drop:not(:disabled):hover {
+  color: var(--red);
+  box-shadow: none;
+}
+
+.card--retainers {
+  grid-template-rows: none;
+  align-content: start;
+}
+
+.card--retainers .job__row {
+  font-size: var(--t-label);
+}
+
+.hud__buff--bad {
+  color: var(--ivory);
+  background: var(--wine-2);
+  box-shadow: 0 0 0 var(--px) var(--wine-0);
+  animation: blink 1s steps(2) infinite;
+}
+
+.hud__income {
+  margin: 0;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--good);
+}
+
+/* ---- the new room events ------------------------------------------------------------- */
+
+.scene__event-count {
+  position: absolute;
+  top: -7px;
+  right: -4px;
+  min-width: 7px;
+  padding: 0 1px;
+  font: 8px / 7px var(--font-label);
+  color: var(--ivory);
+  background: var(--wine-2);
+  box-shadow: 0 0 0 1px var(--night-0);
+}
+
+.scene__event--coffee {
+  animation: event-ring 0.5s steps(2) infinite;
+  filter: drop-shadow(1px 0 0 var(--red)) drop-shadow(-1px 0 0 var(--red))
+    drop-shadow(0 1px 0 var(--red)) drop-shadow(0 -1px 0 var(--red));
+}
+
+/* Bugs crawl back and forth across the floor, a pixel at a time. */
+.scene__event--outage {
+  animation:
+    bug-crawl 2.4s steps(24) infinite alternate,
+    event-hurry 0.25s steps(2) var(--hurry, 8s) infinite;
+  filter: drop-shadow(1px 0 0 var(--night-0)) drop-shadow(0 1px 0 var(--night-0));
+}
+
+.scene__event--outage svg {
+  animation: bug-legs 0.2s steps(2) infinite;
+}
+
+@keyframes bug-crawl {
+  to {
+    transform: translateX(var(--crawl, 0px));
+  }
+}
+
+@keyframes bug-legs {
+  50% {
+    transform: translateY(-1px);
+  }
+}
+
+/* ---- REVIEW.EXE ---------------------------------------------------------------------- */
+
+.review__win {
+  width: calc(var(--px) * 220);
+}
+
+.review__options {
+  display: grid;
+  gap: calc(var(--px) * 3);
+}
+
+.review__line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  color: var(--cyan-3);
+  text-align: left;
+  cursor: pointer;
+}
+
+.review__line code {
+  font: var(--t-body) / 1 var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review__line:not(:disabled):hover {
+  box-shadow: 0 0 0 var(--px) var(--cyan-2);
+}
+
+.review__line--bug {
+  box-shadow: 0 0 0 var(--px) var(--teal);
+  background: var(--cyan-0);
+  color: var(--ivory);
+}
+
+.review__line--wrong {
+  box-shadow: 0 0 0 var(--px) var(--red);
+  background: var(--wine-0);
+}
+
+.review__key {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+}
+
+.review__timer > span {
+  background: var(--cyan-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene__event--coffee,
+  .scene__event--outage,
+  .scene__event--outage svg,
+  .hud__buff--bad {
+    animation: none !important;
+  }
+}
+
+/* The HUD gets crowded in contracts mode: keep every item on one line and let the alarms
+   share the space on the right. */
+.hud .hud__rate,
+.hud .hud__alarm,
+.hud .hud__buff,
+.hud .hud__income {
+  white-space: nowrap;
+  flex: none;
+}
+
+.hud .hud__alarm + .hud__alarm {
+  margin-left: 0;
+}
+
+.hud {
+  gap: calc(var(--px) * 8);
+}

@@ -17,6 +17,20 @@ const FLASH_MS = 3600;
 const COIN_MS = 650;
 
 function describe(d: Delivery): Omit<Flash, "id"> {
+  const f = timing(d);
+  const q = d.quality ?? 1;
+  if (d.paid > 0 && q < 1) {
+    f.text += ` · buggy, ${Math.round(q * 100)}% pay`;
+    if (q < 0.75 && f.tone !== "bad") f.tone = "bad";
+  }
+  if (d.retainer) {
+    f.title += " · retainer signed";
+    f.tone = "great";
+  }
+  return f;
+}
+
+function timing(d: Delivery): Omit<Flash, "id"> {
   const stars = d.rep >= 0 ? `★+${d.rep}` : `★${d.rep}`;
   switch (d.outcome) {
     case "early":

@@ -114,11 +114,43 @@ export function Header({ state, live, locPulse, cashPulse, cashRef, jobRef, onJo
         </p>
       )}
 
-      {display.payrollIn !== null && (
-        <p className="hud__alarm" role="status">
+      {studio?.event?.kind === "coffee" && (
+        <p
+          className="hud__buff hud__buff--bad"
+          role="status"
+          {...tip("Coffee machine broke", "Everyone at half speed. Click the machine to fix it.")}
+        >
+          No coffee ×0.5
+        </p>
+      )}
+
+      {studio?.event?.kind === "outage" && (
+        <p className="hud__alarm" role="alert">
           <Icon name="warning" />
           <span>
-            Payroll bounces in <b>{formatDuration(display.payrollIn)}</b>
+            Prod down <b>{studio.event.crawling?.length ?? 0}</b>
+          </span>
+        </p>
+      )}
+
+      {studio && studio.income > 0 && (
+        <p
+          className="hud__income"
+          {...tip("Retainers", "Happy clients paying you every second for a while.")}
+        >
+          +{formatCashRate(studio.income).replace(/^\+/, "")}
+        </p>
+      )}
+
+      {display.payrollIn !== null && (
+        <p
+          className="hud__alarm"
+          role="status"
+          {...tip("Payroll", "Cash runs out at this rate. Ship a job before it does.")}
+        >
+          <Icon name="warning" />
+          <span>
+            {studio ? "Payroll" : "Payroll bounces in"} <b>{formatDuration(display.payrollIn)}</b>
           </span>
         </p>
       )}

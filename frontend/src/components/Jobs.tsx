@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import { formatDuration, formatMoney, formatNumber } from "../format";
-import { RUSH_PAY, type OfferView } from "../game/studio";
+import { formatDuration, formatMoney, formatNumber, formatShortMoney } from "../format";
+import { RUSH_PAY, type JobView, type OfferView } from "../game/studio";
 import type { GameState } from "../game/types";
 import { useDisplay, type LiveSource } from "../game/useGame";
 import { Icon } from "./Icon";
@@ -12,29 +12,40 @@ interface Props {
   busy: boolean;
   onTake(offerId: string): void;
   onPitch(offerId: string): void;
-  onDrop(): void;
+  onDrop(jobId: string): void;
+  onFocus(jobId: string): void;
+  onReview(jobId: string): void;
   onAutopilot(on: boolean): void;
 }
 
-/** JOBS.EXE: the one job slot, then the board of offers (contracts mode). */
-export function Jobs({ state, live, busy, onTake, onPitch, onDrop, onAutopilot }: Props) {
+/** JOBS.EXE: the job slots, the board of offers, then any retainers (contracts mode). */
+export function Jobs(props: Props) {
+  const { state, live, busy } = props;
   const studio = state.studio;
+  const d = useDisplay(live);
   if (!studio) return null;
   const offers = [...studio.board].sort((a, b) => Number(b.rush) - Number(a.rush));
+  const free = Math.max(0, studio.slots - studio.jobs.length);
   return (
     <ul className="cards">
-      <ActiveJob state={state} live={live} busy={busy} onDrop={onDrop} onAutopilot={onAutopilot} />
+      {studio.jobs.map((job, i) => (
+        <ActiveJob key={job.id} job={job} index={i} now={d.jobs[job.id]} actions={props} />
+      ))}
+      {free > 0 && (
+        <EmptySlot state={state} free={free} busy={busy} onAutopilot={props.onAutopilot} />
+      )}
       {offers.map((o) => (
         <OfferCard
           key={o.id}
           offer={o}
-          slotFree={!studio.job}
-          teamLps={state.loc_per_second}
+          slotFree={free > 0}
+          teamLps={state.loc_per_second / (studio.jobs.length + 1)}
           busy={busy}
-          onTake={onTake}
-          onPitch={onPitch}
+          onTake={props.onTake}
+          onPitch={props.onPitch}
         />
       ))}
+      {studio.retainers.length > 0 && <Retainers state={state} />}
     </ul>
   );
 }
@@ -59,8 +70,8 @@ function Autopilot(props: { state: GameState; busy: boolean; onAutopilot(on: boo
       onClick={() => props.onAutopilot(!studio.autopilot)}
       {...tip(
         "Autopilot",
-        "When the slot frees, the team takes the best job it can finish in time, at list price.",
-        "Keeps the money coming while you're away. Pitching is still up to you.",
+        "When a slot frees, the team takes the best job it can finish in time, at list price.",
+        "Keeps the money coming while you're away. Pitching and reviews are still up to you.",
       )}
     >
       Auto {studio.autopilot ? "on" : "off"}
@@ -68,45 +79,84 @@ function Autopilot(props: { state: GameState; busy: boolean; onAutopilot(on: boo
   );
 }
 
-function ActiveJob(props: {
+function EmptySlot(props: {
   state: GameState;
-  live: LiveSource;
+  free: number;
   busy: boolean;
-  onDrop(): void;
   onAutopilot(on: boolean): void;
 }) {
-  const job = props.state.studio?.job;
-  const d = useDisplay(props.live);
-  const auto = <Autopilot state={props.state} busy={props.busy} onAutopilot={props.onAutopilot} />;
-  if (!job)
-    return (
-      <li className="card card--job card--slot">
-        <span className="job__kicker">Job slot · 1 of 1{auto}</span>
-        <span className="card__name">Nothing on.</span>
-        <span className="job__hint">
-          Take a job from the board. Code only turns into cash when it ships.
-        </span>
-      </li>
-    );
-  const progress = d.jobProgress ?? job.progress;
-  const due = d.jobDueIn ?? job.due_in;
+  const studio = props.state.studio!;
+  return (
+    <li className="card card--job card--slot">
+      <span className="job__kicker">
+        {props.free} free slot{props.free > 1 ? "s" : ""} of {studio.slots}
+        <Autopilot state={props.state} busy={props.busy} onAutopilot={props.onAutopilot} />
+      </span>
+      <span className="card__name">Nothing on.</span>
+      <span className="job__hint">
+        {studio.jobs.length === 0
+          ? "Take a job from the board. Code only turns into cash when it ships."
+          : "The team splits its time over every job. Your clicks go to the focused one."}
+      </span>
+    </li>
+  );
+}
+
+/** Bugs against what the client tolerates: green, amber past it, red when the pay drops a lot. */
+function BugMeter({ job }: { job: JobView }) {
+  const allowed = job.tolerance * job.size;
+  const level = job.quality >= 1 ? "good" : job.quality >= 0.75 ? "warn" : "bad";
+  return (
+    <span
+      className={`job__bugs job__fit--${level}`}
+      {...tip(
+        "Bugs",
+        `${Math.round(job.bugs)} bugs; ${job.client} accepts ${Math.round(allowed)}.`,
+        job.quality < 1
+          ? `It would ship at ${Math.round(job.quality * 100)}% pay${job.quality < 0.75 ? " and cost a star point" : ""}.`
+          : "Clean enough to ship at full pay.",
+        "Seniors write cleaner code than interns. A code review cleans it up.",
+      )}
+    >
+      bugs {Math.round(job.bugs)}/{Math.round(allowed)}
+    </span>
+  );
+}
+
+function ActiveJob({
+  job,
+  index,
+  now,
+  actions: props,
+}: {
+  job: JobView;
+  index: number;
+  /** Live progress and seconds left, from the 100 ms clock. */
+  now?: { progress: number; dueIn: number };
+  actions: Props;
+}) {
+  const progress = now?.progress ?? job.progress;
+  const due = now?.dueIn ?? job.due_in;
   const late = due < 0;
   const share = Math.min(1, progress / job.size);
+  const several = (props.state.studio?.jobs.length ?? 0) > 1;
   return (
     <li
-      className={`card card--job card--active${late ? " card--late" : ""}`}
+      className={`card card--job card--active${late ? " card--late" : ""}${job.focused && several ? " card--focused" : ""}`}
       {...tip(
         job.title,
-        `For ${job.client}.`,
-        "Every line you and the team write goes into it.",
-        "Ship in the first half of the deadline for a 25% tip. Late pays half and costs ★2.",
+        `For ${job.client}. Pays ${formatMoney(job.payout)} and ★+${job.rep}.`,
+        "Ship in the first half of the deadline for a tip. Late pays half and costs ★2.",
       )}
     >
       <span className="job__kicker">
         <span className="job__who">
-          {job.rush ? "Rush job" : "In progress"} · {job.client}
+          {job.rush ? "Rush job" : job.focused && several ? "Focused" : "In progress"} ·{" "}
+          {job.client}
         </span>
-        {auto}
+        {index === 0 && (
+          <Autopilot state={props.state} busy={props.busy} onAutopilot={props.onAutopilot} />
+        )}
       </span>
       <span className="card__name">{job.title}</span>
       <span className="job__bar" style={{ "--fill": share } as CSSProperties}>
@@ -114,26 +164,74 @@ function ActiveJob(props: {
       </span>
       <span className="job__row">
         <span className="loc">
-          {formatNumber(progress)} / {formatNumber(job.size)}
+          {formatNumber(progress)}/{formatNumber(job.size)}
         </span>
+        <BugMeter job={job} />
         <span className={late ? "bad" : due < job.deadline / 2 ? "warn" : "muted"}>
           {late ? `Late ${formatDuration(-due)}` : formatDuration(due)}
         </span>
       </span>
       <span className="job__row">
-        <span className="money">{formatMoney(late ? job.payout / 2 : job.payout)}</span>
-        <span className="job__rep">★+{job.rep}</span>
-        <button
-          type="button"
-          className="job__drop"
-          disabled={props.busy}
-          onClick={props.onDrop}
-          aria-label={`Drop ${job.title} (no pay, ★1 off)`}
-          {...tip("Drop the job", "No pay, and ★1 off your reputation.")}
-        >
-          Drop
-        </button>
+        <span className="money">
+          {formatShortMoney((late ? job.payout / 2 : job.payout) * job.quality)}
+        </span>
+        <span className="job__actions">
+          {!job.reviewed && (
+            <button
+              type="button"
+              className="job__act job__act--review"
+              disabled={props.busy}
+              onClick={() => props.onReview(job.id)}
+              {...tip("Code review", "Spot the bugs in three diffs. Once per job.")}
+            >
+              Review
+            </button>
+          )}
+          {several && !job.focused && (
+            <button
+              type="button"
+              className="job__act"
+              disabled={props.busy}
+              onClick={() => props.onFocus(job.id)}
+              {...tip("Focus", "Your clicks go into this job.")}
+            >
+              Focus
+            </button>
+          )}
+          <button
+            type="button"
+            className="job__act job__act--drop"
+            disabled={props.busy}
+            onClick={() => props.onDrop(job.id)}
+            aria-label={`Drop ${job.title} (no pay, ★1 off)`}
+            {...tip("Drop the job", "No pay, and ★1 off your reputation.")}
+          >
+            Drop
+          </button>
+        </span>
       </span>
+    </li>
+  );
+}
+
+function Retainers({ state }: { state: GameState }) {
+  const studio = state.studio!;
+  return (
+    <li
+      className="card card--job card--retainers"
+      {...tip(
+        "Retainers",
+        "Happy clients (on time, clean code) sometimes keep paying you for a while.",
+      )}
+    >
+      <span className="job__kicker">Retainers · {formatShortMoney(studio.income)}/s</span>
+      {studio.retainers.map((r) => (
+        <span key={r.id} className="job__row">
+          <span className="job__who">{r.client}</span>
+          <span className="money">+{formatShortMoney(r.per_s)}/s</span>
+          <span className="muted">{formatDuration(r.ends_in)}</span>
+        </span>
+      ))}
     </li>
   );
 }
@@ -158,20 +256,28 @@ function OfferCard(props: {
 }) {
   const { offer: o } = props;
   const can = props.slotFree && !o.locked && !props.busy;
-  // Can the team make it alone (good), with your clicks (warn), or hardly at all (bad)?
-  const need = props.teamLps > 0 ? o.size / props.teamLps : Infinity;
-  const fit = need <= o.deadline * 0.8 ? "good" : need <= o.deadline * 3 ? "warn" : "bad";
-  const fitText =
-    props.teamLps <= 0
-      ? "No team yet: it's all your clicks."
-      : need <= o.deadline
-        ? `Your team needs about ${formatDuration(need)} on its own.`
-        : `Your team alone needs ${formatDuration(need)}: you'll have to click.`;
   const why = o.locked
     ? `Needs ${o.min_stars} ★ reputation.`
     : !props.slotFree
-      ? "Your one slot is busy."
+      ? "Every slot is busy."
       : null;
+  // Can the team make it alone (good), with your clicks (warn), or hardly at all (bad)?
+  // Taking it must not make a running job late either.
+  const need = o.team_need ?? Infinity;
+  const fit = o.hurts
+    ? "bad"
+    : need <= o.deadline * 0.8
+      ? "good"
+      : need <= o.deadline * 3
+        ? "warn"
+        : "bad";
+  const fitText = o.hurts
+    ? `Careful: sharing the team would make "${o.hurts}" late.`
+    : props.teamLps <= 0
+      ? "No team yet: it's all your clicks."
+      : need <= o.deadline
+        ? `Your team needs about ${formatDuration(need)} next to its other work.`
+        : `Your team alone needs ${formatDuration(need)}: you'll have to click.`;
   return (
     <li
       className={`card card--job${o.rush ? " card--rush" : ""}${o.locked ? " card--locked-job" : ""}`}

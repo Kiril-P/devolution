@@ -8,13 +8,14 @@ import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, MovingDay } from "./app/overlays";
 import { useShipments } from "./app/shipments";
 import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
+import { CodeReview } from "./components/CodeReview";
 import { Header } from "./components/Header";
 import { Pitch } from "./components/Pitch";
 import { PermitCard, StagePath } from "./components/Progress";
 import { TooltipLayer } from "./components/Tooltip";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
-import { PIZZA_MS, PIZZA_MULT, RUSH_PAY, type OfferView } from "./game/studio";
+import { PIZZA_MS, PIZZA_MULT, RUSH_PAY, type JobView, type OfferView } from "./game/studio";
 import { useGame, type Game } from "./game/useGame";
 import { savePostcard } from "./scene/postcard";
 import { propRects } from "./scene/props";
@@ -51,22 +52,46 @@ export default function App() {
 
   const fx = useClickEffects(state, camera, viewRef, cashRef);
   const ship = useShipments(state, jobRef, cashRef);
-  // A sound when an event shows up, so it isn't missed: the phone rings, the pizza dings.
-  const eventId = state?.studio?.event?.id;
-  const eventKind = state?.studio?.event?.kind;
+  // A sound and a word when an event shows up, so it isn't missed.
+  const event = state?.studio?.event ?? null;
+  const eventId = event?.id;
+  const eventKind = event?.kind;
+  const { show } = ship;
   useEffect(() => {
     if (!eventId) return;
-    audio.play(eventKind === "rush" ? "ring" : "buy");
-  }, [eventId, eventKind]);
+    if (eventKind === "rush") audio.play("ring");
+    else if (eventKind === "pizza") audio.play("buy");
+    else {
+      audio.play("bounce");
+      show(
+        eventKind === "coffee"
+          ? { tone: "bad", title: "Coffee machine broke", text: "Half speed until you fix it." }
+          : { tone: "bad", title: "Prod is down!", text: "Squash the bugs before they spread." },
+      );
+    }
+  }, [eventId, eventKind, show]);
   const { claimEvent: apiClaim } = game;
   const claimEvent = useCallback(
-    (id: string) => {
-      const kind = state?.studio?.event?.kind;
-      void apiClaim(id).then((ok) => {
-        if (!ok) return;
+    (id: string, part?: number) => {
+      const before = event;
+      void apiClaim(id, part).then((ok) => {
+        if (!ok || !before) return;
+        if (before.kind === "coffee") {
+          if ((before.taps ?? 1) <= 1) {
+            audio.play("recover");
+            show({ tone: "good", title: "Coffee's back", text: "Full speed again." });
+          } else audio.play("click", { mech: true });
+          return;
+        }
+        if (before.kind === "outage") {
+          audio.play("coin", { volume: 0.8 });
+          if ((before.crawling?.length ?? 1) <= 1)
+            show({ tone: "great", title: "Prod is back up", text: "Every bug squashed. ★+1" });
+          return;
+        }
         audio.play("milestone");
-        ship.show(
-          kind === "pizza"
+        show(
+          before.kind === "pizza"
             ? {
                 tone: "great",
                 title: "Pizza Friday!",
@@ -78,17 +103,17 @@ export default function App() {
                 text: `${RUSH_PAY}× pay on the board, 30 s to take it.`,
               },
         );
-        if (kind === "rush") setTab("jobs");
+        if (before.kind === "rush") setTab("jobs");
       });
     },
-    [apiClaim, state?.studio?.event?.kind, ship],
+    [apiClaim, event, show],
   );
+  const [review, setReview] = useState<JobView | null>(null);
   const { onClick } = fx;
   const { writeCode: countClick } = game;
   // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.
   const idleClicks = useRef(0);
   const noJob = Boolean(state?.studio && !state.studio.job);
-  const { show } = ship;
   const writeCode = useCallback(() => {
     countClick();
     onClick();
@@ -108,7 +133,7 @@ export default function App() {
   // Space writes code, unless a button or field has focus.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || pitch) return;
+      if (e.code !== "Space" || e.repeat || pitch || review) return;
       const t = e.target as HTMLElement;
       if (t.closest("button, input, textarea, select, summary")) return;
       e.preventDefault();
@@ -116,7 +141,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode, pitch]);
+  }, [writeCode, pitch, review]);
 
   if (!catalog || !state || !camera) return <Connecting game={game} />;
 
@@ -238,6 +263,10 @@ export default function App() {
             game={game}
             onHire={purchases.hire}
             onBuy={purchases.buyUpgrade}
+            onReview={(id) => {
+              const job = state.studio?.jobs.find((j) => j.id === id);
+              if (job) setReview(job);
+            }}
             onPitch={(id) => {
               const offer = state.studio?.board.find((o) => o.id === id);
               if (offer) setPitch(offer);
@@ -280,6 +309,28 @@ export default function App() {
           <span className="ship__title">{ship.flash.title}</span>
           <span>{ship.flash.text}</span>
         </div>
+      )}
+
+      {review && (
+        <CodeReview
+          title={review.title}
+          onClose={() => setReview(null)}
+          onDone={(spotted, missed) => {
+            const job = review;
+            setReview(null);
+            void game.reviewJob(job.id, spotted, missed).then((ok) => {
+              if (!ok) return;
+              show({
+                tone: spotted >= 2 ? "great" : spotted > 0 ? "good" : "bad",
+                title: "Review merged",
+                text:
+                  spotted > 0
+                    ? `${spotted} of 3 bugs caught on ${job.title}.`
+                    : `Nothing caught. ${job.client} will notice.`,
+              });
+            });
+          }}
+        />
       )}
 
       {pitch && (

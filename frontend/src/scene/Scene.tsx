@@ -19,7 +19,7 @@ import {
   WINDOW_RAIN,
   contentBox,
 } from "./layout";
-import { LIFE_TICK, bubbleAt, isIdle, useFirstSeen, useRoamingCat, useTicker } from "./life";
+import { LIFE_TICK, bubbleAt, hash, isIdle, useFirstSeen, useRoamingCat, useTicker } from "./life";
 import { HUDDLE_LINES, QUIET_LINES, TIER_LINES, pick } from "./lines";
 import { seating, stageLayout } from "./model";
 import {
@@ -66,7 +66,7 @@ interface Props {
   /** Bumps on every milestone: the whole office hops. */
   cheer: number;
   /** Contracts mode: click a random event (pizza box, ringing phone) while it's there. */
-  onClaimEvent?(id: string): void;
+  onClaimEvent?(id: string, part?: number): void;
 }
 
 /**
@@ -454,16 +454,34 @@ export const Scene = memo(function Scene(props: Props) {
         (() => {
           const ev = state.studio.event;
           const size = EVENT_SIZE[ev.kind];
-          const x = Math.round(box.x0 + 8 + ev.spot * Math.max(0, box.x1 - box.x0 - 16 - size.w));
-          // On the floor in front of the desks, but inside what the camera keeps in view.
-          const y = Math.min(desk.y + FOUNDER_DESK.h + 2, box.y1 - size.h);
           const claim = props.onClaimEvent;
+          const span = Math.max(0, box.x1 - box.x0 - 16 - size.w);
+          // On the floor in front of the desks, but inside what the camera keeps in view.
+          const floor = Math.min(desk.y + FOUNDER_DESK.h + 2, box.y1 - size.h);
+          if (ev.kind === "outage")
+            return (ev.crawling ?? []).map((i) => (
+              <EventSprite
+                key={`${ev.id}-${i}`}
+                kind="outage"
+                x={Math.round(box.x0 + 8 + hash(ev.spot * 977 + i * 31.7) * span)}
+                y={Math.round(floor - 6 - hash(i * 7.3 + ev.spot) * 40)}
+                crawl={Math.round((hash(i * 3.1 + ev.spot) - 0.5) * 48)}
+                expiresIn={ev.expires_in}
+                onClaim={() => claim(ev.id, i)}
+              />
+            ));
+          const coffee = ev.kind === "coffee";
           return (
             <EventSprite
               key={ev.id}
               kind={ev.kind}
-              x={x}
-              y={y}
+              x={
+                coffee
+                  ? Math.max(box.x0 + 4, desk.x - size.w - 4)
+                  : Math.round(box.x0 + 8 + ev.spot * span)
+              }
+              y={coffee ? desk.y + FOUNDER_DESK.h - size.h : floor}
+              count={coffee ? ev.taps : undefined}
               expiresIn={ev.expires_in}
               onClaim={() => claim(ev.id)}
             />

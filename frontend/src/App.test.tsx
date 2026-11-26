@@ -119,6 +119,40 @@ describe("App", () => {
     expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
   });
 
+  it("opens with the professor's assignment, once per game", async () => {
+    const { unmount } = render(<App />);
+    const visit = await screen.findByRole("dialog", { name: "The Professor" });
+    expect(visit.textContent).toMatch(/new student/);
+    fireEvent.click(screen.getByRole("button", { name: /go on/i }));
+    expect(visit.textContent).toMatch(/one hexillion lines of code/);
+    fireEvent.click(screen.getByRole("button", { name: /go on/i }));
+    fireEvent.click(screen.getByRole("button", { name: /challenge accepted/i }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    unmount();
+    render(<App />);
+    await screen.findByText("The Basement");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the professor out of moving day", async () => {
+    const game = { ...newGame("t", Date.now()), cash: 600 };
+    localStorage.setItem(SAVE, JSON.stringify(game));
+    localStorage.setItem(
+      "devolution.professor.v1",
+      JSON.stringify({ game: game.id, seen: ["intro"] }),
+    );
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /^build$/i, pressed: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
+    });
+    expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const visit = await screen.findByRole("dialog", {}, { timeout: 5000 });
+    expect(visit.textContent).toMatch(/garage/i);
+  });
+
   it("dims the office when payroll has bounced", async () => {
     const g = newGame("t", Date.now());
     g.stage = 2;

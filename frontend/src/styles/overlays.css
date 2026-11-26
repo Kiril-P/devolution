@@ -467,3 +467,59 @@
     display: none;
   }
 }
+
+/* ---- The Professor's visits --------------------------------------------------------- */
+
+.prof {
+  /* Fixed, so it covers the whole page on a phone too, where the page scrolls. */
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  background: rgb(5 10 34 / 0.6);
+}
+
+.prof__win {
+  position: relative;
+  width: min(calc(var(--px) * 240), calc(100vw - 32px));
+}
+
+.prof__body {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: calc(var(--px) * 6);
+  padding: calc(var(--px) * 6);
+}
+
+.prof__face {
+  width: calc(var(--px) * 48);
+  height: calc(var(--px) * 48);
+  background: var(--night-1);
+  image-rendering: pixelated;
+}
+
+.prof__speech {
+  display: grid;
+  gap: calc(var(--px) * 4);
+}
+
+.prof__speech p {
+  margin: 0;
+}
+
+.prof__name {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+  text-transform: uppercase;
+}
+
+.prof__text {
+  min-height: calc(var(--px) * 30);
+  color: var(--ivory);
+}
+
+.prof__next {
+  justify-self: end;
+}

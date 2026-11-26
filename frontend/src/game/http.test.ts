@@ -41,7 +41,7 @@ describe("HttpGameApi", () => {
 
   it("creates a game on first load and remembers its id", async () => {
     const f = fakeFetch(json(201, game("g1")));
-    const s = await new HttpGameApi(URLS, f.fn).load();
+    const s = await new HttpGameApi({ ...URLS, rules: "classic" }, f.fn).load();
     expect(s.id).toBe("g1");
     expect(f.calls).toEqual([{ method: "POST", url: "http://prog/games", body: undefined }]);
     expect(localStorage.getItem("devolution.gameId.v1")).toBe("g1");
@@ -152,6 +152,14 @@ describe("HttpGameApi", () => {
   it("creates a contracts game when the config asks for one", async () => {
     const f = fakeFetch(json(201, game("g1")));
     await new HttpGameApi({ ...URLS, rules: "contracts" }, f.fn).load();
+    expect(f.calls).toEqual([
+      { method: "POST", url: "http://prog/games", body: { rules: "contracts" } },
+    ]);
+  });
+
+  it("creates a contracts game when the config leaves rules out, like config.ts", async () => {
+    const f = fakeFetch(json(201, game("g1")));
+    await new HttpGameApi(URLS, f.fn).load();
     expect(f.calls).toEqual([
       { method: "POST", url: "http://prog/games", body: { rules: "contracts" } },
     ]);

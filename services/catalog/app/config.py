@@ -17,6 +17,8 @@ class Settings:
     log_level: str
     # Local only: create DB_NAME if it does not exist (Azure creates the DB for us).
     db_auto_create: bool
+    # Needed for POST/PUT/DELETE. Empty means every write is refused with 401.
+    admin_key: str
 
 
 def _split(value: str) -> list[str]:
@@ -33,4 +35,5 @@ def load_settings() -> Settings:
         cors_origins=_split(os.environ.get("CORS_ORIGINS", "")),
         log_level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         db_auto_create=os.environ.get("DB_AUTO_CREATE", "false").lower() == "true",
+        admin_key=os.environ.get("CATALOG_ADMIN_KEY", ""),
     )

@@ -1,5 +1,7 @@
 // Shapes from docs/spec.md §5 (catalog) and §6 (progression).
 
+import type { StudioView } from "./studio";
+
 export interface Stage {
   number: number;
   name: string;
@@ -77,6 +79,8 @@ export interface GameState {
   staff: StaffRow[];
   upgrades: string[];
   server_time: string;
+  /** Contracts mode (local engine only, a Release 2 prototype): cash comes from jobs. */
+  studio?: StudioView;
 }
 
 /** Error body every non-2xx response carries (spec §3). */

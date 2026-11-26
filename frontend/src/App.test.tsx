@@ -35,17 +35,34 @@ afterEach(() => {
 const writeCode = () => screen.getByRole("button", { name: /^write code\s*space$/i });
 
 describe("App", () => {
-  it("boots into the Basement with the HUD and the roster", async () => {
+  it("boots into the Basement with the HUD and the job board", async () => {
     render(<App />);
     expect(await screen.findByText("The Basement")).toBeTruthy();
     expect(screen.getByText("DEVOLUTION", { selector: "h1" })).toBeTruthy();
-    expect(screen.getByLabelText("ROSTER.EXE")).toBeTruthy();
+    expect(screen.getByLabelText("JOBS.EXE")).toBeTruthy();
+    expect(screen.getByText("Fix my WordPress")).toBeTruthy();
   });
 
-  it("writes code, then hires an intern who shows up on the TV", async () => {
+  it("takes a job, writes it, and gets paid when it ships", async () => {
+    render(<App />);
+    await screen.findByText("Fix my WordPress");
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: /^take$/i })[0]);
+    });
+    expect(await screen.findByText("In progress · Your nephew")).toBeTruthy();
+    // Clicking alone earns nothing: cash only comes when the job ships (40 LoC).
+    for (let i = 0; i < 40; i++) fireEvent.click(writeCode());
+    // The clicks are sent in the 2 s flush; the job ships on the way in.
+    const save = () => JSON.parse(localStorage.getItem(SAVE) ?? "{}");
+    await vi.waitFor(() => expect(save().cash).toBeGreaterThan(0), { timeout: 4000 });
+    expect(save().studio.delivered).toBe(1);
+  });
+
+  it("hires an intern who shows up on the TV", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), cash: 100 }));
     render(<App />);
     await screen.findByText("The Basement");
-    for (let i = 0; i < 40; i++) fireEvent.click(writeCode());
+    fireEvent.click(screen.getByRole("button", { name: /roster/i, pressed: false }));
     const hire = screen.getAllByRole("button", { name: /\$15/ })[0];
     await act(async () => {
       fireEvent.click(hire);
@@ -98,7 +115,7 @@ describe("App", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
     });
-    expect(await screen.findByText(/moving day/i)).toBeTruthy();
+    expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
     expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
   });
 

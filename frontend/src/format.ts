@@ -41,6 +41,16 @@ export function formatCents(value: number): string {
   return `${sign}$${formatNumber(n)}`;
 }
 
+/** Short money for tight spots like a roster card's wage: "$56.70", "$573", "$1.2K". At
+    most 7 characters, so the card never wraps. */
+export function formatShortMoney(value: number): string {
+  const sign = value < 0 ? "−" : "";
+  const n = Math.abs(value);
+  if (n < 100) return `${sign}$${n.toFixed(2)}`;
+  if (n < 1000) return `${sign}$${Math.floor(n)}`;
+  return `${sign}$${formatNumber(n)}`;
+}
+
 /** Net cash per second for the header: "+$2.50/s", "−$1.50/s". */
 export function formatCashRate(value: number): string {
   const sign = value < 0 ? "−" : "+";

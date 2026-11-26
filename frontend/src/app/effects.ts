@@ -78,7 +78,9 @@ export function useClickEffects(
     window.clearTimeout(typingTimer.current);
     typingTimer.current = later(() => setTyping(false), TYPING_MS);
 
-    // A coin flies from the CRT to the cash counter: clicks bill cash (spec §4.5).
+    // A coin flies from the CRT to the cash counter: clicks bill cash (spec §4.5). In
+    // contracts mode a click is only code; coins fly when a job ships instead.
+    if (state.studio) return;
     const view = viewRef.current?.getBoundingClientRect();
     const target = cashRef.current?.getBoundingClientRect();
     if (!view || !target) return;

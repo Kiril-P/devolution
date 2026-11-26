@@ -102,7 +102,8 @@ export class HttpGameApi implements GameApi {
       }
     }
     // The rules are chosen once, when the game is made; a remembered game keeps its own.
-    const rules = this.config.rules ?? "classic";
+    // Same default as config.ts.
+    const rules = this.config.rules ?? "contracts";
     const created = await this.request<GameState>(
       `${this.config.progressionUrl}/games`,
       "POST",

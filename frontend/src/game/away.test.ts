@@ -48,9 +48,15 @@ const NOTHING: AwaySummary = {
 };
 
 describe("shouldShowAway", () => {
-  it("shows any progress the settle credited, however short", () => {
-    expect(shouldShowAway({ ...SHORT, elapsed_seconds: 2, seconds: 2 })).toBe(true);
-    expect(shouldShowAway({ ...NOTHING, wages_paid: 0.5, cash_change: -0.5 })).toBe(true);
+  it("shows a break of at least a minute with progress", () => {
+    expect(shouldShowAway(SHORT)).toBe(true);
+    expect(shouldShowAway({ ...NOTHING, wages_paid: 35, cash_change: -35 })).toBe(true);
+  });
+
+  it("skips breaks under a minute, even with progress (a reload)", () => {
+    expect(shouldShowAway({ ...SHORT, elapsed_seconds: 2, seconds: 2, loc: 22 })).toBe(false);
+    expect(shouldShowAway({ ...SHORT, seconds: 59.9 })).toBe(false);
+    expect(shouldShowAway({ ...SHORT, seconds: 60 })).toBe(true);
   });
 
   it("skips a settle that changed nothing", () => {

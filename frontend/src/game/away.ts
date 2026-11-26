@@ -1,9 +1,16 @@
 import { formatMoney, formatNumber } from "../format";
 import type { AwaySummary } from "./types";
 
-/** Any progress the settle credited counts as offline progress (issue #64). */
+/**
+ * Shorter breaks (a reload, a quick tab switch) get no pop-up: with staff, every reload
+ * would credit a little progress and the pop-up would nag (spec §8).
+ */
+export const AWAY_MIN_SECONDS = 60;
+
+/** A break of at least a minute in which the settle credited some progress. */
 export function shouldShowAway(away: AwaySummary): boolean {
-  return away.loc > 0 || away.cash_change !== 0 || away.wages_paid > 0;
+  const progress = away.loc > 0 || away.cash_change !== 0 || away.wages_paid > 0;
+  return away.seconds >= AWAY_MIN_SECONDS && progress;
 }
 
 /** 59 → "59 s", 300 → "5 min", 7500 → "2 h 5 min", 93600 → "1 d 2 h". */

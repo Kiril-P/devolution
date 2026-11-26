@@ -14,7 +14,7 @@ import { PermitCard, StagePath } from "./components/Progress";
 import { TooltipLayer } from "./components/Tooltip";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
-import type { OfferView } from "./game/studio";
+import { PIZZA_MS, PIZZA_MULT, RUSH_PAY, type OfferView } from "./game/studio";
 import { useGame, type Game } from "./game/useGame";
 import { savePostcard } from "./scene/postcard";
 import { propRects } from "./scene/props";
@@ -51,6 +51,13 @@ export default function App() {
 
   const fx = useClickEffects(state, camera, viewRef, cashRef);
   const ship = useShipments(state, jobRef, cashRef);
+  // A sound when an event shows up, so it isn't missed: the phone rings, the pizza dings.
+  const eventId = state?.studio?.event?.id;
+  const eventKind = state?.studio?.event?.kind;
+  useEffect(() => {
+    if (!eventId) return;
+    audio.play(eventKind === "rush" ? "ring" : "buy");
+  }, [eventId, eventKind]);
   const { claimEvent: apiClaim } = game;
   const claimEvent = useCallback(
     (id: string) => {
@@ -60,8 +67,16 @@ export default function App() {
         audio.play("milestone");
         ship.show(
           kind === "pizza"
-            ? { tone: "great", title: "Pizza Friday!", text: "Everyone writes 7× code for 77 s." }
-            : { tone: "info", title: "Rush job!", text: "4× pay on the board, 30 s to take it." },
+            ? {
+                tone: "great",
+                title: "Pizza Friday!",
+                text: `Everyone writes ${PIZZA_MULT}× code for ${PIZZA_MS / 1000} s.`,
+              }
+            : {
+                tone: "info",
+                title: "Rush job!",
+                text: `${RUSH_PAY}× pay on the board, 30 s to take it.`,
+              },
         );
         if (kind === "rush") setTab("jobs");
       });
@@ -70,10 +85,20 @@ export default function App() {
   );
   const { onClick } = fx;
   const { writeCode: countClick } = game;
+  // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.
+  const idleClicks = useRef(0);
+  const noJob = Boolean(state?.studio && !state.studio.job);
+  const { show } = ship;
   const writeCode = useCallback(() => {
     countClick();
     onClick();
-  }, [countClick, onClick]);
+    if (noJob && ++idleClicks.current === 15)
+      show({
+        tone: "info",
+        title: "No job on",
+        text: "This code is banked for upgrades. Only shipped jobs pay: take one in Jobs.",
+      });
+  }, [countClick, onClick, noJob, show]);
 
   const selectTab = useCallback((t: Tab | null) => {
     audio.play("tick");

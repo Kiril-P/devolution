@@ -47,6 +47,52 @@
   margin-left: auto;
 }
 
+.job__who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.job__auto {
+  flex: none;
+  padding: 0 var(--px);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-4);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.job__auto--on {
+  color: var(--night-0);
+  background: var(--cyan-3);
+  box-shadow: 0 0 0 var(--px) var(--cyan-1);
+}
+
+.job__auto--locked {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.job__fit--good {
+  color: var(--good);
+}
+
+.job__fit--warn {
+  color: var(--amber-3);
+}
+
+.job__fit--bad {
+  color: var(--red);
+}
+
+.hud__auto {
+  font: var(--t-label) / 1 var(--font-label);
+  text-transform: uppercase;
+  color: var(--cyan-3);
+}
+
 .job__rep,
 .stars,
 .hud__stars {
@@ -83,7 +129,9 @@
   height: var(--px);
   background: var(--cyan-2);
   transform-origin: left;
-  animation: drain var(--ttl, 120s) linear forwards;
+  /* One 240 s scale with a negative delay, so a re-render never restarts the bar. */
+  animation: drain 240s linear forwards;
+  animation-delay: calc(var(--ttl, 240s) - 240s);
   opacity: 0.6;
 }
 
@@ -101,10 +149,18 @@
   border-image-source: url("../assets/ui/card-hover.png");
 }
 
-.card--active .job__drop {
-  top: calc(var(--px) * 2);
-  left: auto;
-  right: calc(var(--px) * 2);
+.job__drop {
+  padding: 0 var(--px);
+  border: 0;
+  background: none;
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-1);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.job__drop:not(:disabled):hover {
+  color: var(--red);
 }
 
 .card--late .job__kicker {
@@ -168,8 +224,16 @@
   box-shadow: 0 0 0 var(--px) var(--cyan-2);
 }
 
+.hud__job {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+}
+
+.hud__jobbar {
+  width: calc(var(--px) * 40);
+}
+
 .hud__job--idle {
-  grid-template-columns: auto auto;
   animation: blink 1.6s steps(2) infinite;
 }
 

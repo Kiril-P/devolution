@@ -14,22 +14,25 @@ import type { GameState } from "./types";
 
 export const BOARD_SIZE = 3;
 /** Contracts pay this much more per LoC than Release 1's billing did: there's downtime. */
-export const PAY_PREMIUM = 1.3;
+export const PAY_PREMIUM = 0.85;
 /** Reputation needed for 1..5 stars. */
-export const STAR_REP = [3, 8, 16, 30, 50];
+export const STAR_REP = [6, 20, 50, 120, 300];
 export const LATE_PAY = 0.5;
-export const EARLY_TIP = 0.25;
+export const EARLY_TIP = 0.1;
 export const LATE_REP = 2;
 export const DROP_REP = 1;
 /** The highest price multiplier a pitch can ask for. */
 export const PITCH_MAX = 1.8;
 
-export const PIZZA_MULT = 7;
-export const PIZZA_MS = 77_000;
-export const RUSH_PAY = 4;
+/** Deliveries before the team can pick its own jobs (autopilot). */
+export const AUTOPILOT_AFTER = 5;
+
+export const PIZZA_MULT = 3;
+export const PIZZA_MS = 60_000;
+export const RUSH_PAY = 3;
 export const EVENT_VISIBLE_MS = 12_000;
-export const FIRST_EVENT_MS = 40_000;
-export const EVENT_GAP_MS: [number, number] = [90_000, 240_000];
+export const FIRST_EVENT_MS = 75_000;
+export const EVENT_GAP_MS: [number, number] = [150_000, 330_000];
 
 export interface Offer {
   id: string;
@@ -44,7 +47,17 @@ export interface Offer {
   rush: boolean;
   /** Highest pitch multiplier this client accepts (the pitch minigame's hidden limit). */
   patience: number;
+  /** The board keeps one of each: a quick fix, a normal job, a big one. */
+  scale?: Scale;
 }
+
+export type Scale = "quick" | "normal" | "big";
+
+const WORK: Record<Scale, [number, number]> = {
+  quick: [15, 30],
+  normal: [40, 90],
+  big: [120, 200],
+};
 
 export interface Job {
   id: string;
@@ -93,6 +106,8 @@ export interface Studio {
   /** The latest results, newest last (the UI shows each one once). */
   deliveries: Delivery[];
   delivered: number;
+  /** The team takes the best job it can finish in time, at list price, when the slot frees. */
+  autopilot?: boolean;
 }
 
 export interface StudioGame extends eco.GameModel {
@@ -121,6 +136,9 @@ export interface StudioView {
   mult: number;
   deliveries: Delivery[];
   delivered: number;
+  autopilot: boolean;
+  /** Deliveries still needed before the autopilot unlocks (0 = unlocked). */
+  autopilot_in: number;
   /** Seconds until the next thing happens on its own; the UI reloads then. */
   next_change_in: number | null;
 }
@@ -200,10 +218,14 @@ const RUSH_JOBS: [string, string][] = [
   ["Influencer", "Merch store before the stream"],
 ];
 
-/** What the team writes per second, plus a few clicks, for sizing jobs. */
-function pace(g: eco.GameModel): number {
+/** What the team writes per second right now (quiet quitting included), plus a few
+    clicks, for sizing jobs: a broke studio gets jobs it can still finish. */
+function pace(g: eco.GameModel, teamOnly = false): number {
   const r = eco.rates(g);
-  return Math.max(0, r.lps_full) + 3 * r.loc_per_click;
+  const quiet = g.cash <= 0 && r.wages > 0;
+  const team = Math.max(0, quiet ? r.lps_quiet : r.lps_full);
+  // Quick fixes fit the team alone (so the autopilot always has one), once there is a team.
+  return teamOnly && team > 0 ? team : team + 3 * r.loc_per_click;
 }
 
 function nextId(g: StudioGame): [StudioGame, string, () => number] {
@@ -213,7 +235,12 @@ function nextId(g: StudioGame): [StudioGame, string, () => number] {
 }
 
 /** A new offer for the board at time `t`, sized to what the studio can do right now. */
-export function makeOffer(game: StudioGame, t: number, rush = false): [StudioGame, Offer] {
+export function makeOffer(
+  game: StudioGame,
+  t: number,
+  rush = false,
+  scale: Scale = "normal",
+): [StudioGame, Offer] {
   const [g, id, r] = nextId(game);
   const billing = eco.rates(g).billing_rate;
   const stars = starsOf(g.studio.rep);
@@ -235,12 +262,14 @@ export function makeOffer(game: StudioGame, t: number, rush = false): [StudioGam
         expires_at: t + 600_000,
         rush: false,
         patience: 1.3,
+        scale: "quick",
       },
     ];
   }
 
-  const work = rush ? 30 + r() * 15 : [20, 40, 60, 90, 150][Math.floor(r() * 5)];
-  const size = nice(Math.max(15, pace(g) * work * (0.8 + 0.4 * r())));
+  const [lo, hi] = WORK[scale];
+  const work = rush ? 30 + r() * 15 : lo + r() * (hi - lo);
+  const size = nice(Math.max(15, pace(g, scale === "quick") * work * (0.8 + 0.4 * r())));
   const slack = rush ? 1.5 : 1.6 + r() * 1.2;
   const premium = !rush && stars < 5 && r() < 0.3;
   const min_stars = premium ? stars + 1 : Math.max(0, stars - Math.floor(r() * 2));
@@ -248,9 +277,9 @@ export function makeOffer(game: StudioGame, t: number, rush = false): [StudioGam
     size *
     billing *
     PAY_PREMIUM *
-    (1 + (2.8 - slack) * 0.35) *
-    (1 + 0.12 * min_stars) *
-    (premium ? 1.3 : 1) *
+    (1 + (2.8 - slack) * 0.2) *
+    (1 + 0.06 * min_stars) *
+    (premium ? 1.15 : 1) *
     (rush ? RUSH_PAY : 1);
   const pool = rush ? RUSH_JOBS : JOBS.slice(Math.max(0, g.stage - 2), g.stage).flat();
   const [client, title] = pool[Math.floor(r() * pool.length)];
@@ -263,11 +292,12 @@ export function makeOffer(game: StudioGame, t: number, rush = false): [StudioGam
       size,
       deadline: Math.ceil(work * slack),
       payout: nice(pay),
-      rep: rush ? 2 : 1 + min_stars + (work >= 90 ? 1 : 0),
+      rep: rush ? 2 : 1 + min_stars + (scale === "big" ? 1 : 0),
       min_stars,
       expires_at: t + (rush ? 30_000 : 120_000 + r() * 120_000),
       rush,
-      patience: 1.12 + r() * 0.45,
+      patience: 1.1 + r() * 0.3,
+      scale,
     },
   ];
 }
@@ -279,7 +309,10 @@ function fillBoard(game: StudioGame, t: number): StudioGame {
     studio: { ...game.studio, board: game.studio.board.filter((o) => o.expires_at > t) },
   };
   while (g.studio.board.filter((o) => !o.rush).length < BOARD_SIZE) {
-    const [next, offer] = makeOffer(g, t);
+    // Top up whichever size is missing, so there's always something quick to grab.
+    const have = new Set(g.studio.board.map((o) => o.scale));
+    const scale = (["quick", "normal", "big"] as Scale[]).find((x) => !have.has(x)) ?? "normal";
+    const [next, offer] = makeOffer(g, t, false, scale);
     g = { ...next, studio: { ...next.studio, board: [...next.studio.board, offer] } };
   }
   return g;
@@ -386,7 +419,9 @@ function happen(game: StudioGame, t: number): StudioGame {
   if (t >= st.next_event_at) {
     const [next, id, r] = nextId(g);
     const hasRush = next.studio.board.some((o) => o.rush);
-    const kind: EventKind = r() < 0.65 || hasRush ? "pizza" : "rush";
+    // The first event is always pizza: it teaches clicking things in the room.
+    const first = g.studio.seq <= BOARD_SIZE + 2;
+    const kind: EventKind = first || r() < 0.65 || hasRush ? "pizza" : "rush";
     const gap = EVENT_GAP_MS[0] + r() * (EVENT_GAP_MS[1] - EVENT_GAP_MS[0]);
     g = {
       ...next,
@@ -397,7 +432,42 @@ function happen(game: StudioGame, t: number): StudioGame {
       },
     };
   }
-  return fillBoard(g, t);
+  return autoTake(fillBoard(g, t), t);
+}
+
+/** Seconds the team (without clicks) needs for `offer`, or Infinity. */
+export function teamNeeds(g: StudioGame, offer: Pick<Offer, "size">, t: number): number {
+  const lps = speeds(g, t).lps;
+  return lps > 0 ? offer.size / lps : Infinity;
+}
+
+/** Autopilot: with the slot free, take the best-paying job the team can finish in time. */
+function autoTake(g: StudioGame, t: number): StudioGame {
+  const st = g.studio;
+  if (!st.autopilot || st.job || st.delivered < AUTOPILOT_AFTER) return g;
+  const stars = starsOf(st.rep);
+  let best: Offer | null = null;
+  let bestRate = 0;
+  for (const o of st.board) {
+    if (o.min_stars > stars) continue;
+    const need = teamNeeds(g, o, t);
+    if (need > o.deadline * 0.8) continue;
+    const rate = o.payout / need;
+    if (rate > bestRate) {
+      best = o;
+      bestRate = rate;
+    }
+  }
+  return best ? acceptOffer(g, best.id, 1, t) : g;
+}
+
+export function setAutopilot(g: StudioGame, on: boolean, now: number): StudioGame {
+  if (on && g.studio.delivered < AUTOPILOT_AFTER)
+    throw new eco.GameRuleError(
+      "autopilot_locked",
+      `Ship ${AUTOPILOT_AFTER - g.studio.delivered} more jobs first.`,
+    );
+  return autoTake({ ...g, studio: { ...g.studio, autopilot: on } }, now);
 }
 
 /** Write `loc` lines: into the bank (for upgrades) and into the active job. */
@@ -568,6 +638,8 @@ export function toStudioState(g: StudioGame): GameState {
       mult: s.mult,
       deliveries: st.deliveries,
       delivered: st.delivered,
+      autopilot: Boolean(st.autopilot),
+      autopilot_in: Math.max(0, AUTOPILOT_AFTER - st.delivered),
       next_change_in: Number.isFinite(next) ? (next - now) / 1000 : null,
     },
   };

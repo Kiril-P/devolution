@@ -43,6 +43,7 @@ export function TabBody(props: {
         onTake={(id) => void game.acceptContract(id)}
         onPitch={props.onPitch}
         onDrop={() => void game.dropContract()}
+        onAutopilot={(on) => void game.setAutopilot(on)}
       />
     );
   if (tab === "roster")

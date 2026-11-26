@@ -28,6 +28,8 @@ export interface GameApi {
   dropContract(): Promise<GameState>;
   /** Click a random event (pizza box, ringing phone) while it's in the room. */
   claimEvent(eventId: string): Promise<GameState>;
+  /** Let the team pick its own jobs (unlocks after a few deliveries). */
+  setAutopilot(on: boolean): Promise<GameState>;
   /** Forget this browser's game; the next load() starts a new one. */
   reset(): void;
 }
@@ -113,6 +115,10 @@ export class LocalGameApi implements GameApi {
   }
   async claimEvent(eventId: string) {
     return this.run((g, t) => studio.claimEvent(this.studioOnly(g), eventId, t));
+  }
+
+  async setAutopilot(on: boolean) {
+    return this.run((g, t) => studio.setAutopilot(this.studioOnly(g), on, t));
   }
 
   reset() {

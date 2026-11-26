@@ -65,7 +65,7 @@ describe("studio: jobs", () => {
     expect(g.cash).toBe(0);
     g = st.writeCodeStudio(g, 1, T0 + 6_000);
     // Shipped in the first half of the deadline: the 25% tip, and an extra star point.
-    expect(g.cash).toBe(25 * 1.25);
+    expect(g.cash).toBeCloseTo(25 * (1 + st.EARLY_TIP), 9);
     expect(g.studio.job).toBeNull();
     expect(g.studio.rep).toBe(2);
     expect(g.studio.deliveries.at(-1)?.outcome).toBe("early");
@@ -131,9 +131,9 @@ describe("studio: jobs", () => {
 
   it("counts stars from reputation", () => {
     expect(st.starsOf(0)).toBe(0);
-    expect(st.starsOf(3)).toBe(1);
-    expect(st.starsOf(49)).toBe(4);
-    expect(st.starsOf(500)).toBe(5);
+    expect(st.starsOf(st.STAR_REP[0])).toBe(1);
+    expect(st.starsOf(st.STAR_REP[4] - 1)).toBe(4);
+    expect(st.starsOf(1e6)).toBe(5);
   });
 });
 
@@ -185,7 +185,7 @@ describe("studio: events", () => {
     );
   });
 
-  it("Pizza Friday: 7× code for 77 s", () => {
+  it("Pizza Friday: more code for a minute", () => {
     let g = withStaff("junior-dev", 1, 1e6);
     g = {
       ...g,
@@ -193,16 +193,17 @@ describe("studio: events", () => {
     };
     expect(() => st.claimEvent(g, "e", T0 + 6000)).toThrow(/gone/);
     g = st.claimEvent(g, "e", T0);
-    expect(st.toStudioState(st.settleStudio(g, T0 + 1000)).loc_per_second).toBe(70);
+    const M = st.PIZZA_MULT;
+    expect(st.toStudioState(st.settleStudio(g, T0 + 1000)).loc_per_second).toBe(10 * M);
     const clicks = st.writeCodeStudio(g, 1, T0 + 1000);
-    expect(clicks.loc - g.loc).toBe(7);
+    expect(clicks.loc - g.loc).toBe(M);
     const over = st.settleStudio(g, T0 + st.PIZZA_MS + 1000);
     expect(st.toStudioState(over).loc_per_second).toBe(10);
-    // 77 s at 70 LoC/s plus 1 s at 10.
-    expect(over.loc - g.loc).toBeCloseTo(77 * 70 + 10, 6);
+    // The pizza minute at 10·M LoC/s, plus 1 s at 10.
+    expect(over.loc - g.loc).toBeCloseTo((st.PIZZA_MS / 1000) * 10 * M + 10, 6);
   });
 
-  it("Rush job: a 4× offer on the board for 30 s", () => {
+  it("Rush job: a well-paid offer on the board for 30 s", () => {
     let g = withStaff("junior-dev", 2);
     g = {
       ...g,
@@ -212,6 +213,28 @@ describe("studio: events", () => {
     const rush = g.studio.board.find((o) => o.rush)!;
     expect(rush.expires_at).toBe(T0 + 30_000);
     expect(st.settleStudio(g, T0 + 31_000).studio.board.some((o) => o.rush)).toBe(false);
+  });
+});
+
+describe("studio: autopilot", () => {
+  it("unlocks after enough deliveries", () => {
+    const g = withStaff("junior-dev", 3, 1e6);
+    expect(() => st.setAutopilot(g, true, T0)).toThrow(/more jobs/);
+  });
+
+  it("takes the best job the team can finish, at list price, whenever the slot frees", () => {
+    let g = withStaff("junior-dev", 5, 1e6);
+    g = { ...g, studio: { ...g.studio, delivered: st.AUTOPILOT_AFTER } };
+    g = st.setAutopilot(g, true, T0);
+    const job = g.studio.job!;
+    expect(job).not.toBeNull();
+    expect(st.teamNeeds(g, job, T0)).toBeLessThanOrEqual(job.deadline * 0.8);
+    const offer = withStaff("junior-dev", 5, 1e6).studio.board.find((o) => o.id === job.id);
+    if (offer) expect(job.payout).toBe(offer.payout);
+    // An hour away: the team keeps shipping on its own.
+    const later = st.settleStudio(g, T0 + 3600_000);
+    expect(later.studio.delivered).toBeGreaterThan(st.AUTOPILOT_AFTER + 10);
+    expect(later.total_cash_earned).toBeGreaterThan(g.total_cash_earned);
   });
 });
 

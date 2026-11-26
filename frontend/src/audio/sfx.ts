@@ -15,7 +15,8 @@ export type SfxName =
   | "bounce"
   | "recover"
   | "tick"
-  | "meow";
+  | "meow"
+  | "ring";
 
 export interface PlayOptions {
   /** "click" only: chunkier mechanical-keyboard clack. */
@@ -403,6 +404,26 @@ function meow(s: SfxKit, t: number, vol: number): void {
   run([lfo, o], t, end + 0.05, [depth, vowel, amp]);
 }
 
+/** An old desk phone: two bursts of a fast trill between two tones. */
+function ring(s: SfxKit, t: number, vol: number): void {
+  const { ctx } = s.kit;
+  const out = voiceOut(s, t, 1.4, vol, 0.08, -0.2);
+  for (const start of [t, t + 0.55]) {
+    const end = start + 0.38;
+    const o = osc(ctx, "square", 1300);
+    for (let k = 0; k * 0.025 < 0.38; k++)
+      o.frequency.setValueAtTime(k % 2 ? 1600 : 1300, start + k * 0.025);
+    const lp = biquad(ctx, "lowpass", 2600, 0.7);
+    const amp = gainNode(ctx, out);
+    amp.gain.setValueAtTime(0, start);
+    amp.gain.linearRampToValueAtTime(0.05, start + 0.01);
+    amp.gain.setValueAtTime(0.05, end - 0.03);
+    amp.gain.linearRampToValueAtTime(0, end);
+    o.connect(lp).connect(amp);
+    run([o], start, end + 0.02, [lp, amp]);
+  }
+}
+
 export const SFX: Record<SfxName, SfxDef> = {
   click: { play: click, duck: [0, 0], minGap: 0.02 },
   tick: { play: (s, t, v) => tick(s, t, v), duck: [0, 0], minGap: 0.03 },
@@ -414,4 +435,5 @@ export const SFX: Record<SfxName, SfxDef> = {
   bounce: { play: (s, t, v) => bounce(s, t, v), duck: [0.4, 1.2], minGap: 0.5 },
   recover: { play: (s, t, v) => recover(s, t, v), duck: [0.3, 1.4], minGap: 0.5 },
   meow: { play: (s, t, v) => meow(s, t, v), duck: [0.25, 0.5], minGap: 0.5 },
+  ring: { play: (s, t, v) => ring(s, t, v), duck: [0.3, 1], minGap: 1 },
 };

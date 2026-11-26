@@ -72,6 +72,9 @@ export class HttpGameApi implements GameApi {
   claimEvent(): Promise<GameState> {
     return Promise.reject(notYet());
   }
+  setAutopilot(): Promise<GameState> {
+    return Promise.reject(notYet());
+  }
 
   reset() {
     remove(GAME_ID_KEY);

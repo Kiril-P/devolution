@@ -1,5 +1,6 @@
 import type { CSSProperties, Ref } from "react";
 import { formatCashRate, formatDuration, formatMoney, formatNumber, formatRate } from "../format";
+import { PIZZA_MULT } from "../game/studio";
 import { useDisplay, type LiveSource } from "../game/useGame";
 import type { GameState } from "../game/types";
 import { Icon } from "./Icon";
@@ -78,6 +79,7 @@ export function Header({ state, live, locPulse, cashPulse, cashRef, jobRef, onJo
             {"★".repeat(studio.stars)}
             <span className="stars__off">{"★".repeat(5 - studio.stars)}</span>
           </span>
+          {studio.autopilot && <span className="hud__auto">Auto</span>}
           {studio.job ? (
             <>
               <span
@@ -103,8 +105,12 @@ export function Header({ state, live, locPulse, cashPulse, cashRef, jobRef, onJo
       )}
 
       {studio?.pizza_in != null && (
-        <p className="hud__buff" role="status" {...tip("Pizza Friday", "Everyone writes 7× code.")}>
-          Pizza ×7 <b>{formatDuration(display.pizzaIn ?? studio.pizza_in)}</b>
+        <p
+          className="hud__buff"
+          role="status"
+          {...tip("Pizza Friday", `Everyone writes ${PIZZA_MULT}× code.`)}
+        >
+          Pizza ×{PIZZA_MULT} <b>{formatDuration(display.pizzaIn ?? studio.pizza_in)}</b>
         </p>
       )}
 

@@ -57,6 +57,7 @@ export interface Game {
   walkAway(offerId: string): Promise<boolean>;
   dropContract(): Promise<boolean>;
   claimEvent(eventId: string): Promise<boolean>;
+  setAutopilot(on: boolean): Promise<boolean>;
   /** Forget clicks not sent yet, before starting over. */
   discardClicks(): void;
 }
@@ -293,6 +294,7 @@ export function useGame(api: GameApi): Game {
   const walkAway = useCallback((id: string) => act(() => api.walkAway(id)), [act, api]);
   const dropContract = useCallback(() => act(() => api.dropContract()), [act, api]);
   const claimEvent = useCallback((id: string) => act(() => api.claimEvent(id)), [act, api]);
+  const setAutopilot = useCallback((on: boolean) => act(() => api.setAutopilot(on)), [act, api]);
   const discardClicks = useCallback(() => {
     unsentRef.current = 0;
     setUnconfirmed(0);
@@ -316,6 +318,7 @@ export function useGame(api: GameApi): Game {
     walkAway,
     dropContract,
     claimEvent,
+    setAutopilot,
     discardClicks,
   };
 }

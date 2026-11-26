@@ -1,4 +1,4 @@
-import type { EventKind } from "../game/studio";
+import { PIZZA_MS, PIZZA_MULT, type EventKind } from "../game/studio";
 
 // Random events in the room: a pizza box (Pizza Friday) or a ringing desk phone (Rush job).
 // Drawn here from character grids, one scene pixel per character, in the Night Shift palette.
@@ -83,7 +83,7 @@ export function EventSprite(props: {
 }) {
   const label =
     props.kind === "pizza"
-      ? "Pizza Friday! Click for 7× code for 77 s"
+      ? `Pizza Friday! Click for ${PIZZA_MULT}× code for ${PIZZA_MS / 1000} s`
       : "The phone is ringing: a rush job";
   return (
     <button

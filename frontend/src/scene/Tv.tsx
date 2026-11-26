@@ -8,7 +8,8 @@ import { Anim, Prop, type Hover } from "./parts";
 /**
  * The wall TV: one video tile per remote hire, "+N" when they don't fit. With only one
  * or two people on the call the faces are big. Huddles add a speaking ring that hops
- * between tiles; without Zoom the picture is grainy.
+ * between tiles; without Zoom the picture is grainy. Only the TV itself has a tooltip:
+ * the tiles let the pointer through to it.
  */
 export function Tv(props: {
   art: PropArt;
@@ -59,7 +60,7 @@ export function Tv(props: {
           props.isNew(`tile:${p.tier}:${p.i}`) ? "tile--new" : "",
         ].join(" ");
         return (
-          <span key={`${p.tier}-${p.i}`} className={cls} style={box(p.x, p.y)} {...props.hover}>
+          <span key={`${p.tier}-${p.i}`} className={cls} style={box(p.x, p.y)}>
             {src ? <img src={src} alt="" draggable={false} /> : p.tier.slice(0, 2)}
             {!props.crisp && grain && (
               <span

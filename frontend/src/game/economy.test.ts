@@ -6,10 +6,12 @@ import {
   expand,
   hire,
   hirePrice,
+  isQuietQuitting,
   layOff,
   newGame,
   rates,
   settle,
+  settleWithAway,
   toGameState,
   writeCode,
   type GameModel,
@@ -115,6 +117,45 @@ describe("settle", () => {
   });
 });
 
+describe("settleWithAway", () => {
+  it("matches the spec §6 away example (the §6 game left alone for 26 h)", () => {
+    const [g, away] = settleWithAway(specExample(), 26 * 3600 * 1000);
+    const t0 = 1280 / 1.5;
+    expect(away.elapsed_seconds).toBe(26 * 3600);
+    expect(away.seconds).toBe(8 * 3600);
+    expect(away.capped).toBe(true);
+    expect(away.loc).toBeCloseTo(11 * t0 + 3 * (8 * 3600 - t0), 6);
+    expect(away.loc).toBe(g.loc - specExample().loc); // the same number the settle kept
+    expect(away.cash_billed).toBeCloseTo(away.loc * 0.5, 6);
+    expect(away.cash_change).toBe(-1280);
+    expect(away.wages_paid).toBeCloseTo(away.cash_billed + 1280, 6);
+    expect(away.quiet_quitting_started).toBe(true);
+    expect(away.payroll_ran_out_after).toBeCloseTo(t0, 6);
+    expect(g).toEqual(settle(specExample(), 26 * 3600 * 1000));
+  });
+
+  it("while payroll holds, nothing bounces", () => {
+    const [, away] = settleWithAway(specExample(), 100_000);
+    expect(away.capped).toBe(false);
+    expect(away.wages_paid).toBeCloseTo(700, 6);
+    expect(away.cash_change).toBeCloseTo(-150, 6);
+    expect(away.quiet_quitting_started).toBe(false);
+    expect(away.payroll_ran_out_after).toBeNull();
+  });
+
+  it("reports when payroll ran out if cash hits exactly 0 at the end", () => {
+    const [, away] = settleWithAway({ ...specExample(), cash: 150 }, 100_000);
+    expect(away.quiet_quitting_started).toBe(true);
+    expect(away.payroll_ran_out_after).toBe(100);
+  });
+
+  it("a game that was already quiet quitting didn't start it now", () => {
+    const [, away] = settleWithAway({ ...specExample(), cash: 0 }, 60_000);
+    expect(away.quiet_quitting_started).toBe(false);
+    expect(away.wages_paid).toBeCloseTo(away.cash_billed, 9);
+  });
+});
+
 describe("actions", () => {
   it("prices match the spec layout ($18 intern, $159 junior)", () => {
     expect(hirePrice(tier("intern"), 1)).toBe(18);
@@ -164,5 +205,70 @@ describe("actions", () => {
     const g = { ...newGame("g", 0), cash: 600 };
     expect(expand(g, DEFAULT_CATALOG, 2).stage).toBe(2);
     expect(() => expand(g, DEFAULT_CATALOG, 3)).toThrow(GameRuleError);
+  });
+});
+
+describe("agreement with the Python copy (spec §4.4, §4.5)", () => {
+  it("never moves last_settled_at backwards", () => {
+    const intern = {
+      name: "Unpaid Intern",
+      quantity: 1,
+      lps: 1,
+      wage: 0,
+      home_stage: 2,
+      global_mult: 1,
+    };
+    const g = { ...newGame("g", 100_000), stage: 2, tiers: { intern } };
+    const behind = settle(g, 50_000); // a clock 50 s behind
+    expect(behind.last_settled_at).toBe(100_000);
+    expect(behind.loc).toBe(0);
+    expect(settle(behind, 110_000).loc).toBe(10); // 10 s, not 60 s
+  });
+
+  it("prices big hires exactly like services/progression (test_economy.py pins the same)", () => {
+    expect(hirePrice({ base_cost: 14_000, cost_growth: 1.15 }, 176)).toBe(674_447_171_889_426);
+    expect(hirePrice({ base_cost: 15, cost_growth: 1.15 }, 225)).toBe(680_934_500_099_282);
+    expect([0, 1, 2].map((n) => hirePrice({ base_cost: 120, cost_growth: 1.15 }, n))).toEqual([
+      120, 138, 159,
+    ]);
+  });
+
+  it("refuses a price too big for a float as insufficient_cash", () => {
+    const steep = { ...tier("intern"), cost_growth: 3 };
+    expect(hirePrice(steep, 650)).toBe(Infinity);
+    const g = {
+      ...newGame("g", 0),
+      cash: 1e300,
+      tiers: {
+        intern: {
+          name: steep.name,
+          quantity: 650,
+          lps: steep.lps,
+          wage: steep.wage,
+          home_stage: steep.home_stage,
+          global_mult: 1,
+        },
+      },
+    };
+    expect(() => hire(g, steep, 650)).toThrow(GameRuleError);
+  });
+
+  it("adds up a payroll bounce exactly like Python (test_economy.py pins the same)", () => {
+    const row = (lps: number, wage: number) => ({
+      name: "T",
+      quantity: 1,
+      lps,
+      wage,
+      home_stage: 1,
+      global_mult: 1,
+    });
+    // Inserted out of id order on purpose: both copies add in id order.
+    const tiers = { c: row(0.1, 0), a: row(1, 0.6000000000000001), b: row(0.1, 0) };
+    const g = { ...newGame("g", 0), cash: 0, tiers };
+    const r = rates(g);
+    expect(r.lps_full).toBe(1.2000000000000002);
+    expect(r.net_full).toBe(0);
+    expect(isQuietQuitting(g, r)).toBe(false);
+    expect(settle(g, 10_000).loc).toBe(12.000000000000002);
   });
 });

@@ -4,9 +4,16 @@ An idle/clicker game about how software engineering devolves, from one tired dev
 
 Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
 
-> **Status:** project kickoff. Nothing is deployed yet. See [`plan.md`](plan.md).
+> **Status:** services and frontend are under active development. I ran the one-time Azure resource provisioning on 2026-11-23; production deployment has not yet been verified by a successful CD run.
 
 **Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
+
+### Azure group configuration
+
+The IE group deployment uses prefix `sdd-3a-g1` in `rg-sdd-3a-g1`, in `westeurope`.
+The existing managed identity is `sdd-3a-g1-github` (client ID
+`c850b643-115b-41c9-bcdf-8383b47c8c82`). CD authenticates with GitHub OIDC; no
+Azure password or client secret belongs in the repository.
 
 ## Architecture
 
@@ -42,19 +49,18 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Run the tests
 
-The CI workflow runs on every push and pull request. Once the service and UI folders exist, it runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, dependency audits, and both image builds.
+The CI workflow runs on pull requests and non-main branch pushes, and is callable by CD before deployment. It installs each service's locked development requirements, runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, Python dependency audits, and Bandit SAST. The production npm dependency audit is blocking; a full npm audit also runs as a report because the current Vite/Vitest development toolchain has advisories that do not ship in the UI image. CI also builds both backend images. Bandit is the enforced SAST check; CodeQL is not enabled because repository code scanning is disabled.
 
 ## Reproduce the Azure setup
 
-The one-time resource setup is parameterized in [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). Export the required values in your shell first; never put passwords in the repository. It creates the Log Analytics workspace, ACA environment, two serverless SQL databases, exactly two Container Apps and one Static Web App. The initial Container App image is only a bootstrap placeholder; CD replaces it with the SHA-tagged GHCR images.
+The one-time resource setup is parameterized in [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). Export the required values in your shell first; never put passwords in the repository. Install `sqlcmd`, export `MY_IP`, and provide `GITHUB_OWNER_ID` and `GITHUB_REPOSITORY_ID` when adding the numeric OIDC credential. It creates the Log Analytics workspace, ACA environment, two serverless SQL databases, exactly two Container Apps and one Static Web App. The initial Container App image is only a bootstrap placeholder; CD replaces it with the SHA-tagged GHCR images.
 
-The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+The provisioning script requires `SQL_ADMIN_PASSWORD`, `PROGRESSION_DB_PASSWORD`, `CATALOG_DB_PASSWORD`, `CATALOG_ADMIN_KEY`, and `MY_IP` as local environment variables. It uses separate contained users (`progression_app` and `catalog_app`) with only their own database credentials, and temporarily opens `MY_IP` for setup before closing the rule. The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`. Set them in the repository settings, never in a committed file. On the first deployment, the image pull may fail because the GHCR packages do not exist until publishing is attempted. Following the group guide, make both packages public after that first failed pull, then re-run the failed job. Subsequent deployments can pull the images without registry credentials.
 
 ## Deployment
 
-Every merge to `main` re-runs CI, pushes `:<sha>` images to GHCR, deploys both
-Container Apps and the UI, and waits for both `/health` endpoints to return 200.
-Migrations run during service startup before the health endpoint becomes ready.
+Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. This is the intended deployment path; the live URL and first successful production run still need to be recorded after a green merge.
+
 After the health gate, [`infrastructure/smoke/smoke-test.sh`](infrastructure/smoke/smoke-test.sh)
 checks the live system end to end: catalog serves its definitions, a new game is created,
 5 clicks are written and the game reads back with them. Any failure fails the CD run. Each

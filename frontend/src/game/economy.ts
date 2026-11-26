@@ -3,7 +3,15 @@
 // copy for displayed prices and for the local engine that runs before the backend exists.
 // If the two disagree, the spec decides.
 
-import type { Catalog, GameState, StaffRow, Tier, Upgrade, UpgradeEffect } from "./types";
+import type {
+  AwaySummary,
+  Catalog,
+  GameState,
+  StaffRow,
+  Tier,
+  Upgrade,
+  UpgradeEffect,
+} from "./types";
 
 export const BASE_LOC_PER_CLICK = 1;
 export const BASE_BILLING_RATE = 0.5;
@@ -82,8 +90,20 @@ export function newGame(id: string, now: number): GameModel {
  * noise, so 100 · 1.1 = 110.00000000000001 costs $110, not $111 (spec §4.5).
  */
 export function hirePrice(tier: Pick<Tier, "base_cost" | "cost_growth">, owned: number): number {
-  return Math.ceil(Number((tier.base_cost * Math.pow(tier.cost_growth, owned)).toFixed(6)));
+  // A price too big for a float is Infinity, so the hire is insufficient_cash (both copies).
+  return Math.ceil(Number((tier.base_cost * grow(tier.cost_growth, owned)).toFixed(6)));
 }
+
+/** base ^ n by repeated multiplication, like the Python copy: Math.pow and Python's ** can
+    differ in the last bit, which changes prices above ~1e9 (spec §4.5). */
+function grow(base: number, n: number): number {
+  let p = 1;
+  for (let i = 0; i < n; i++) p *= base;
+  return p;
+}
+
+/** Ascending by id, the order the Python copy uses, so sums add up bit for bit. */
+const byId = <T>([a]: [string, T], [b]: [string, T]) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** `owned` is the quantity the browser saw; if it's out of date, a retry or double click
     would buy twice (spec §4.5). */
@@ -94,7 +114,9 @@ function checkOwned(seen: number | undefined, owned: number) {
 
 /** §4.3: every rate is derived from the game's own rows. */
 export function rates(game: GameModel): Rates {
-  const ups = Object.values(game.upgrades);
+  const ups = Object.entries(game.upgrades)
+    .sort(byId)
+    .map(([, u]) => u);
   const sum = (effect: UpgradeEffect) =>
     ups.filter((u) => u.effect === effect).reduce((acc, u) => acc + u.value, 0);
   const prod = (effect: UpgradeEffect, matches: (u: OwnedUpgrade) => boolean = () => true) =>
@@ -104,8 +126,10 @@ export function rates(game: GameModel): Rates {
   const billing_rate = BASE_BILLING_RATE * prod("billing_mult");
   const remote_efficiency = Math.min(1, BASE_REMOTE_EFFICIENCY + sum("remote_add"));
 
-  const owned = Object.entries(game.tiers).filter(([, t]) => t.quantity > 0);
-  const global_mult = owned.reduce((acc, [, t]) => acc * Math.pow(t.global_mult, t.quantity), 1);
+  const owned = Object.entries(game.tiers)
+    .filter(([, t]) => t.quantity > 0)
+    .sort(byId);
+  const global_mult = owned.reduce((acc, [, t]) => acc * grow(t.global_mult, t.quantity), 1);
 
   const tiers: TierRate[] = owned.map(([tier_id, t]) => {
     const supervised = game.stage >= t.home_stage;
@@ -146,10 +170,17 @@ export function isQuietQuitting(game: GameModel, r: Rates = rates(game)): boolea
 
 /** §4.4: bring the game up to `now`. Exact, because rates are constant between actions. */
 export function settle(game: GameModel, now: number): GameModel {
+  return settleWithAway(game, now)[0];
+}
+
+/** settle(), plus what it covered: the `away` summary of GET /games/{id} (spec §6). */
+export function settleWithAway(game: GameModel, now: number): [GameModel, AwaySummary] {
   const r = rates(game);
-  const e = Math.min(Math.max((now - game.last_settled_at) / 1000, 0), OFFLINE_CAP_SECONDS);
+  const elapsed = Math.max((now - game.last_settled_at) / 1000, 0);
+  const e = Math.min(elapsed, OFFLINE_CAP_SECONDS);
   let dLoc: number;
   let cash: number;
+  let ranOutAfter: number | null = null;
   if (r.net_full >= 0 || game.cash + r.net_full * e >= 0) {
     dLoc = r.lps_full * e;
     cash = game.cash + r.net_full * e;
@@ -157,15 +188,35 @@ export function settle(game: GameModel, now: number): GameModel {
     const t0 = Math.max(game.cash, 0) / -r.net_full;
     dLoc = r.lps_full * t0 + r.lps_quiet * (e - t0);
     cash = 0;
+    if (game.cash > 0) ranOutAfter = t0;
   }
-  return {
+  const after: GameModel = {
     ...game,
     loc: game.loc + dLoc,
     cash,
     total_loc_earned: game.total_loc_earned + dLoc,
     total_cash_earned: game.total_cash_earned + dLoc * r.billing_rate,
-    last_settled_at: now,
+    last_settled_at: Math.max(now, game.last_settled_at), // never backwards (spec §4.4)
   };
+  const billed = dLoc * r.billing_rate;
+  const cashChange = cash - game.cash;
+  const started = !isQuietQuitting(game, r) && isQuietQuitting(after, r);
+  // Cash hit exactly 0 at the end of the stretch (the first branch above).
+  if (started && ranOutAfter === null) ranOutAfter = e;
+  return [
+    after,
+    {
+      elapsed_seconds: elapsed,
+      seconds: e,
+      capped: elapsed > OFFLINE_CAP_SECONDS,
+      loc: dLoc,
+      cash_billed: billed,
+      wages_paid: Math.max(0, billed - cashChange),
+      cash_change: cashChange,
+      quiet_quitting_started: started,
+      payroll_ran_out_after: ranOutAfter,
+    },
+  ];
 }
 
 export class GameRuleError extends Error {

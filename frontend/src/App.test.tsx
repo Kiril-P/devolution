@@ -5,7 +5,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { newGame } from "./game/economy";
+import { DEFAULT_CATALOG } from "./game/defaults";
+import { newGame, toGameState } from "./game/economy";
 import { installFakeStorage } from "./test/storage";
 
 const SAVE = "devolution.localGame.v1";
@@ -26,23 +27,42 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+  delete window.DEVOLUTION_CONFIG;
 });
 
 // The keycap ("Write code" + "Space"), not the founder's desk.
 const writeCode = () => screen.getByRole("button", { name: /^write code\s*space$/i });
 
 describe("App", () => {
-  it("boots into the Basement with the HUD and the roster", async () => {
+  it("boots into the Basement with the HUD and the job board", async () => {
     render(<App />);
     expect(await screen.findByText("The Basement")).toBeTruthy();
     expect(screen.getByText("DEVOLUTION", { selector: "h1" })).toBeTruthy();
-    expect(screen.getByLabelText("ROSTER.EXE")).toBeTruthy();
+    expect(screen.getByLabelText("JOBS.EXE")).toBeTruthy();
+    expect(screen.getByText("Fix my WordPress")).toBeTruthy();
   });
 
-  it("writes code, then hires an intern who shows up on the TV", async () => {
+  it("takes a job, writes it, and gets paid when it ships", async () => {
+    render(<App />);
+    await screen.findByText("Fix my WordPress");
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: /^take$/i })[0]);
+    });
+    expect(await screen.findByText("In progress · Your nephew")).toBeTruthy();
+    // Clicking alone earns nothing: cash only comes when the job ships (40 LoC).
+    for (let i = 0; i < 40; i++) fireEvent.click(writeCode());
+    // The clicks are sent in the 2 s flush; the job ships on the way in.
+    const save = () => JSON.parse(localStorage.getItem(SAVE) ?? "{}");
+    await vi.waitFor(() => expect(save().cash).toBeGreaterThan(0), { timeout: 4000 });
+    expect(save().studio.delivered).toBe(1);
+  });
+
+  it("hires an intern who shows up on the TV", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), cash: 100 }));
     render(<App />);
     await screen.findByText("The Basement");
-    for (let i = 0; i < 40; i++) fireEvent.click(writeCode());
+    fireEvent.click(screen.getByRole("button", { name: /roster/i, pressed: false }));
     const hire = screen.getAllByRole("button", { name: /\$15/ })[0];
     await act(async () => {
       fireEvent.click(hire);
@@ -95,8 +115,26 @@ describe("App", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
     });
-    expect(await screen.findByText(/moving day/i)).toBeTruthy();
+    expect(await screen.findByText(/moving day · stage/i)).toBeTruthy();
     expect(screen.getAllByText("The Garage").length).toBeGreaterThan(0);
+  });
+
+  it("starts a fresh moving day when a second stage is built during the first", async () => {
+    localStorage.setItem(SAVE, JSON.stringify({ ...newGame("t", Date.now()), cash: 7_000 }));
+    render(<App />);
+    await screen.findByText("The Basement");
+    fireEvent.click(screen.getByRole("button", { name: /^build$/i, pressed: false }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$500/i }));
+    });
+    expect(await screen.findByText(/moving day · stage 2/i)).toBeTruthy();
+    const first = document.querySelector(".moving");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /build.*\$6,000/i }));
+    });
+    expect(await screen.findByText(/moving day · stage 3/i)).toBeTruthy();
+    // A new element, so its animation starts from the beginning instead of the first one's fade.
+    expect(document.querySelector(".moving")).not.toBe(first);
   });
 
   it("dims the office when payroll has bounced", async () => {
@@ -115,5 +153,44 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByText("Payroll bounced")).toBeTruthy();
     expect(document.querySelector(".game--quiet")).toBeTruthy();
+  });
+});
+
+describe("App with the HTTP engine", () => {
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  /** Route fetches: progression and catalog each either answer or are down. */
+  function serve(progression: "up" | "down", catalog: "up" | "down") {
+    window.DEVOLUTION_CONFIG = {
+      progressionUrl: "http://prog",
+      catalogUrl: "http://cat",
+      engine: "http",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const up = url.startsWith("http://prog") ? progression : catalog;
+        if (up === "down") throw new TypeError("Failed to fetch");
+        if (url === "http://cat/catalog") return json(200, DEFAULT_CATALOG);
+        return json(201, toGameState({ ...newGame("g1", Date.now()), cash: 600 }));
+      }),
+    );
+  }
+
+  it("says the servers are waking up instead of a blank screen", async () => {
+    serve("down", "up");
+    render(<App />);
+    expect(await screen.findByText(/Servers are waking up/)).toBeTruthy();
+  });
+
+  it("still plays when catalog is down, with buying paused", async () => {
+    serve("up", "down");
+    render(<App />);
+    await screen.findByText("The Basement");
+    expect(screen.getByText(/Catalog offline\. Hiring/)).toBeTruthy();
+    const hire = screen.getAllByRole("button", { name: /\$15/ })[0] as HTMLButtonElement;
+    expect(hire.disabled).toBe(true);
+    expect(writeCode()).toBeTruthy();
   });
 });

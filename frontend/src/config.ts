@@ -1,6 +1,19 @@
+export type Engine = "local" | "http";
+
 export interface AppConfig {
   progressionUrl: string;
   catalogUrl: string;
+  /**
+   * "http" talks to the services; "local" runs the rules in the browser. Deployments set
+   * it in public/config.js (CD and compose use "http"; set "local" there to work on the UI
+   * without the backend). Without a config, e.g. in tests, the game runs locally.
+   */
+  engine: Engine;
+  /**
+   * Local engine only: "contracts" (default) is the Release 2 prototype where cash comes
+   * from delivered jobs; "classic" bills every LoC like the services do.
+   */
+  rules: "classic" | "contracts";
 }
 
 declare global {
@@ -12,6 +25,8 @@ declare global {
 const FALLBACK: AppConfig = {
   progressionUrl: "http://localhost:8001",
   catalogUrl: "http://localhost:8002",
+  engine: "local",
+  rules: "contracts",
 };
 
 /** Service URLs from public/config.js, loaded before the app (spec §8). */
@@ -20,6 +35,11 @@ export function getConfig(): AppConfig {
   return {
     progressionUrl: stripSlash(fromWindow.progressionUrl ?? FALLBACK.progressionUrl),
     catalogUrl: stripSlash(fromWindow.catalogUrl ?? FALLBACK.catalogUrl),
+    engine:
+      fromWindow.engine === "http" || fromWindow.engine === "local"
+        ? fromWindow.engine
+        : FALLBACK.engine,
+    rules: fromWindow.rules === "classic" ? "classic" : FALLBACK.rules,
   };
 }
 

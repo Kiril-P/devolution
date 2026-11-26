@@ -1,4 +1,5 @@
 import { memo, useState, type CSSProperties } from "react";
+import { audio } from "../audio";
 import { tip, tipCard } from "../components/Tooltip";
 import type { Catalog, GameState } from "../game/types";
 import { Ambient } from "./Ambient";
@@ -18,7 +19,7 @@ import {
   WINDOW_RAIN,
   contentBox,
 } from "./layout";
-import { LIFE_TICK, bubbleAt, isIdle, useFirstSeen, useRoamingCat, useTicker } from "./life";
+import { LIFE_TICK, bubbleAt, hash, isIdle, useFirstSeen, useRoamingCat, useTicker } from "./life";
 import { HUDDLE_LINES, QUIET_LINES, TIER_LINES, pick } from "./lines";
 import { seating, stageLayout } from "./model";
 import {
@@ -42,6 +43,7 @@ import {
   tvProps,
   type Purchase,
 } from "./props";
+import { EVENT_SIZE, EventSprite } from "./EventSprite";
 import { RoamingCat } from "./RoamingCat";
 import { Tv } from "./Tv";
 
@@ -63,6 +65,8 @@ interface Props {
   commit: { id: number; text: string } | null;
   /** Bumps on every milestone: the whole office hops. */
   cheer: number;
+  /** Contracts mode: click a random event (pizza box, ringing phone) while it's there. */
+  onClaimEvent?(id: string, part?: number): void;
 }
 
 /**
@@ -133,6 +137,11 @@ export const Scene = memo(function Scene(props: Props) {
     props.lastBought?.n ?? 0,
     [box.x0 + 8, box.x1 - 32],
   );
+
+  const petCat = () => {
+    if (cat.pet()) audio.play("meow");
+  };
+  const catSpot = cat.away ? { x: cat.x, y: cat.y } : { x: desk.x + CAT.x, y: desk.y + CAT.y };
 
   const tierInfo = (id: string) => catalog.tiers.find((x) => x.id === id);
   const upgradeInfo = (id: string) => catalog.upgrades.find((x) => x.id === id);
@@ -367,7 +376,16 @@ export const Scene = memo(function Scene(props: Props) {
           />
         </button>
 
-        {cat.away && <RoamingCat pose={cat} />}
+        {!cat.away && cat.pettable && (
+          <button
+            type="button"
+            className="scene__pet"
+            style={{ left: desk.x + CAT.x, top: desk.y + CAT.y, width: CAT.w, height: CAT.h }}
+            onClick={petCat}
+            aria-label="Pet the cat"
+          />
+        )}
+        {cat.away && <RoamingCat pose={cat} onPet={cat.pettable ? petCat : undefined} />}
       </div>
 
       {light && (
@@ -412,13 +430,73 @@ export const Scene = memo(function Scene(props: Props) {
           text={props.commit.text}
         />
       )}
-      {bubble && (
+      {cat.meowing && (
+        <Bubble
+          className="scene__meow"
+          x={catSpot.x + CAT.w / 2}
+          y={catSpot.y - 2}
+          text="Meow!"
+          bounds={[box.x0 + 4, box.x1 - 4]}
+        />
+      )}
+      {bubble && !cat.meowing && (
         <Bubble
           key={`b-${b.seed}`}
           x={bubble.x}
           y={bubble.y}
           text={bubble.text}
           bounds={[box.x0 + 4, box.x1 - 4]}
+        />
+      )}
+
+      {state.studio?.event &&
+        props.onClaimEvent &&
+        (() => {
+          const ev = state.studio.event;
+          const size = EVENT_SIZE[ev.kind];
+          const claim = props.onClaimEvent;
+          const span = Math.max(0, box.x1 - box.x0 - 16 - size.w);
+          // On the floor in front of the desks, but inside what the camera keeps in view.
+          const floor = Math.min(desk.y + FOUNDER_DESK.h + 2, box.y1 - size.h);
+          if (ev.kind === "outage")
+            return (ev.crawling ?? []).map((i) => (
+              <EventSprite
+                key={`${ev.id}-${i}`}
+                kind="outage"
+                x={Math.round(box.x0 + 8 + hash(ev.spot * 977 + i * 31.7) * span)}
+                y={Math.round(floor - 6 - hash(i * 7.3 + ev.spot) * 40)}
+                crawl={Math.round((hash(i * 3.1 + ev.spot) - 0.5) * 48)}
+                expiresIn={ev.expires_in}
+                onClaim={() => claim(ev.id, i)}
+              />
+            ));
+          const coffee = ev.kind === "coffee";
+          return (
+            <EventSprite
+              key={ev.id}
+              kind={ev.kind}
+              x={
+                coffee
+                  ? Math.max(box.x0 + 4, desk.x - size.w - 4)
+                  : Math.round(box.x0 + 8 + ev.spot * span)
+              }
+              y={coffee ? desk.y + FOUNDER_DESK.h - size.h : floor}
+              count={coffee ? ev.taps : undefined}
+              expiresIn={ev.expires_in}
+              onClaim={() => claim(ev.id)}
+            />
+          );
+        })()}
+      {state.studio?.pizza_in != null && (
+        <span
+          className="scene__pizza-glow"
+          style={{
+            left: desk.x - 8,
+            top: desk.y - 8,
+            width: FOUNDER_DESK.w + 16,
+            height: FOUNDER_DESK.h + 12,
+          }}
+          aria-hidden="true"
         />
       )}
 

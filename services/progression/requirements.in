@@ -2,5 +2,6 @@
 #   pip-compile --strip-extras requirements.in
 
 fastapi==0.162.0
+httpx==0.28.1
 uvicorn==0.54.0
 pymssql==2.4.6

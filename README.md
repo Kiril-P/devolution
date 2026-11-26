@@ -4,9 +4,17 @@ An idle/clicker game about how software engineering devolves, from one tired dev
 
 Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
 
-> **Status:** services and frontend are under active development. I ran the one-time Azure resource provisioning on 2026-11-23; production deployment has not yet been verified by a successful CD run.
+> **Status:** Release 1 is deployed on Azure. The one-time Azure resource provisioning ran on 2026-11-23. Every merge to `main` since then deploys through CD; the run for #46 on 2026-11-26 passed the `/health` gate on both services and the smoke test (new game, write code, read state).
 
-**Live URL:** `TODO(A): https://<prefix>-ui…azurestaticapps.net`
+**Live URL:** https://witty-sea-05c0b2903.3.azurestaticapps.net
+
+| Part | URL |
+|---|---|
+| Game (Static Web Apps) | https://witty-sea-05c0b2903.3.azurestaticapps.net |
+| progression API | https://sdd-3a-g1-progression.whiteglacier-f8185d5d.westeurope.azurecontainerapps.io |
+| catalog API | https://sdd-3a-g1-catalog.whiteglacier-f8185d5d.westeurope.azurecontainerapps.io |
+
+The Container Apps scale to zero when idle, so the first request after a quiet spell can take up to about a minute (see #58).
 
 ### Azure group configuration
 
@@ -59,7 +67,7 @@ The provisioning script requires `SQL_ADMIN_PASSWORD`, `PROGRESSION_DB_PASSWORD`
 
 ## Deployment
 
-Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. This is the intended deployment path; the live URL and first successful production run still need to be recorded after a green merge.
+Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. The live URLs are at the top of this file; every CD run on `main` since 2026-11-25 21:05 UTC has been green.
 
 After the health gate, [`infrastructure/smoke/smoke-test.sh`](infrastructure/smoke/smoke-test.sh)
 checks the live system end to end: catalog serves its definitions, a new game is created,

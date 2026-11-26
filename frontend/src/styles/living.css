@@ -528,29 +528,43 @@
   opacity: 0.7;
 }
 
-.moving__stop--next {
-  filter: brightness(0) opacity(0.5);
+/* Stops still ahead: a dark silhouette in a lit frame, so the road reads all the way. */
+.moving__stop--next .icon {
+  filter: brightness(0.15) opacity(0.8);
 }
 
 .moving__stop--new {
   box-shadow: 0 0 0 var(--px) var(--amber-3);
+  animation: stop-hop 3.6s steps(1) both;
+}
+
+.moving__stop--new .icon {
   animation: stop-pop 3.6s steps(1) both;
+}
+
+@keyframes stop-hop {
+  58% {
+    transform: translateY(calc(var(--px) * -3));
+  }
+  0%,
+  55%,
+  64%,
+  100% {
+    transform: none;
+  }
 }
 
 @keyframes stop-pop {
   0%,
   55% {
-    filter: brightness(0) opacity(0.5);
-    transform: none;
+    filter: brightness(0.15) opacity(0.8);
   }
   58% {
     filter: brightness(1.6);
-    transform: translateY(calc(var(--px) * -3));
   }
   64%,
   100% {
     filter: none;
-    transform: none;
   }
 }
 
@@ -587,6 +601,7 @@
   .moving__bg,
   .moving__tape > span,
   .moving__stop--new,
+  .moving__stop--new .icon,
   .confetti__bit,
   .banner--milestone {
     animation: none !important;

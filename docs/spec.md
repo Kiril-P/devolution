@@ -88,9 +88,9 @@ The design and its reasoning are in `docs/game-design-v3.md`. The rules are code
 
 **Fixed rules** (the rest is data in catalog):
 - **Time:** 1 in-game day = `seconds_per_day` real seconds (2). Months have 30 days, years 360. Day 0 is 1 January 2000. The calendar only moves while the tab is open, visible and not paused. Each tick simulates at most 1 s; `advance()` steps half a day at a time.
-- **LOC:** clicks add `loc_per_click` to the focused project; the team's LOC/s is split evenly over unfinished projects. With nothing to fill, LOC goes to the bank, which the player can pour into a project.
+- **LOC:** clicks (`loc_per_click` each) and the team's LOC/s are split over unfinished projects by each project's `priority` (0 Pause, 1 Low, 2 Normal, 3 High = its weight; a full project passes its share on). With nothing to fill, or every open project paused, LOC goes to the bank, which the player can pour into a project. `save.focus` is no longer used and is always `null`; progression accepts a project's `priority` only as a whole number 0–3 (it is optional, so older saves still pass).
 - **Money:** contracts pay on delivery (×0.7 late, −15% per open bug down to 25%); apps pay continuously (paid apps also take 25% of their lifetime revenue at launch). Salaries are charged when the month index passes `paid_month`. Cash below $0 with staff = strike (team output ×0.25).
-- **Bugs:** bug *i* of *n* appears when progress passes `(i ± jitter)/(n+1)`. A right quiz answer fixes one (every third in a row fixes a bonus one); a wrong one locks that project's quiz for 10 s. QA Automation fixes one bug every `autofixSeconds()`.
+- **Bugs:** bug *i* of *n* appears when progress passes `(i ± jitter)/(n+1)`. A right quiz answer fixes one (every third in a row fixes a bonus one); a wrong one locks that project's quiz for 10 s. QA Automation fixes one bug every `autofixSeconds()`, in the highest-priority project with open bugs.
 - **Randomness** is always `hash(seed, …)` of the save's seed, never `Math.random()`, so a save always plays out the same way.
 - **Balance:** `SIM=1 npx vitest run src/game/balance.sim.test.ts` plays three bot profiles and prints the pacing.
 

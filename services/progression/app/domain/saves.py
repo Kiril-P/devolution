@@ -555,6 +555,9 @@ def _project_shape(p, where: str) -> list[str]:
     problems = _field_problems(p, PROJECT_FIELDS, where)
     if problems:
         return problems
+    # Optional so saves from before the priority slider still pass (tycoon.ts PRIORITIES).
+    if "priority" in p and (not _is(p["priority"], INT) or not 0 <= p["priority"] <= MAX_PRIORITY):
+        problems.append(f"{where}.priority must be a whole number from 0 to {MAX_PRIORITY}")
     if p["kind"] == "contract":
         contract = p.get("contract")
         problems += _field_problems(
@@ -616,6 +619,8 @@ TUTORIAL_LOC = 200
 # Far beyond any real game, low enough that prices (1.12^n) and loops stay cheap.
 MAX_STAFF = 100_000
 MAX_OFFICE = 1_000
+# Project priority levels: 0 Pause, 1 Low, 2 Normal, 3 High.
+MAX_PRIORITY = 3
 
 
 def _serial(item_id: str, letter: str) -> int | None:

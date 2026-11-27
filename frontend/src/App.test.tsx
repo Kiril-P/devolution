@@ -86,7 +86,13 @@ describe("App", () => {
       vi.advanceTimersByTime(2500);
     });
     expect(save().staff.intern).toBe(1);
-    for (const name of [/^new app$/i, /^apps$/i, /^upgrades$/i, /^market$/i, /^contracts$/i]) {
+    for (const name of [
+      /^new app$/i,
+      /^apps$/i,
+      /^upgrades$/i,
+      /^market$/i,
+      /^contracts\s*\d*$/i,
+    ]) {
       fireEvent.click(screen.getAllByRole("button", { name })[0]);
     }
     for (const name of ["News", "Stats", "Settings"])

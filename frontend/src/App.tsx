@@ -159,7 +159,7 @@ export default function App() {
       content={content}
       save={save}
       derived={derived}
-      onFocus={(id) => act((c, s) => T.setFocus(c, s, id))}
+      onPriority={(id, level) => act((c, s) => T.setPriority(c, s, id, level))}
       onBank={(id) => act((c, s) => T.pourBank(c, s, id))}
       onFight={(id) => {
         quizCount.current++;

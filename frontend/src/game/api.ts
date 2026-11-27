@@ -1,6 +1,6 @@
 import { DEFAULT_CONTENT } from "./content";
 import type { Content, Save } from "./model";
-import { newGame } from "./tycoon";
+import { DEFAULT_PRIORITY, PRIORITIES, newGame } from "./tycoon";
 
 // Where the game's definitions come from and where its save goes. The rules always run
 // in the browser (tycoon.ts); the local engine keeps the save in localStorage, the http
@@ -131,9 +131,18 @@ export function normalizeSave(raw: unknown, content: Content): Save | null {
   for (const k of ["day", "cash", "bank", "xp", "office"])
     if (typeof v[k] !== "number" || !Number.isFinite(v[k])) return null;
   const base = newGame(v.id, v.seed, content);
-  return {
+  const save = {
     ...base,
     ...(v as Partial<Save>),
     stats: { ...base.stats, ...((v.stats as object) ?? {}) },
   } as Save;
+  // Before priorities, clicks went to one focused project: it becomes High, the rest Normal.
+  if (Array.isArray(save.projects))
+    save.projects = save.projects.map((p) =>
+      typeof p.priority === "number"
+        ? p
+        : { ...p, priority: p.id === save.focus ? PRIORITIES.length - 1 : DEFAULT_PRIORITY },
+    );
+  save.focus = null;
+  return save;
 }

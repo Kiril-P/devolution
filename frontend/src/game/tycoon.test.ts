@@ -10,7 +10,7 @@ import {
 } from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
 import { activeEvents, competition, curveAt, isSaturated, pointsAt, trending } from "./market";
-import type { AppSpec, Save } from "./model";
+import type { AppSpec, Project, Save } from "./model";
 import {
   RuleError,
   autofixSeconds,
@@ -45,6 +45,75 @@ function finish(s: Save, id: string): Save {
   out = T.pourBank(C, out, id);
   return out;
 }
+
+const proj = (id: string, loc: number, priority: number, bugs = 0): Project => ({
+  id,
+  kind: "app",
+  name: id,
+  loc,
+  done: 0,
+  bugs,
+  fixed: 0,
+  start_day: 0,
+  locked_until: 0,
+  priority,
+  contract: null,
+  app: spec(),
+});
+
+describe("project priority", () => {
+  it("splits clicks by priority weight", () => {
+    const s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1e6, 3), proj("b", 1e6, 1)] }, 8);
+    const [a, b] = s.projects;
+    expect(a.done).toBeCloseTo(3 * b.done);
+    expect(a.done + b.done).toBeCloseTo(8 * C.balance.click_loc);
+    expect(T.shareOf(s, a)).toBeCloseTo(0.75);
+  });
+
+  it("gives a paused project nothing, and banks code when every project is paused", () => {
+    let s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1e6, 0), proj("b", 1e6, 2)] }, 4);
+    expect(s.projects[0].done).toBe(0);
+    expect(T.shareOf(s, s.projects[0])).toBe(0);
+    s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1e6, 0)] }, 4);
+    expect(s.projects[0].done).toBe(0);
+    expect(s.bank).toBeCloseTo(4 * C.balance.click_loc);
+  });
+
+  it("passes a full project's share on to the others", () => {
+    const s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1, 3), proj("b", 1e6, 1)] }, 10);
+    expect(s.projects[0].done).toBe(1);
+    expect(s.projects[1].done).toBeCloseTo(10 * C.balance.click_loc - 1);
+    expect(s.bank).toBeCloseTo(0);
+  });
+
+  it("splits the team's output by priority too", () => {
+    let s: Save = {
+      ...fresh(),
+      staff: { intern: 2 },
+      projects: [proj("a", 1e9, 1), proj("b", 1e9, 2)],
+    };
+    s = days(s, 1);
+    expect(s.projects[1].done).toBeGreaterThan(0);
+    expect(s.projects[1].done).toBeCloseTo(2 * s.projects[0].done);
+  });
+
+  it("auto-fixes the highest-priority project first", () => {
+    const a = { ...proj("a", 10, 1, 1), done: 10 };
+    const b = { ...proj("b", 10, 3, 1), done: 10 };
+    let s: Save = { ...fresh(), upgrades: ["qa-automation"], projects: [a, b] };
+    s = days(s, (autofixSeconds(C, s)! / C.balance.seconds_per_day) * 1.01);
+    expect(s.projects.map((p) => p.fixed)).toEqual([0, 1]);
+  });
+
+  it("sets a level from 0 to 3 and nothing else", () => {
+    const s = { ...fresh(), projects: [proj("a", 100, 2)] };
+    expect(T.setPriority(C, s, "a", 0).projects[0].priority).toBe(0);
+    expect(s.projects[0].priority).toBe(2);
+    for (const bad of [-1, 4, 1.5, NaN])
+      expect(() => T.setPriority(C, s, "a", bad)).toThrow(RuleError);
+    expect(() => T.setPriority(C, s, "zz", 1)).toThrow(/No such project/);
+  });
+});
 
 describe("calendar and prices", () => {
   it("starts on 1 Jan 2000 and runs 2 s per day", () => {
@@ -85,7 +154,7 @@ describe("contracts", () => {
     const offer = s.offers[0];
     s = T.acceptOffer(C, s, offer.id);
     const p = s.projects[0];
-    expect(s.focus).toBe(p.id);
+    expect(p.priority).toBe(T.DEFAULT_PRIORITY);
     expect(() => T.ship(C, s, p.id)).toThrow(RuleError);
     s = T.writeCode(C, s, Math.ceil(offer.loc / C.balance.click_loc));
     expect(T.isComplete(s.projects[0])).toBe(true);

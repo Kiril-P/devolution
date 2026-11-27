@@ -77,5 +77,13 @@ class MemoryEventStore:
             raise ConnectionError("db down")
         self.rows += [(game, at, copy.deepcopy(e)) for e in events]
 
+    def read(self, kind, since, after, limit) -> list[dict]:
+        out = [
+            {"id": i, "game": game, "at": at, **copy.deepcopy(e)}
+            for i, (game, at, e) in enumerate(self.rows, start=1)
+            if i > after and (since is None or at >= since) and kind in (None, e["type"])
+        ]
+        return out[:limit]
+
     def types(self) -> list[str]:
         return [e["type"] for _, _, e in self.rows]

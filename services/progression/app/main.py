@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, saves
+from app.api import health, saves, telemetry
 from app.clients.catalog import ContentSource, HttpContent
 from app.config import SERVICE_NAME, load_settings
 from app.errors import CatchAllMiddleware, register_error_handlers
@@ -69,6 +69,7 @@ def create_app(
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(saves.router)
+    app.include_router(telemetry.router)
     return app
 
 

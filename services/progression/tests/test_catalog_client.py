@@ -176,3 +176,24 @@ def test_httpx_request_lines_stay_out_of_the_log(capsys):
     out = capsys.readouterr().out
     assert "HTTP Request" not in out
     assert all(json.loads(line) for line in out.splitlines() if line.startswith("{"))
+
+
+def test_content_without_the_balance_numbers_never_replaces_a_good_copy():
+    broken = {**CONTENT, "balance": {}}
+    assert not looks_like_content(broken)
+    assert not looks_like_content({**CONTENT, "offices": []})
+
+
+def test_refresh_asks_catalog_now_but_not_twice_in_five_seconds():
+    source, calls, clock = make(serve(CONTENT))
+    source.get()
+    assert source.refresh() == CONTENT
+    assert source.refresh() is None
+    clock.now += 6
+    assert source.refresh() == CONTENT
+    assert calls == ["/content"] * 3
+
+
+def test_refresh_returns_none_when_catalog_is_down():
+    source, _, _ = make(lambda request: httpx.Response(503))
+    assert source.refresh() is None

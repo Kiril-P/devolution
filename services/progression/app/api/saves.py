@@ -119,7 +119,7 @@ async def put_save(save_id: str, request: Request):
     if not isinstance(save, dict):
         raise ApiError(422, "validation_error", "Invalid request: save must be an object")
     try:
-        stored = await run_in_threadpool(_put, request, sid, revision, save)
+        stored = await run_in_threadpool(_put_fresh, request, sid, revision, save)
     except Refused as refused:
         body = {**refused.body, "revision": refused.stored.revision, "save": refused.stored.data}
         return JSONResponse(body, status_code=refused.status)
@@ -128,9 +128,23 @@ async def put_save(save_id: str, request: Request):
     return {"id": stored.id, "revision": stored.revision}
 
 
-def _put(request: Request, sid: str, revision: int, save: dict) -> StoredSave | None:
-    # Content may come from catalog: fetch it before the transaction, never inside it.
-    content = request.app.state.content.get()
+def _put_fresh(request: Request, sid: str, revision: int, save: dict) -> StoredSave | None:
+    """`_put`, and once more with fresh definitions if the cached ones refused the save:
+    the browser may already have newer ones from catalog (an admin just edited a price)."""
+    source = request.app.state.content
+    content = source.get()
+    try:
+        return _put(request, sid, revision, save, content)
+    except Refused as refused:
+        refresh = getattr(source, "refresh", None)
+        newer = refresh() if refused.status == 422 and refresh else None
+        if newer is None or newer == content:
+            raise
+        return _put(request, sid, revision, save, newer)
+
+
+def _put(request: Request, sid: str, revision: int, save: dict, content: dict) -> StoredSave | None:
+    # Content may come from catalog: it is fetched before the transaction, never inside it.
     now = _clock(request)()
 
     def decide(stored: StoredSave) -> dict:
@@ -142,7 +156,8 @@ def _put(request: Request, sid: str, revision: int, save: dict) -> StoredSave | 
                 stored,
             )
         elapsed = (now - stored.updated_at).total_seconds()
-        problems = validate_transition(stored.data, save, elapsed, content)
+        lifetime = (now - stored.created_at).total_seconds() if stored.created_at else None
+        problems = validate_transition(stored.data, save, elapsed, content, lifetime)
         if problems:
             raise Refused(
                 422,

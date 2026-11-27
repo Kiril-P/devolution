@@ -58,6 +58,8 @@ class StoredSave:
     revision: int
     data: dict
     updated_at: datetime
+    # When the game was created (caps its calendar over its whole life).
+    created_at: datetime | None = None
 
 
 class SaveStore(Protocol):
@@ -91,8 +93,10 @@ def _naive(value: datetime) -> datetime:
 # Constant SQL strings: nothing in the SQL comes from a variable (Bandit B608, which CI
 # runs, has nothing to flag). Values are always parameters.
 INSERT = "INSERT INTO saves (id, revision, data, created_at, updated_at) VALUES (%s, 1, %s, %s, %s)"
-SELECT_PLAIN = "SELECT revision, data, updated_at FROM saves WHERE id = %s"
-SELECT_LOCKED = "SELECT revision, data, updated_at FROM saves WITH (UPDLOCK, ROWLOCK) WHERE id = %s"
+SELECT_PLAIN = "SELECT revision, data, updated_at, created_at FROM saves WHERE id = %s"
+SELECT_LOCKED = (
+    "SELECT revision, data, updated_at, created_at FROM saves WITH (UPDLOCK, ROWLOCK) WHERE id = %s"
+)
 UPDATE = "UPDATE saves SET revision = %s, data = %s, updated_at = %s WHERE id = %s"
 
 
@@ -131,7 +135,7 @@ class SqlSaveStore:
     def create(self, save_id: str, data: dict, now: datetime) -> StoredSave:
         with self._cursor() as cur:
             cur.execute(INSERT, (save_id, to_json(data), _naive(now), _naive(now)))
-        return StoredSave(save_id, 1, data, now)
+        return StoredSave(save_id, 1, data, now, now)
 
     def get(self, save_id: str) -> StoredSave | None:
         with self._cursor() as cur:
@@ -145,7 +149,7 @@ class SqlSaveStore:
             if stored is None:
                 return None
             data = decide(stored)
-            after = StoredSave(save_id, stored.revision + 1, data, now)
+            after = StoredSave(save_id, stored.revision + 1, data, now, stored.created_at)
             cur.execute(UPDATE, (after.revision, to_json(data), _naive(now), save_id))
             return after
 
@@ -155,5 +159,5 @@ class SqlSaveStore:
         row = cur.fetchone()
         if row is None:
             return None
-        revision, data, updated_at = row
-        return StoredSave(save_id, revision, json.loads(data), _utc(updated_at))
+        revision, data, updated_at, created_at = row
+        return StoredSave(save_id, revision, json.loads(data), _utc(updated_at), _utc(created_at))

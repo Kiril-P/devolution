@@ -43,12 +43,21 @@ class ContentSource(Protocol):
     def get(self) -> dict: ...
 
 
+# The balance numbers the validator divides by or indexes with: content without them
+# would make every save fail, so it never replaces the last good copy.
+REQUIRED_BALANCE = ("start_year", "seconds_per_day", "days_per_month", "apps", "contracts")
+
+
 def load_default_content() -> dict:
     return json.loads(DEFAULT_CONTENT_PATH.read_text(encoding="utf-8"))
 
 
 def looks_like_content(body) -> bool:
-    return isinstance(body, dict) and all(isinstance(body.get(k), t) for k, t in REQUIRED.items())
+    if not isinstance(body, dict):
+        return False
+    if not all(isinstance(body.get(k), t) for k, t in REQUIRED.items()):
+        return False
+    return all(k in body["balance"] for k in REQUIRED_BALANCE) and bool(body["offices"])
 
 
 class CatalogUnavailable(Exception):
@@ -72,10 +81,13 @@ class HttpContent:
         self.ttl = ttl
         self.clock = clock
         self.default = default
-        self.client = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
+        # Each phase (connect, every read) gets half the budget, and the body loop checks
+        # the total, so a slow connect followed by a slow body stays close to `timeout`.
+        self.client = httpx.Client(base_url=base_url, timeout=timeout / 2, transport=transport)
         self.lock = threading.Lock()
         self.content: dict | None = None
         self.fresh_until = -float("inf")
+        self.last_forced = -float("inf")
 
     def close(self) -> None:
         self.client.close()
@@ -89,6 +101,23 @@ class HttpContent:
             if self.content is None or self.clock() >= self.fresh_until:
                 self._refresh()
             return self.content
+        finally:
+            self.lock.release()
+
+    def refresh(self, every: float = 5.0) -> dict | None:
+        """Ask catalog now, ignoring the cache (at most once every `every` seconds, so a
+        stream of refused saves can't hammer it). The new content, or None."""
+        now = self.clock()
+        if now - self.last_forced < every or not self.lock.acquire(blocking=False):
+            return None
+        try:
+            self.last_forced = now
+            content = self._fetch()
+            self.content = content
+            self.fresh_until = now + self.ttl
+            return content
+        except CatalogUnavailable:
+            return None
         finally:
             self.lock.release()
 

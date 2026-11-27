@@ -209,3 +209,53 @@ def test_each_request_is_one_log_line_with_the_route(capsys):
         ("POST", "/saves", 201),
         ("GET", "/saves/{save_id}", 404),
     ]
+
+
+class EditedContent(FakeContent):
+    """Cached content with junior devs at $1,500; catalog meanwhile cut them to $1,200."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.newer = copy.deepcopy(self.content)
+        next(r for r in self.newer["roles"] if r["id"] == "junior-dev")["hire"] = 1200
+        self.refreshed = 0
+
+    def refresh(self):
+        self.refreshed += 1
+        self.content = self.newer
+        return self.newer
+
+
+def test_a_refused_save_is_checked_again_with_fresh_definitions():
+    store, clock = MemorySaveStore(), FakeClock()
+    content = EditedContent()
+    app = create_app(
+        run_migrations_on_startup=False,
+        db_ping=lambda: True,
+        save_store=store,
+        clock=clock,
+        content=content,
+    )
+    client = TestClient(app)
+    body = create(client)
+    save = copy.deepcopy(body["save"])
+    save["staff"] = {"junior-dev": 1}
+    save["cash"] -= 1200  # the browser already uses the new price
+    res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": save})
+    assert res.status_code == 200, res.json()
+    assert content.refreshed == 1
+
+
+def test_the_per_save_slack_doesnt_add_up_over_the_game(env):
+    client, _, clock = env
+    body = create(client)
+    save = copy.deepcopy(body["save"])
+    clock.advance(10)
+    save["day"] = 8  # 5 days of play plus the per-save slack
+    res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": save})
+    assert res.status_code == 200, res.json()
+    clock.advance(10)
+    save["day"] = 16  # fine for this save alone, but 20 s can't hold 16 days
+    res = client.put(f"/saves/{body['id']}", json={"revision": 2, "save": save})
+    assert res.status_code == 422
+    assert any("old" in p for p in res.json()["problems"]), res.json()

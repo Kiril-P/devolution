@@ -45,7 +45,7 @@ class MemorySaveStore:
         self.lock = threading.Lock()
 
     def create(self, save_id: str, data: dict, now: datetime) -> StoredSave:
-        self.saves[save_id] = StoredSave(save_id, 1, copy.deepcopy(data), now)
+        self.saves[save_id] = StoredSave(save_id, 1, copy.deepcopy(data), now, now)
         return self.saves[save_id]
 
     def get(self, save_id: str) -> StoredSave | None:
@@ -59,5 +59,7 @@ class MemorySaveStore:
             if stored is None:
                 return None
             data = copy.deepcopy(decide(stored))
-            self.saves[save_id] = StoredSave(save_id, stored.revision + 1, data, now)
+            self.saves[save_id] = StoredSave(
+                save_id, stored.revision + 1, data, now, stored.created_at
+            )
             return self.saves[save_id]

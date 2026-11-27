@@ -77,6 +77,7 @@ def test_round_trip(store):
     save = fresh(store)
     stored = store.get(save["id"])
     assert (stored.id, stored.revision, stored.data, stored.updated_at) == (save["id"], 1, save, T0)
+    assert stored.created_at == T0
 
 
 def test_unknown_save(store):

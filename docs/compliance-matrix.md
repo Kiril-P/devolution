@@ -43,7 +43,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh` | F | implemented (not yet created in Azure) |
 | GA §6 | One SLO + measuring query | 99% of `GET /games/{game_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | implemented |
 | GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6 (2 s timeout, 503 `catalog_unavailable`), UI banners | B/E | pending |
-| GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented (Rodrigo's GitHub username still `@TBD-rodrigo`) |
+| GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented |
 | GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) |
 | GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | pending |
 | GA §7 | `docs/scrum/` DoD + one file per sprint | | G | pending |

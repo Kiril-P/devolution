@@ -245,22 +245,57 @@
   color: var(--bad);
 }
 
-.proj__prio {
+/* Priority: four fixed buttons (PrioritySwitch.tsx). */
+.prio {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
+  gap: calc(var(--px) * 2);
+}
+
+.prio__head {
+  display: flex;
+  justify-content: space-between;
   gap: calc(var(--px) * 3);
 }
 
-.proj__prio input {
-  width: 100%;
-  min-width: 0;
-  accent-color: var(--cyan-2);
+.prio__label {
+  cursor: help;
 }
 
-.proj__prio-val {
-  min-width: 9ch;
-  text-align: right;
+.prio__share {
+  color: var(--ivory);
+}
+
+.prio__seg {
+  display: flex;
+  border: calc(var(--px) * 1) solid var(--night-4);
+  background: var(--night-1);
+}
+
+.prio__opt {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: calc(var(--px) * 2) calc(var(--px) * 2);
+  border: 0;
+  border-left: calc(var(--px) * 1) solid var(--night-4);
+  background: none;
+  color: var(--beige-1);
+  font: inherit;
+  cursor: pointer;
+}
+
+.prio__opt:first-child {
+  border-left: 0;
+}
+
+.prio__opt:hover,
+.prio__opt:focus-visible {
+  color: var(--ivory);
+  background: var(--night-3);
+}
+
+.prio__opt--on,
+.prio__opt--on:hover {
+  background: var(--cyan-1);
   color: var(--ivory);
 }
 

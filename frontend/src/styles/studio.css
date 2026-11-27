@@ -652,10 +652,28 @@
 }
 
 .review__line code {
-  font: var(--t-body) / 1 var(--font-body);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: var(--t-body) / 1.3 var(--font-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The error message or expected output a round is about. */
+.review__snippet {
+  margin: 0 0 calc(var(--px) * 3);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4);
+  background: var(--night-0);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  font: var(--t-body) / 1.3 var(--font-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.review__snippet--fix {
+  color: var(--red);
+}
+
+.review__snippet--output {
+  color: var(--teal);
 }
 
 .review__line:not(:disabled):hover {

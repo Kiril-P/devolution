@@ -326,6 +326,8 @@ export interface Project {
   start_day: number;
   /** No manual fix attempt on this project until this day (after a wrong answer). */
   locked_until: number;
+  /** 0 Pause, 1 Low, 2 Normal, 3 High: this project's weight in the split of new code. */
+  priority: number;
   contract: { offer: Offer; deadline_day: number } | null;
   app: AppSpec | null;
 }
@@ -408,6 +410,7 @@ export interface Save {
   offers: Offer[];
   next_offer_day: number;
   projects: Project[];
+  /** Unused since per-project priority; kept (always null) because saves carry the key. */
   focus: string | null;
   apps: PublishedApp[];
   achievements: string[];

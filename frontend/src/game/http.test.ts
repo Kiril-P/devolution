@@ -294,4 +294,29 @@ describe("LocalTycoonApi", () => {
     delete old.known_pairs;
     expect(normalizeSave(old, C)?.known_pairs).toEqual([]);
   });
+
+  it("turns the old focused project into High priority and the rest into Normal", () => {
+    const base = newGame("g1", 1, C);
+    const bare = (id: string) => ({
+      id,
+      kind: "app",
+      name: id,
+      loc: 10,
+      done: 0,
+      bugs: 0,
+      fixed: 0,
+      start_day: 0,
+      locked_until: 0,
+      contract: null,
+      app: null,
+    });
+    const old = {
+      ...base,
+      focus: "p2",
+      projects: [bare("p1"), bare("p2"), { ...bare("p3"), priority: 0 }],
+    };
+    const s = normalizeSave(old, C)!;
+    expect(s.projects.map((p) => p.priority)).toEqual([2, 3, 0]);
+    expect(s.focus).toBeNull();
+  });
 });

@@ -30,7 +30,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 
 - **Made by:** clicking WRITE CODE (`loc_per_click`) and the team's passive output (`loc_per_second`).
 - **Spent on:** active projects (contracts and apps). Nothing else.
-- **Flow rule:** while at least one project is active, all LOC flows straight into projects: clicks go to the **focused** project, team output is split evenly between active projects (no priority slider in this build). When no project is active, LOC piles up in the **LOC bank**, and the player can pour the bank into a project with one click. The bank never decays. This makes LOC a currency you can save up (for example, bank LOC while you wait for an R&D unlock, then dump it into a big app) without letting the team idle.
+- **Flow rule:** while at least one project is active, all LOC flows straight into projects: clicks and team output are split between active projects by each project's **priority** slider (Pause 0, Low 1, Normal 2, High 3 = its weight; a project that fills up passes its share on). If every active project is paused, LOC goes to the bank. When no project is active, LOC piles up in the **LOC bank**, and the player can pour the bank into a project with one click. The bank never decays. This makes LOC a currency you can save up (for example, bank LOC while you wait for an R&D unlock, then dump it into a big app) without letting the team idle.
 
 ### 2.2 Money ($): progression
 
@@ -116,7 +116,7 @@ Bug *i* of *n* spawns when progress crosses `i / (n + 1)`, with ±5% seeded jitt
 
 `auto_fix_interval = fastest auto-fix time among owned roles × 0.95^(QA Testers owned) × QA speed upgrades`, floor 3 s.
 
-With only Junior Devs that is one bug every 45 s; one QA Tester makes it 14 s; an AI Debugger 5 s. Auto-fix works on the oldest open bug in the focused project first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
+With only Junior Devs that is one bug every 45 s; one QA Tester makes it 14 s; an AI Debugger 5 s. Auto-fix works on the open-bug project with the highest priority first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
 
 ### 4.4 Shipping with open bugs
 

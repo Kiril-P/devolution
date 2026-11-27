@@ -322,6 +322,9 @@ def test_time_travel_is_rejected():
         ({"projects": [{**app_project("p1", 3000), "kind": "game"}]}, "kind must be"),
         ({"projects": [{**app_project("p1", 3000), "app": None}]}, "app must be an object"),
         ({"projects": [{**contract("p1", offer()), "contract": {}}]}, "contract.offer"),
+        ({"projects": [{**app_project("p1", 3000), "priority": 4}]}, "priority must be"),
+        ({"projects": [{**app_project("p1", 3000), "priority": 1.5}]}, "priority must be"),
+        ({"projects": [{**app_project("p1", 3000), "priority": "high"}]}, "priority must be"),
         ({"apps": [{**published("a1", 0, 1), "spec": {**SPEC, "model": "free"}}]}, "model"),
         ({"apps": [{"id": "a1"}]}, "save.apps[0].name"),
     ],
@@ -329,6 +332,14 @@ def test_time_travel_is_rejected():
 def test_malformed_saves_are_rejected(change, mentions):
     s = start()
     assert rejected(s, later(s, **change), mentions=mentions)
+
+
+@pytest.mark.parametrize("level", [0, 1, 2, 3, None])
+def test_a_project_priority_is_optional_and_0_to_3(level):
+    p = app_project("p1", 3000)
+    if level is not None:
+        p["priority"] = level
+    assert sv.shape_problems(later(start(), projects=[p])) == []
 
 
 def test_a_save_that_is_not_an_object_is_rejected():

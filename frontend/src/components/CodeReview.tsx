@@ -1,48 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { audio } from "../audio";
+import { makeRounds, ROUNDS } from "./reviewRounds";
 
-// REVIEW.EXE: three rounds; each shows three lines from the job's diff and one of them has
-// a bug. Pick it before the timer runs out. Each catch cleans up the job; a miss adds a bug.
-
-/** [clean, buggy] versions of one line. */
-export const LINES: [string, string][] = [
-  ["if (user == admin)", "if (user = admin)"],
-  ["for (i = 0; i < n; i++)", "for (i = 0; i <= n; i++)"],
-  ["total += price * qty", "total = price * qty"],
-  ["await save(user)", "save(user) // fire and forget"],
-  ["last = items[items.length - 1]", "last = items[items.length]"],
-  ["if (!token) return 401", "if (token) return 401"],
-  ["tax = price * 0.2", "tax = price * 20"],
-  ["catch (e) { log(e) }", "catch (e) {}"],
-  ["DELETE FROM users WHERE id = ?", "DELETE FROM users"],
-  ["sleep(1000) // one second", "sleep(1) // one second"],
-  ["nums.sort((a, b) => a - b)", "nums.sort() // numbers"],
-  ["while (queue.length > 0)", "while (true)"],
-  ["retries = 3", "retries = -1"],
-  ["git push origin feature", "git push --force origin main"],
-  ["timeout = 30_000 // ms", "timeout = 30 // ms"],
-  ["return cache.get(key) ?? load(key)", "return cache.get(key) || load(key) || null"],
-  ["if (age >= 18)", "if (age > 18) // adults"],
-  ["chmod 644 config.yml", "chmod 777 config.yml"],
-];
-
-const ROUNDS = 3;
-const ROUND_MS = 6000;
-
-interface Round {
-  options: string[];
-  bad: number;
-}
-
-function makeRounds(): Round[] {
-  const pool = [...LINES].sort(() => Math.random() - 0.5);
-  return Array.from({ length: ROUNDS }, (_, r) => {
-    const [a, b, c] = pool.slice(r * 3, r * 3 + 3);
-    const bad = Math.floor(Math.random() * 3);
-    const options = [a, b, c].map((pair, i) => (i === bad ? pair[1] : pair[0]));
-    return { options, bad };
-  });
-}
+// REVIEW.EXE: three rounds of three lines (see reviewRounds.ts for the four kinds). Pick the
+// right one before the timer runs out. Each right answer cleans up the job; a miss adds a bug.
 
 export function CodeReview(props: {
   title: string;
@@ -53,7 +14,7 @@ export function CodeReview(props: {
   const [round, setRound] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState({ spotted: 0, missed: 0 });
-  const [left, setLeft] = useState(ROUND_MS);
+  const [left, setLeft] = useState(rounds[0].ms);
   const started = useRef(0);
   const { onDone } = props;
   const current = rounds[Math.min(round, ROUNDS - 1)];
@@ -62,7 +23,7 @@ export function CodeReview(props: {
   const pick = useCallback(
     (i: number | null) => {
       if (picked !== null || finished) return;
-      const hit = i === current.bad;
+      const hit = i === current.answer;
       setPicked(i ?? -1);
       audio.play(hit ? "coin" : "bounce", { volume: 0.8 });
       const next = {
@@ -72,12 +33,12 @@ export function CodeReview(props: {
       setScore(next);
       window.setTimeout(() => {
         setPicked(null);
-        setLeft(ROUND_MS);
+        setLeft(rounds[Math.min(round + 1, ROUNDS - 1)].ms);
         setRound((r) => r + 1);
         if (round + 1 >= ROUNDS) window.setTimeout(() => onDone(next.spotted, next.missed), 900);
       }, 800);
     },
-    [picked, finished, current, score, round, onDone],
+    [picked, finished, current, score, round, rounds, onDone],
   );
 
   // Each round's clock starts when the round shows.
@@ -89,12 +50,12 @@ export function CodeReview(props: {
   useEffect(() => {
     if (finished || picked !== null) return;
     const id = window.setInterval(() => {
-      const l = ROUND_MS - (performance.now() - started.current);
+      const l = current.ms - (performance.now() - started.current);
       setLeft(Math.max(0, l));
       if (l <= 0) pick(null);
     }, 50);
     return () => window.clearInterval(id);
-  }, [finished, picked, pick]);
+  }, [finished, picked, pick, current]);
 
   // 1, 2, 3 pick; Escape leaves before the first pick.
   useEffect(() => {
@@ -131,10 +92,15 @@ export function CodeReview(props: {
           </p>
           {!finished ? (
             <>
-              <p className="pitch__tell">One of these lines has a bug. Which?</p>
+              <p className="pitch__tell">{current.prompt}</p>
+              {current.snippet && (
+                <pre className={`review__snippet review__snippet--${current.kind}`}>
+                  {current.snippet}
+                </pre>
+              )}
               <span
                 className="pitch__meter review__timer"
-                style={{ "--fill": left / ROUND_MS } as CSSProperties}
+                style={{ "--fill": left / current.ms } as CSSProperties}
               >
                 <span />
               </span>
@@ -143,14 +109,14 @@ export function CodeReview(props: {
                   const state =
                     picked === null
                       ? ""
-                      : i === current.bad
+                      : i === current.answer
                         ? " review__line--bug"
                         : i === picked
                           ? " review__line--wrong"
                           : "";
                   return (
                     <button
-                      key={line}
+                      key={`${round}:${line}`}
                       type="button"
                       className={`review__line${state}`}
                       onClick={() => pick(i)}
@@ -166,7 +132,7 @@ export function CodeReview(props: {
             </>
           ) : (
             <p className="pitch__tell">
-              Caught {score.spotted} of {ROUNDS} bugs.
+              Got {score.spotted} of {ROUNDS} right.
             </p>
           )}
           <p className="pitch__list muted">

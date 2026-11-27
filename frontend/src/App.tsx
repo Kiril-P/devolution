@@ -16,6 +16,8 @@ import { Market } from "./components/Market";
 import { Portfolio } from "./components/Portfolio";
 import { Projects } from "./components/Projects";
 import { nextStep } from "./app/steps";
+import { freshParts, lockedTabs } from "./app/unlocks";
+import { Levels } from "./components/Levels";
 import { useFlashes } from "./app/flashes";
 import { NewsLog, Settings, Stats } from "./components/Stats";
 import { Team } from "./components/Team";
@@ -43,6 +45,7 @@ export default function App() {
   const [upgradeTab, setUpgradeTab] = useState<UpgradeCategory>("rnd");
   const [wizardSpec, setWizardSpec] = useState<{ spec: AppSpec; n: number } | null>(null);
   const [quiz, setQuiz] = useState<string | null>(null);
+  const [levelsOpen, setLevelsOpen] = useState(false);
   const quizCount = useRef(0);
   const cashRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -141,6 +144,8 @@ export default function App() {
   const canBuild = Boolean(next && !officeBlock(content, save) && save.cash >= next.cost);
   const quizProject = quiz ? save.projects.find((p) => p.id === quiz) : undefined;
   const badges: Partial<Record<Tab, number>> = { jobs: save.offers.length };
+  const locked = lockedTabs(content, save);
+  const fresh = freshParts(content, save).tabs;
 
   const openUpgrades = (t: UpgradeCategory) => {
     setUpgradeTab(t);
@@ -278,9 +283,11 @@ export default function App() {
 
   const compactTabs = [
     { id: "projects" as const, label: "Projects", file: "PROJECTS.EXE" },
-    ...TABS,
+    ...TABS.filter((t) => !locked[t.id]),
   ];
-  const activeTab: CompactTab | null = compact ? (tab ?? "projects") : tab;
+  // A window the studio level hasn't opened yet (a sequel link, an old click) shows nothing.
+  const openTab = tab && tab !== "projects" && locked[tab] ? null : tab;
+  const activeTab: CompactTab | null = compact ? (openTab ?? "projects") : openTab;
   const tabInfo = compactTabs.find((t) => t.id === activeTab);
   const writeKey = (
     <button type="button" className="key-write" onClick={writeCode}>
@@ -333,6 +340,7 @@ export default function App() {
         cashPulse={fx.cashPulse}
         cashRef={cashRef}
         onPause={(p) => act((c, s) => T.setPaused(c, s, p))}
+        onLevels={() => setLevelsOpen(true)}
       />
 
       {milestone?.visible && !flash && (
@@ -396,6 +404,8 @@ export default function App() {
           stage={save.office}
           stageName={stageName}
           badges={badges}
+          locked={locked}
+          fresh={fresh}
         >
           {writeKey}
         </Taskbar>
@@ -437,6 +447,8 @@ export default function App() {
           }}
         />
       )}
+
+      {levelsOpen && <Levels content={content} save={save} onClose={() => setLevelsOpen(false)} />}
 
       {transition && (
         <MovingDay

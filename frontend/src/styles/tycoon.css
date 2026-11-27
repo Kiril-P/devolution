@@ -1006,3 +1006,86 @@
 .wiz__step {
   flex: none;
 }
+
+/* ---- studio levels (#109) ---------------------------------------------------------- */
+
+/* The next window to open: greyed, with its level. */
+.taskbar__item--locked,
+.tabs__tab:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.taskbar__lock,
+.tabs__lock {
+  margin-left: calc(var(--px) * 2);
+  font: var(--t-label) / 1.2 var(--font-label);
+  color: var(--muted);
+}
+
+.taskbar__badge--new,
+.tabs__new {
+  color: var(--night-0);
+  background: var(--good);
+}
+
+.tabs__new {
+  padding: 0 calc(var(--px) * 2);
+  font: var(--t-label) / 1.2 var(--font-label);
+}
+
+/* The LV badge in the header opens the level list. */
+button.hud__level {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.levels__list {
+  display: grid;
+  gap: calc(var(--px) * 3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.levels__head {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  align-items: baseline;
+}
+
+.levels__num {
+  min-width: calc(var(--px) * 20);
+  font: var(--t-label) / 1.2 var(--font-label);
+  color: var(--amber-3);
+}
+
+.levels__row--done .levels__num {
+  color: var(--good);
+}
+
+.levels__row--next {
+  box-shadow: inset calc(var(--px) * 1) 0 0 var(--amber-3);
+  padding-left: calc(var(--px) * 3);
+}
+
+.levels__row--later {
+  opacity: 0.6;
+}
+
+.levels__xp {
+  margin-left: auto;
+  color: var(--amber-3);
+}
+
+.levels__unlocks {
+  margin: calc(var(--px) * 1) 0 0 calc(var(--px) * 24);
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}

@@ -86,12 +86,31 @@ describe("App", () => {
       vi.advanceTimersByTime(2500);
     });
     expect(save().staff.intern).toBe(1);
-    for (const name of [/^new app$/i, /^apps$/i, /^upgrades$/i, /^market$/i, /^contracts$/i]) {
+    // Level 1: New App is the next window to open (greyed), the Market is still hidden.
+    expect(screen.getByRole("button", { name: /^new app\s*lv 2$/i }).hasAttribute("disabled")).toBe(
+      true,
+    );
+    expect(screen.queryByRole("button", { name: /^market/i })).toBeNull();
+    for (const name of [/^upgrades$/i, /^contracts$/i]) {
       fireEvent.click(screen.getAllByRole("button", { name })[0]);
     }
     for (const name of ["News", "Stats", "Settings"])
       fireEvent.click(screen.getByRole("button", { name }));
     expect(screen.getByLabelText("CONTROL.PNL")).toBeTruthy();
+  });
+
+  it("opens every window at a high studio level and lists the levels", async () => {
+    const s = { ...newGame("veteran", 1, DEFAULT_CONTENT), xp: 1e6, cash: 1e6 };
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(s));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<App />);
+    expect(await screen.findByText("The Basement")).toBeTruthy();
+    for (const name of [/^new app/i, /^apps$/i, /^upgrades/i, /^contracts/i, /^market$/i])
+      fireEvent.click(screen.getAllByRole("button", { name })[0]);
+    expect(screen.getByLabelText("MARKET.EXE")).toBeTruthy();
+    fireEvent.click(screen.getByText(/^LV 20$/));
+    expect(screen.getByText("Level 20 · Antitrust Case")).toBeTruthy();
+    expect(screen.getAllByText(/^Opens Apps$/).length).toBe(1);
   });
 
   it("continues a saved game", async () => {

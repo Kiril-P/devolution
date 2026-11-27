@@ -750,6 +750,7 @@
 .game[data-tour="apps"] .taskbar__item--apps,
 .game[data-tour="roster"] .taskbar__item--roster,
 .game[data-tour="upgrades"] .taskbar__item--upgrades,
+.game[data-tour="market"] .taskbar__item--market,
 .game[data-tour="build"] .taskbar__item--build,
 .game[data-tour="write"] .key-write {
   outline: calc(var(--px) * 1) solid var(--amber-3);

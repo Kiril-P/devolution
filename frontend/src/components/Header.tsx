@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { formatMoney, formatNumber, formatRate } from "../format";
 import type { Content, Save } from "../game/model";
-import type { Derived } from "../game/rules";
+import { levelTitle, type Derived } from "../game/rules";
 import { Icon } from "./Icon";
 import { tip } from "./Tooltip";
 import { Meter } from "./ui";
@@ -14,6 +14,8 @@ interface Props {
   cashPulse: number;
   cashRef?: Ref<HTMLDivElement>;
   onPause(paused: boolean): void;
+  /** Opens the level panel: what every studio level opens. */
+  onLevels(): void;
 }
 
 /** The top bar: the calendar, cash with income and payroll, the LOC bank, and the studio level. */
@@ -25,6 +27,7 @@ export function Header({
   cashPulse,
   cashRef,
   onPause,
+  onLevels,
 }: Props) {
   const net = d.incomePerMonth - d.salaries;
   return (
@@ -87,19 +90,21 @@ export function Header({
         </span>
       </div>
 
-      <div
+      <button
+        type="button"
         className="hud__level"
+        onClick={onLevels}
         {...tip(
-          `Studio level ${d.level}`,
+          `Studio level ${d.level} · ${levelTitle(content, d.level)}`,
           "Contracts and published apps give experience.",
-          "Levels unlock bigger contracts, bigger apps and senior staff.",
+          "Every level opens something new. Click for the list.",
         )}
       >
         <span className="hud__level-num">LV {d.level}</span>
         {d.xpNext !== null && (
           <Meter value={d.xpInto} max={d.xpNext} tone="xp" label="Experience" />
         )}
-      </div>
+      </button>
     </header>
   );
 }

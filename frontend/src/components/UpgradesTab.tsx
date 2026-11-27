@@ -7,6 +7,7 @@ import {
   officeBlock,
   officeOf,
   rndPrice,
+  systemLevel,
   unlockBlock,
   upgradeBlock,
   upgradePrice,
@@ -14,6 +15,7 @@ import {
   type UnlockKind,
 } from "../game/rules";
 import { UPGRADE_TABS, researchPrice } from "../game/tycoon";
+import { categoryLevel, freshParts } from "../app/unlocks";
 import { tip } from "./Tooltip";
 import { Section, money } from "./ui";
 
@@ -29,22 +31,37 @@ interface Props {
 
 /** Everything bought with money (design §7): R&D, training, DevOps, office and hardware. */
 export function UpgradesTab(props: Props) {
-  const [tab, setTab] = useState<UpgradeCategory>(props.tab ?? "rnd");
+  const { content: c, save } = props;
+  const level = levelOf(c, save.xp);
+  const isOpen = (cat: UpgradeCategory) => level >= categoryLevel(c, cat);
+  const [picked, setTab] = useState<UpgradeCategory>(props.tab ?? "rnd");
+  // A category the studio hasn't opened yet shows the office instead.
+  const tab = isOpen(picked) ? picked : "office";
+  // Open categories, then the next one to open (greyed); later ones stay hidden.
+  const lockedLevels = UPGRADE_TABS.filter((t) => !isOpen(t.id)).map((t) => categoryLevel(c, t.id));
+  const nextLevel = Math.min(...lockedLevels);
+  const fresh = freshParts(c, save).categories;
   return (
     <div className="upg">
       <div className="tabs" role="tablist">
-        {UPGRADE_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`tabs__tab${tab === t.id ? " tabs__tab--on" : ""}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+        {UPGRADE_TABS.filter((t) => isOpen(t.id) || categoryLevel(c, t.id) === nextLevel).map(
+          (t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              disabled={!isOpen(t.id)}
+              title={isOpen(t.id) ? undefined : `Opens at studio level ${nextLevel}`}
+              className={`tabs__tab${tab === t.id ? " tabs__tab--on" : ""}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+              {!isOpen(t.id) && <span className="tabs__lock"> · LV {nextLevel}</span>}
+              {fresh.includes(t.id) && <span className="tabs__new"> NEW</span>}
+            </button>
+          ),
+        )}
       </div>
       {tab === "rnd" && <Rnd {...props} />}
       {tab === "training" && <UpgradeList {...props} category="training" />}
@@ -66,7 +83,15 @@ function Rnd(props: Props) {
   const kinds: [
     UnlockKind,
     string,
-    { id: string; name: string; description: string; cost: number; year: number; start: boolean }[],
+    {
+      id: string;
+      name: string;
+      description: string;
+      cost: number;
+      year: number;
+      start: boolean;
+      level?: number;
+    }[],
   ][] = [
     ["genre", "Genres", c.genres],
     ["topic", "Topics", c.topics],
@@ -79,7 +104,7 @@ function Rnd(props: Props) {
       {kinds.map(([kind, title, items]) => {
         const rows = items
           .filter((i) => !i.start && !save.unlocked.includes(`${kind}:${i.id}`))
-          .filter((i) => i.year <= year + 2)
+          .filter((i) => i.year <= year + 2 && (i.level ?? 1) <= level + 1)
           .sort((a, b) => a.year - b.year || a.cost - b.cost);
         if (rows.length === 0) return null;
         return (
@@ -110,8 +135,8 @@ function Rnd(props: Props) {
         );
       })}
       <Section title="Market research" note="Reveals every topic's fit for a genre">
-        {level < 4 ? (
-          <p className="muted">From studio level 4.</p>
+        {level < systemLevel(c, "market") ? (
+          <p className="muted">From studio level {systemLevel(c, "market")}.</p>
         ) : (
           <ul className="rows rows--tight">
             {c.genres
@@ -140,9 +165,10 @@ function Rnd(props: Props) {
 function UpgradeList(props: Props & { category: UpgradeCategory }) {
   const { content: c, save } = props;
   const year = yearAt(c, save.day);
+  const level = levelOf(c, save.xp);
   const items = c.upgrades
     .filter((u) => u.category === props.category && !save.upgrades.includes(u.id))
-    .filter((u) => u.year <= year + 2)
+    .filter((u) => u.year <= year + 2 && u.level <= level + 1)
     .filter((u) => props.category !== "training" || (save.staff[u.target ?? ""] ?? 0) > 0)
     // Training: only the next milestone per role.
     .filter(
@@ -153,6 +179,9 @@ function UpgradeList(props: Props & { category: UpgradeCategory }) {
   const owned = c.upgrades.filter(
     (u) => u.category === props.category && save.upgrades.includes(u.id),
   );
+  const later = c.upgrades.filter(
+    (u) => u.category === props.category && u.category !== "training" && u.level > level + 1,
+  ).length;
   return (
     <Section
       title={UPGRADE_TABS.find((t) => t.id === props.category)!.label}
@@ -190,6 +219,7 @@ function UpgradeList(props: Props & { category: UpgradeCategory }) {
       {owned.length > 0 && (
         <p className="muted owned">Owned: {owned.map((u) => u.name).join(", ")}</p>
       )}
+      {later > 0 && <p className="muted">{later} more at higher studio levels.</p>}
     </Section>
   );
 }

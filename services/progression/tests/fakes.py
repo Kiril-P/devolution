@@ -63,3 +63,19 @@ class MemorySaveStore:
                 save_id, stored.revision + 1, data, now, stored.created_at
             )
             return self.saves[save_id]
+
+
+class MemoryEventStore:
+    """Keeps telemetry events as (game, at, event) rows; `broken` makes every add fail."""
+
+    def __init__(self, broken: bool = False) -> None:
+        self.rows: list[tuple[str, datetime, dict]] = []
+        self.broken = broken
+
+    def add(self, game: str, at: datetime, events: list[dict]) -> None:
+        if self.broken:
+            raise ConnectionError("db down")
+        self.rows += [(game, at, copy.deepcopy(e)) for e in events]
+
+    def types(self) -> list[str]:
+        return [e["type"] for _, _, e in self.rows]

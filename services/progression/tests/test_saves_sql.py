@@ -13,6 +13,7 @@ separate one):
     docker stop devolution-test-mssql
 """
 
+import json
 import os
 import threading
 import uuid
@@ -194,3 +195,33 @@ def test_endpoints_on_sql(store):
     assert (stale.status_code, stale.json()["revision"]) == (409, 2)
     cheat = client.put(f"/saves/{sid}", json={"revision": 2, "save": {**nxt, "cash": 1e9}})
     assert (cheat.status_code, cheat.json()["error"]) == (422, "rejected_save")
+
+
+def test_events_are_stored_and_the_table_refuses_what_isnt_json(settings):
+    from app.repo.events import SqlEventStore
+
+    events = [
+        {"type": "hired", "day": 3.5, "level": 1, "data": {"role": "intern", "n": 2}},
+        {"type": "month", "day": 30, "level": 2, "data": {"month": 1}},
+    ]
+    SqlEventStore(settings).add("0123456789ab", T0, events)
+    conn = connect(settings)
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT type, at, day, level, data FROM save_events WHERE game = %s ORDER BY id",
+            ("0123456789ab",),
+        )
+        rows = cur.fetchall()
+        assert [(r[0], r[2], r[3], json.loads(r[4])) for r in rows] == [
+            ("hired", 3.5, 1, {"role": "intern", "n": 2}),
+            ("month", 30.0, 2, {"month": 1}),
+        ]
+        assert rows[0][1] == T0.replace(tzinfo=None)
+        with pytest.raises(pymssql.IntegrityError):
+            cur.execute(
+                "INSERT INTO save_events (game, type, day, level, data) VALUES (%s, %s, 0, 1, %s)",
+                ("0123456789ab", "x", "not json"),
+            )
+    finally:
+        conn.close()

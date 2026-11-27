@@ -7,6 +7,7 @@ import {
   formatNumber,
   formatRate,
   formatShortMoney,
+  monthlyFlows,
 } from "./format";
 
 describe("formatNumber", () => {
@@ -70,5 +71,17 @@ describe("formatShortMoney", () => {
     expect(formatShortMoney(1234.5)).toBe("$1.2K");
     expect(formatShortMoney(999_960)).toBe("$999.9K");
     expect(formatShortMoney(-441)).toBe("−$441");
+  });
+});
+
+describe("monthlyFlows", () => {
+  it("labels app income and wages instead of netting them", () => {
+    // Contracts aren't monthly: an early studio living on them still shows its wages.
+    expect(monthlyFlows(0, 520)).toEqual([{ label: "wages", text: "−$520/mo wages", tone: "bad" }]);
+    expect(monthlyFlows(1200.4, 800).map((f) => f.text)).toEqual([
+      "+$1,200/mo apps",
+      "−$800/mo wages",
+    ]);
+    expect(monthlyFlows(0, 0)).toEqual([]);
   });
 });

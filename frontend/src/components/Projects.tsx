@@ -6,7 +6,6 @@ import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { DEFAULT_PRIORITY, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
 import { PrioritySwitch } from "./PrioritySwitch";
-import { tip } from "./Tooltip";
 import { Empty, Meter, gameAndRealTime, loc, locProgress, money, nameOf, realTime } from "./ui";
 
 interface Props {

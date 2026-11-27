@@ -1,10 +1,10 @@
 # DEVOLUTION
 
-An idle/clicker game about how software engineering devolves, from one tired developer in a basement to an AI that writes code nobody reads.
+A developer-tycoon game about how software engineering devolves, from one tired developer in a basement on 1 January 2000 to an AI that writes code nobody reads.
 
-Click **WRITE CODE** to earn lines of code (LOC). Spend them on interns, developers and AI agents that write code for you while you're away. Watch your **technical debt** grow: every shortcut slows you down until you pay for refactoring.
+Write code (click **WRITE CODE**, or let your team do it) into client **contracts** for quick cash and into **apps of your own** that earn money for months after launch. Squash the **bugs** that crawl in with a quick code quiz, hire and train a team, unlock genres, platforms and features through R&D, and compete with parody versions of real apps as the calendar runs from 2000 into a bleak AI future. Design: [`docs/game-design-v3.md`](docs/game-design-v3.md).
 
-> **Status:** Release 1 is deployed on Azure. The one-time Azure resource provisioning ran on 2026-11-23. Every merge to `main` since then deploys through CD; the run for #46 on 2026-11-26 passed the `/health` gate on both services and the smoke test (new game, write code, read state).
+> **Status:** Release 1 is deployed on Azure. The one-time Azure resource provisioning ran on 2026-11-23. Every merge to `main` since then deploys through CD; the run for #46 on 2026-11-26 passed the `/health` gate on both services and the smoke test (new game, write code, read state). The v3 studio tycoon (`docs/game-design-v3.md`, ADR-9) replaces that game; it has not been deployed yet, and its migrations have only run in unit tests, not against SQL Server.
 
 **Live URL:** https://witty-sea-05c0b2903.3.azurestaticapps.net
 
@@ -41,14 +41,18 @@ flowchart LR
     LOGS[("Log Analytics<br/>+ Workbook DEVOLUTION")]
   end
   USER -->|"loads the UI"| SWA
-  USER -->|"game API, CORS: UI origin only"| PROG
-  USER -->|"GET catalog; writes need X-Admin-Key"| CAT
-  PROG -->|"HTTP, purchases only, 2 s timeout"| CAT
+  USER -->|"saves every 10 s, CORS: UI origin only"| PROG
+  USER -->|"GET /content; writes need X-Admin-Key"| CAT
+  PROG -->|"GET /content, cached 60 s, 2 s timeout"| CAT
   PROG --> PDB
   CAT --> CDB
   PROG -.->|"JSON request logs"| LOGS
   CAT -.->|"JSON request logs"| LOGS
 ```
+
+- The **browser** runs the game rules (`frontend/src/game/`) and sends its save every 10 s.
+- **progression** stores one save per game and checks every save it receives against the rules: no conjured cash, code, staff, upgrades or time (`services/progression/app/domain/saves.py`).
+- **catalog** owns every definition: roles, offices, upgrades, genres, topics, platforms, features, contracts, rivals, events, quiz questions and balance numbers (full CRUD, editor page in the UI).
 
 **Pipeline** (how a change gets there):
 
@@ -60,12 +64,10 @@ flowchart LR
   CD1 --> CD2["push :sha images<br/>to GHCR"]
   CD2 --> CD3["OIDC login,<br/>update both Container Apps,<br/>deploy UI to Static Web Apps"]
   CD3 --> CD4["wait for both /health = 200<br/>(migrations run on startup)"]
-  CD4 --> CD5["smoke test:<br/>catalog, new game,<br/>write code, read back"]
+  CD4 --> CD5["smoke test:<br/>catalog content, new save,<br/>read it back"]
 ```
 
-- **progression** owns the game saves, the LOC balance, production, technical debt, eras, purchases and the contracts game. It has its own SQL server and database.
-- **catalog** owns upgrade definitions (full CRUD, editor page in the UI). It has its own SQL server and database.
-- The two services only talk over HTTP: progression asks catalog for an upgrade when a player buys it. If catalog is down, buying fails with 503 `catalog_unavailable` and the rest of the game keeps working.
+- The two services only talk over HTTP: progression reads the definitions from catalog to check saves. If catalog is down, it falls back to the last copy it read (or the built-in defaults) and the game keeps working.
 - Each service applies its own migrations on startup, before `/health` reports ready.
 - Locally, `docker compose` runs the same shape: two SQL Server 2022 containers instead of Azure SQL, and nginx instead of Static Web Apps.
 
@@ -145,7 +147,7 @@ Each service writes one JSON line per request to stdout (`svc`, `method`, `path`
 
 - **Queries:** [`monitoring/queries.kql`](monitoring/queries.kql): request count, error rate (5xx %), errors by route and status, and p50/p95 latency per service and route, plus the SLO. Paste any of them into the workspace's *Logs* blade.
 - **Dashboard:** the Azure Workbook **DEVOLUTION** in the group resource group (Azure portal → Monitor → Workbooks). `provision.sh` creates it from `queries.kql` with [`monitoring/build_workbook.py`](monitoring/build_workbook.py), so the file and the dashboard can't drift apart. CI checks that the file still builds. `TODO(F)`: link to the workbook once it exists.
-- **SLO:** over a rolling 7 days, **99% of `GET /games/{game_id}` answer in under 500 ms**. It is measured on the `route` field by the "SLO" query, which shows `met` or `missed`. `/health` is left out of the error rate, latency and SLO, because CD and the cold-start polling hit it while the database is still waking up.
+- **SLO:** over a rolling 7 days, **99% of `GET /saves/{save_id}` answer in under 500 ms**. It is measured on the `route` field by the "SLO" query, which shows `met` or `missed`. `/health` is left out of the error rate, latency and SLO, because CD and the cold-start polling hit it while the database is still waking up.
 
 ## Team
 

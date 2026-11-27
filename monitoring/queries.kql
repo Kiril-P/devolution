@@ -4,7 +4,7 @@
 // monitoring/build_workbook.py.
 //
 // Source: each service writes one JSON line per request to stdout (spec §3):
-//   {"svc":"progression","method":"GET","path":"/games/4f1c…","route":"/games/{game_id}",
+//   {"svc":"progression","method":"GET","path":"/saves/4f1c…","route":"/saves/{save_id}",
 //    "status":200,"duration_ms":12.4}
 // The Container Apps environment sends stdout to the workspace (provision.sh uses
 // --logs-workspace-id), where it lands in ContainerAppConsoleLogs_CL, column Log_s.
@@ -70,26 +70,26 @@ ContainerAppConsoleLogs_CL
 | where isnotempty(r.svc) and tostring(r.route) != "/health" and tostring(r.method) != "OPTIONS"
 | summarize p95_ms = percentile(todouble(r.duration_ms), 95) by svc = tostring(r.svc), bin(TimeGenerated, 15m)
 
-// @query SLO: 99% of GET /games/{game_id} under 500 ms (7 days) | table
-// The SLO (ADR-5): over a rolling 7 days, at least 99% of GET /games/{game_id} answer
+// @query SLO: 99% of GET /saves/{save_id} under 500 ms (7 days) | table
+// The SLO (ADR-5): over a rolling 7 days, at least 99% of GET /saves/{save_id} answer
 // in under 500 ms. Every request counts, errors included (a fast 503 is still "fast", so
 // the error-rate panel is read next to this one). met = 1 when the target holds.
 ContainerAppConsoleLogs_CL
 | where TimeGenerated > ago(7d) and Log_s startswith "{"
 | extend r = parse_json(Log_s)
 | where tostring(r.svc) == "progression" and tostring(r.method) == "GET"
-    and tostring(r.route) matches regex @"^/games/\{[a-z_]+\}$"
+    and tostring(r.route) matches regex @"^/saves/\{[a-z_]+\}$"
 | summarize requests = count(), fast = countif(todouble(r.duration_ms) < 500)
 | extend fast_pct = iff(requests == 0, real(null), round(100.0 * fast / requests, 2))
 | extend met = iff(isnull(fast_pct), "no traffic", iff(fast_pct >= 99.0, "met", "missed"))
 | project fast_pct, requests, fast, met
 
-// @query SLO per day: GET /games/{game_id} under 500 ms (7 days) | barchart
+// @query SLO per day: GET /saves/{save_id} under 500 ms (7 days) | barchart
 ContainerAppConsoleLogs_CL
 | where TimeGenerated > ago(7d) and Log_s startswith "{"
 | extend r = parse_json(Log_s)
 | where tostring(r.svc) == "progression" and tostring(r.method) == "GET"
-    and tostring(r.route) matches regex @"^/games/\{[a-z_]+\}$"
+    and tostring(r.route) matches regex @"^/saves/\{[a-z_]+\}$"
 | summarize fast_pct = round(100.0 * countif(todouble(r.duration_ms) < 500) / count(), 2)
     by day = bin(TimeGenerated, 1d)
 | order by day asc

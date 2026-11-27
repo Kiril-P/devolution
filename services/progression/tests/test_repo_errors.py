@@ -3,11 +3,10 @@
 import pymssql
 import pytest
 
-import app.repo.games as repo
-from app.domain import economy as eco
+import app.repo.saves as repo
 from app.errors import ApiError
 from app.main import utc_now_ms
-from app.repo.games import SqlGameStore, is_transient
+from app.repo.saves import SqlSaveStore, is_transient
 
 
 @pytest.mark.parametrize(
@@ -60,7 +59,7 @@ def test_clock_has_whole_milliseconds():
     assert utc_now_ms().utcoffset().total_seconds() == 0
 
 
-# --- SqlGameStore._cursor with a stub connection (no SQL Server needed) -------------------
+# --- SqlSaveStore._cursor with a stub connection (no SQL Server needed) -------------------
 
 
 class StubConn:
@@ -87,14 +86,14 @@ class StubConn:
         self.closed = True
 
 
-def store_with(monkeypatch, conn=None, connect_error=None) -> SqlGameStore:
+def store_with(monkeypatch, conn=None, connect_error=None) -> SqlSaveStore:
     def fake_connect(*_args, **_kwargs):
         if connect_error:
             raise connect_error
         return conn
 
     monkeypatch.setattr(repo, "connect", fake_connect)
-    return SqlGameStore(settings=None)
+    return SqlSaveStore(settings=None)
 
 
 def test_cannot_connect_is_503(monkeypatch):
@@ -121,11 +120,11 @@ def test_a_real_db_error_is_reraised_after_rollback(monkeypatch):
     assert conn.rolled_back and conn.closed and not conn.committed
 
 
-def test_a_rule_error_is_rolled_back_and_kept_even_if_rollback_fails(monkeypatch):
+def test_a_refused_save_is_rolled_back_and_kept_even_if_rollback_fails(monkeypatch):
     conn = StubConn(rollback_error=RuntimeError("gone"))
     store = store_with(monkeypatch, conn)
-    with pytest.raises(eco.GameRuleError), store._cursor():
-        raise eco.GameRuleError("insufficient_cash", "no")
+    with pytest.raises(ValueError), store._cursor():
+        raise ValueError("refused")
     assert conn.closed and not conn.committed
 
 

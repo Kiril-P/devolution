@@ -1,0 +1,196 @@
+"""SqlSaveStore against a real SQL Server.
+
+Skipped unless TEST_DB_HOST is set. Only runs against a SQL Server on this machine
+(127.0.0.1, localhost or ::1). Each run creates its own database `progression_test_<random>`
+and drops only that one at the end, so it never touches a database it didn't make. Use a
+throwaway container, never Azure (compose's databases have no published port, so start a
+separate one):
+
+    docker run -d --rm --name devolution-test-mssql --platform linux/amd64 \
+      -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$PW" -p 127.0.0.1:14330:1433 \
+      mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+    TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=14330 TEST_DB_PASSWORD="$PW" pytest tests/test_saves_sql.py
+    docker stop devolution-test-mssql
+"""
+
+import os
+import threading
+import uuid
+from datetime import timedelta
+
+import pymssql
+import pytest
+
+from app.config import Settings
+from app.db import connect
+from app.domain.saves import new_save
+from app.migrate import run_migrations
+from app.repo.saves import SqlSaveStore
+from tests.fakes import T0, FakeClock, FakeContent, load_content
+
+if os.environ.get("TEST_DB_REQUIRED") and not os.environ.get("TEST_DB_HOST"):
+    raise RuntimeError("TEST_DB_REQUIRED is set but TEST_DB_HOST is not")  # CI: never skip
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("TEST_DB_HOST"), reason="needs TEST_DB_HOST (local SQL Server)"
+)
+TEST_DB = f"progression_test_{uuid.uuid4().hex[:12]}"
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+@pytest.fixture(scope="module")
+def settings():
+    s = Settings(
+        db_host=os.environ.get("TEST_DB_HOST", ""),
+        db_port=int(os.environ.get("TEST_DB_PORT", "1433")),
+        db_name=TEST_DB,
+        db_user=os.environ.get("TEST_DB_USER", "sa"),
+        db_password=os.environ.get("TEST_DB_PASSWORD", ""),
+        cors_origins=[],
+        log_level="WARNING",
+        db_auto_create=True,
+    )
+    assert s.db_host in LOCAL_HOSTS, "these tests only run against a local SQL Server"
+    run_migrations(s)  # db_auto_create makes the new, uniquely named database
+    yield s
+    conn = connect(s, database="master")
+    conn.autocommit(True)
+    conn.cursor().execute(
+        f"IF DB_ID('{TEST_DB}') IS NOT NULL BEGIN "
+        f"ALTER DATABASE [{TEST_DB}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+        f"DROP DATABASE [{TEST_DB}] END"
+    )
+    conn.close()
+
+
+@pytest.fixture
+def store(settings) -> SqlSaveStore:
+    return SqlSaveStore(settings)
+
+
+def fresh(store: SqlSaveStore) -> dict:
+    save = new_save(str(uuid.uuid4()), 7, load_content())
+    store.create(save["id"], save, T0)
+    return save
+
+
+def test_round_trip(store):
+    save = fresh(store)
+    stored = store.get(save["id"])
+    assert (stored.id, stored.revision, stored.data, stored.updated_at) == (save["id"], 1, save, T0)
+    assert stored.created_at == T0
+
+
+def test_unknown_save(store):
+    missing = "4f1c2a3e-0000-4000-8000-000000000000"
+    assert store.get(missing) is None
+    assert store.update(missing, lambda s: s.data, T0) is None
+
+
+def test_an_update_bumps_the_revision_and_the_time(store):
+    save = fresh(store)
+    later = T0 + timedelta(seconds=10, milliseconds=7)
+    after = store.update(save["id"], lambda s: {**s.data, "cash": 1600}, later)
+    assert after.revision == 2
+    stored = store.get(save["id"])
+    assert (stored.revision, stored.data["cash"], stored.updated_at) == (2, 1600, later)
+
+
+def test_a_refused_update_saves_nothing(store):
+    save = fresh(store)
+
+    def refuse(stored):
+        raise ValueError("rejected")
+
+    with pytest.raises(ValueError):
+        store.update(save["id"], refuse, T0 + timedelta(seconds=1))
+    assert store.get(save["id"]).revision == 1
+
+
+def test_a_save_that_is_not_json_is_never_written(store):
+    save = fresh(store)
+    with pytest.raises(ValueError):
+        store.update(save["id"], lambda s: {**s.data, "cash": float("nan")}, T0)
+    assert store.get(save["id"]).data == save
+
+
+def test_the_table_refuses_what_isnt_json(store):
+    save = fresh(store)
+    conn = connect(store.settings)
+    try:
+        with pytest.raises(pymssql.IntegrityError):
+            conn.cursor().execute(
+                "UPDATE saves SET data = %s WHERE id = %s", ("{not json", save["id"])
+            )
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_two_writes_at_once_build_on_each_other(store):
+    """UPDLOCK makes the second write wait for the first and then see revision 2."""
+    save = fresh(store)
+    inside, release = threading.Event(), threading.Event()
+    seen: list[int] = []
+
+    def write(hold: bool):
+        def decide(stored):
+            seen.append(stored.revision)
+            if hold:
+                inside.set()
+                release.wait(5)
+            return stored.data
+
+        store.update(save["id"], decide, T0 + timedelta(seconds=1))
+
+    first = threading.Thread(target=write, args=(True,))
+    first.start()
+    assert inside.wait(5)
+    second = threading.Thread(target=write, args=(False,))
+    second.start()
+    second.join(0.5)
+    assert second.is_alive(), "the second write should wait for the lock"
+    release.set()
+    first.join(10)
+    second.join(10)
+    assert seen == [1, 2]
+    assert store.get(save["id"]).revision == 3
+
+
+def test_the_clock_survives_the_round_trip(store):
+    """The stored updated_at must equal the request's clock, or the next save gets a
+    fraction of a millisecond too much. pymssql keeps milliseconds, so the clock is cut."""
+    from app.main import utc_now_ms
+
+    now = utc_now_ms()
+    save = new_save(str(uuid.uuid4()), 7, load_content())
+    store.create(save["id"], save, now)
+    assert store.get(save["id"]).updated_at == now
+
+
+def test_endpoints_on_sql(store):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    clock = FakeClock()
+    app = create_app(
+        run_migrations_on_startup=False,
+        db_ping=lambda: True,
+        save_store=store,
+        clock=clock,
+        content=FakeContent(),
+    )
+    client = TestClient(app)
+    created = client.post("/saves").json()
+    sid = created["id"]
+    clock.advance(10)
+    nxt = {**created["save"], "day": 5, "cash": 1600, "staff": {"intern": 1}}
+    assert client.put(f"/saves/{sid}", json={"revision": 1, "save": nxt}).json() == {
+        "id": sid,
+        "revision": 2,
+    }
+    assert client.get(f"/saves/{sid}").json()["save"] == nxt
+    stale = client.put(f"/saves/{sid}", json={"revision": 1, "save": nxt})
+    assert (stale.status_code, stale.json()["revision"]) == (409, 2)
+    cheat = client.put(f"/saves/{sid}", json={"revision": 2, "save": {**nxt, "cash": 1e9}})
+    assert (cheat.status_code, cheat.json()["error"]) == (422, "rejected_save")

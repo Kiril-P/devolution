@@ -1,0 +1,313 @@
+// Custom apps (docs/game-design-v3.md §6): cost, bugs, appeal, review and the revenue
+// curve. Pure functions; tycoon.ts applies them to the save.
+
+import type { AppSpec, Breakdown, Content, Model, PublishedApp, Save, Tier } from "./model";
+import { competition, curveAt, eventMults, platformReach, seasonal, trendFactor } from "./market";
+import { hash, roll, signed } from "./rng";
+import {
+  effects,
+  isAvailable,
+  levelOf,
+  monthIndex,
+  monthOfYear,
+  rateAt,
+  teamBugRate,
+  yearAt,
+} from "./rules";
+
+export const SIZES: Tier[] = ["small", "medium", "large"];
+export const MODELS: Model[] = ["paid", "subscription", "ads"];
+
+export function baseLoc(c: Content, size: Tier, day: number): number {
+  const years = yearAt(c, day) - c.balance.start_year;
+  return c.balance.apps[size].loc * Math.pow(c.balance.app_loc_growth, years);
+}
+
+/** Total LOC: base, plus every platform after the first, plus every feature. */
+export function appLoc(c: Content, save: Save, spec: AppSpec, day = save.day): number {
+  const cap = effects(c, save).platformLoc;
+  const platforms = spec.platforms
+    .slice(1)
+    .reduce((s, id) => s + Math.min(cap, c.platforms.find((p) => p.id === id)?.loc ?? 0.35), 0);
+  const features = spec.features.reduce(
+    (s, id) => s + (c.features.find((f) => f.id === id)?.loc ?? 0),
+    0,
+  );
+  return Math.round(baseLoc(c, spec.size, day) * (1 + platforms + features));
+}
+
+/** Bugs before the team and DevOps multipliers, as a [low, high] range. */
+export function rawBugRange(c: Content, spec: AppSpec): [number, number] {
+  const sz = c.balance.apps[spec.size];
+  const extra =
+    sz.platform_bugs * Math.max(0, spec.platforms.length - 1) +
+    spec.features.reduce((s, id) => s + (c.features.find((f) => f.id === id)?.bugs ?? 0), 0);
+  return [sz.bugs[0] + extra, sz.bugs[1] + extra];
+}
+
+export function bugMultiplier(c: Content, save: Save): number {
+  return teamBugRate(c, save) * effects(c, save).bugMult;
+}
+
+export function appBugs(c: Content, save: Save, spec: AppSpec, projectId: string): number {
+  const [lo, hi] = rawBugRange(c, spec);
+  const raw = roll(lo, hi, save.seed, "app-bugs", projectId);
+  return Math.max(1, Math.round(raw * bugMultiplier(c, save)));
+}
+
+/** Why this spec can't be started, or null. */
+export function specProblem(c: Content, save: Save, spec: AppSpec): string | null {
+  const sz = c.balance.apps[spec.size];
+  if (!sz) return "Pick a size.";
+  if (levelOf(c, save.xp) < sz.level)
+    return `${cap(spec.size)} apps need studio level ${sz.level}.`;
+  if (!isAvailable(c, save, "genre", spec.genre)) return "Pick a genre you own.";
+  if (!isAvailable(c, save, "topic", spec.topic)) return "Pick a topic you own.";
+  if (spec.platforms.length === 0) return "Pick at least one platform.";
+  if (new Set(spec.platforms).size !== spec.platforms.length) return "A platform is listed twice.";
+  for (const id of spec.platforms) {
+    if (!isAvailable(c, save, "platform", id)) return "Pick platforms you own.";
+    const p = c.platforms.find((x) => x.id === id)!;
+    if (p.genres.length > 0 && !p.genres.includes(spec.genre))
+      return `${p.name} doesn't take that genre.`;
+  }
+  if (spec.features.length > sz.slots) return `${cap(spec.size)} apps fit ${sz.slots} features.`;
+  if (new Set(spec.features).size !== spec.features.length) return "A feature is listed twice.";
+  for (const id of spec.features)
+    if (!isAvailable(c, save, "feature", id)) return "Pick features you own.";
+  if (!MODELS.includes(spec.model)) return "Pick a business model.";
+  if (spec.sequel_of) {
+    const orig = save.apps.find((a) => a.id === spec.sequel_of);
+    if (!orig) return "That app doesn't exist.";
+    if (orig.spec.genre !== spec.genre || orig.spec.topic !== spec.topic)
+      return "A sequel keeps the genre and topic.";
+    if (levelOf(c, save.xp) < 5) return "Sequels need studio level 5.";
+  }
+  return null;
+}
+
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** One feature's appeal for this genre and topic. */
+export function featureFit(c: Content, featureId: string, genre: string, topic: string): number {
+  const f = c.features.find((x) => x.id === featureId);
+  if (!f) return 0;
+  if (f.great.includes(genre) || f.great_topics.includes(topic)) return 0.08;
+  if (f.bad.includes(genre)) return -0.08;
+  if (f.good === "all" || f.good.includes(genre)) return 0.04;
+  return 0;
+}
+
+export function modelFit(c: Content, spec: AppSpec, year: number): number {
+  const g = c.genres.find((x) => x.id === spec.genre);
+  const t = c.topics.find((x) => x.id === spec.topic);
+  let f = g?.models[spec.model] ?? 1;
+  if (spec.model === "subscription") f *= year < 2008 ? 0.75 : year >= 2012 ? 1.1 : 1;
+  if (spec.model === "ads") f *= (t?.ads_penalty ? 0.65 : 1) * (year < 2004 ? 0.85 : 1);
+  return f;
+}
+
+export function synergyOf(c: Content, genre: string, topic: string): number {
+  return c.genres.find((g) => g.id === genre)?.synergy[topic] ?? 1;
+}
+
+/** Whether the player knows this pair's synergy: published it, or researched the genre. */
+export const synergyKnown = (save: Save, genre: string, topic: string) =>
+  save.researched.includes(genre) || save.known_pairs.includes(`${genre}:${topic}`);
+
+export function reachOf(c: Content, spec: AppSpec, year: number): number {
+  return spec.platforms.reduce((s, id) => s + platformReach(c, id, year, spec.genre), 0);
+}
+
+export interface Quote {
+  loc: number;
+  bugRange: [number, number];
+  breakdown: Breakdown;
+  appeal: number;
+  review: number;
+  reach: number;
+  lifetime: number;
+  lifespanDays: [number, number];
+}
+
+/** Everything the publish screen shows, for `openBugs` bugs left at launch. */
+export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day = save.day): Quote {
+  const b = c.balance;
+  const year = yearAt(c, day);
+  const g = c.genres.find((x) => x.id === spec.genre);
+  const t = c.topics.find((x) => x.id === spec.topic);
+  const e = effects(c, save);
+  const mobileMissing =
+    Boolean(g?.mobile) &&
+    year >= b.mobile_from &&
+    !spec.platforms.some((id) => c.platforms.find((p) => p.id === id)?.mobile);
+  let expected = 1;
+  for (const f of c.features)
+    if (
+      f.expected_from !== null &&
+      year >= f.expected_from &&
+      (f.expected_genres.length === 0 || f.expected_genres.includes(spec.genre)) &&
+      !spec.features.includes(f.id)
+    )
+      expected *= b.missing_expected;
+  let sequel = 1;
+  if (spec.sequel_of) {
+    const orig = save.apps.find((a) => a.id === spec.sequel_of);
+    if (orig) {
+      if (orig.review >= 7) sequel *= b.sequel_bonus;
+      if (day - orig.launch_day < b.sequel_rush_months * b.days_per_month)
+        sequel *= b.sequel_rush_penalty;
+    }
+  }
+  const breakdown: Breakdown = {
+    synergy: synergyOf(c, spec.genre, spec.topic),
+    features: 1 + spec.features.reduce((s, id) => s + featureFit(c, id, spec.genre, spec.topic), 0),
+    model: modelFit(c, spec, year),
+    popularity:
+      (g ? curveAt(g.popularity, year) : 1) *
+      (t ? curveAt(t.popularity, year) : 1) *
+      eventMults(c, year, spec.genre, spec.topic).demand,
+    trend: trendFactor(c, save, spec.genre, spec.topic, spec.features, day),
+    bugs: Math.max(b.bug_sales_floor, Math.pow(b.bug_sales, openBugs)),
+    mobile: mobileMissing ? b.mobile_penalty : 1,
+    expected,
+    sequel,
+    reach: reachOf(c, spec, year),
+  };
+  const studio = save.achievements.includes("killer-app") ? 1.05 : 1;
+  const appeal =
+    breakdown.synergy *
+    breakdown.features *
+    breakdown.model *
+    breakdown.popularity *
+    breakdown.trend *
+    breakdown.bugs *
+    breakdown.mobile *
+    breakdown.expected *
+    breakdown.sequel *
+    studio;
+  const review = reviewOf(c, appeal, openBugs);
+  const sz = b.apps[spec.size];
+  const lifetime =
+    baseLoc(c, spec.size, day) * rateAt(c, day) * sz.roi * appeal * breakdown.reach * e.revenueMult;
+  const stretch =
+    (1 + 0.25 * Math.min(1, Math.max(0, (review - 5) / 5))) *
+    Math.max(0.5, 1 - b.bug_lifespan * openBugs) *
+    e.lifespanMult;
+  const [m0, m1] = sz.lifespan_months;
+  return {
+    loc: appLoc(c, save, spec, day),
+    bugRange: rawBugRange(c, spec).map((n) =>
+      Math.max(1, Math.round(n * bugMultiplier(c, save))),
+    ) as [number, number],
+    breakdown,
+    appeal,
+    review,
+    reach: breakdown.reach,
+    lifetime,
+    lifespanDays: [m0 * b.days_per_month * stretch, m1 * b.days_per_month * stretch],
+  };
+}
+
+export function reviewOf(c: Content, appeal: number, openBugs: number): number {
+  const r = 5 + 2.5 * Math.log2(Math.max(1e-6, appeal)) - c.balance.bug_review * openBugs;
+  return Math.round(Math.min(10, Math.max(1, r)) * 10) / 10;
+}
+
+/** The app as published: lifespan rolled within the quote's range. */
+export function publish(
+  c: Content,
+  save: Save,
+  id: string,
+  name: string,
+  spec: AppSpec,
+  openBugs: number,
+): PublishedApp {
+  const q = quote(c, save, spec, openBugs);
+  const [lo, hi] = q.lifespanDays;
+  return {
+    id,
+    name,
+    spec,
+    launch_day: save.day,
+    lifespan_days: lo + (hi - lo) * hash(save.seed, "lifespan", id),
+    lifetime: q.lifetime,
+    appeal: q.appeal,
+    review: q.review,
+    open_bugs: openBugs,
+    earned: 0,
+    rate: 0,
+    breakdown: q.breakdown,
+    rivals_seen: [],
+  };
+}
+
+// ---------------------------------------------------------------- revenue curve
+
+const PAID_TAU = 0.15;
+const PAID_NORM = 1 - Math.exp(-1 / PAID_TAU);
+
+/** Share of the after-launch revenue earned by lifespan fraction u (0..1). */
+export function curveShare(model: Model, u: number, start = 0.3): number {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  if (model === "paid") return (1 - Math.exp(-u / PAID_TAU)) / PAID_NORM;
+  const area = 0.125 * (1 + start) + 0.6;
+  let a: number;
+  if (u <= 0.25) a = start * u + ((1 - start) * u * u) / 0.5;
+  else if (u <= 0.7) a = 0.125 * (1 + start) + (u - 0.25);
+  else a = 0.125 * (1 + start) + 0.45 + (u - 0.7) - ((u - 0.7) * (u - 0.7)) / 0.6;
+  return a / area;
+}
+
+/** The part of lifetime revenue paid at launch (paid apps' launch week). */
+export const launchLump = (c: Content, app: PublishedApp) =>
+  app.spec.model === "paid" ? app.lifetime * c.balance.paid_launch_share : 0;
+
+/** Seasons and noise for this app this month (1 = normal). */
+export function swing(c: Content, save: Save, app: PublishedApp, day: number): number {
+  const g = c.genres.find((x) => x.id === app.spec.genre);
+  const t = c.topics.find((x) => x.id === app.spec.topic);
+  return (
+    1 +
+    seasonal(g, t, monthOfYear(c, day)) +
+    c.balance.noise * signed(save.seed, "swing", app.id, monthIndex(c, day))
+  );
+}
+
+/** Revenue this app earns between two days (after launch). */
+export function earnedBetween(
+  c: Content,
+  save: Save,
+  app: PublishedApp,
+  d0: number,
+  d1: number,
+): number {
+  const u0 = (d0 - app.launch_day) / app.lifespan_days;
+  const u1 = (d1 - app.launch_day) / app.lifespan_days;
+  if (u0 >= 1 || u1 <= 0) return 0;
+  const start = app.spec.sequel_of ? c.balance.sequel_start_users : 0.3;
+  const rest = app.lifetime - launchLump(c, app);
+  const share =
+    curveShare(app.spec.model, u1, start) - curveShare(app.spec.model, Math.max(0, u0), start);
+  const year = yearAt(c, d1);
+  const launchYear = yearAt(c, app.launch_day);
+  return (
+    rest *
+    share *
+    swing(c, save, app, d1) *
+    competition(c, app.spec.genre, app.spec.topic, app.review, launchYear, year) *
+    eventMults(c, year).revenue
+  );
+}
+
+export type AppStatus = "launch" | "growing" | "peak" | "declining" | "sunset";
+
+export function appStatus(app: PublishedApp, day: number): AppStatus {
+  const u = (day - app.launch_day) / app.lifespan_days;
+  if (u >= 1) return "sunset";
+  if (u < 0.05) return "launch";
+  if (u < 0.25) return app.spec.model === "paid" ? "declining" : "growing";
+  if (u < 0.7) return app.spec.model === "paid" ? "declining" : "peak";
+  return "declining";
+}

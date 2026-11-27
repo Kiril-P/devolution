@@ -1,84 +1,79 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { getConfig } from "../config";
-import { ApiError } from "../game/api";
-import type { Catalog } from "../game/types";
-import { CatalogClient, readAdminKey, saveAdminKey, type Resource } from "./client";
-import {
-  FIELDS,
-  blankForm,
-  fieldForMessage,
-  rowKey,
-  toBody,
-  toForm,
-  type FormValues,
-} from "./fields";
+import { CatalogClient, CatalogError, KINDS, readAdminKey, saveAdminKey } from "./client";
+import type { Item, Kind } from "./client";
+import { KIND_LABELS, itemKey, itemLabel, parseItem, pretty, template } from "./fields";
 import "../styles/editor.css";
 
-const TABS: { id: Resource; label: string }[] = [
-  { id: "tiers", label: "Tiers" },
-  { id: "upgrades", label: "Upgrades" },
-  { id: "stages", label: "Stages" },
-];
-
-type Row = Record<string, unknown>;
-/** What the form is editing: a row's key, a new row, or nothing. */
+/** What the form is editing: an item's key, a new item, or nothing. */
 type Selection = { mode: "edit"; key: string } | { mode: "new" } | null;
-interface Errors {
-  field?: string;
-  message?: string;
-}
 
 const WRONG_KEY = "Wrong admin key. Enter it again to save changes.";
 
-/** /editor: catalog CRUD for game designers (spec §5, §8). */
+/** /editor: CRUD on the v3 game definitions in catalog, one JSON item at a time. */
 export default function Editor({ client }: { client?: CatalogClient }) {
   const api = useMemo(() => client ?? new CatalogClient(getConfig().catalogUrl), [client]);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [kind, setKind] = useState<Kind>("role");
+  const [items, setItems] = useState<Item[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Resource>("tiers");
   const [selection, setSelection] = useState<Selection>(null);
-  const [form, setForm] = useState<FormValues>({});
-  const [errors, setErrors] = useState<Errors>({});
+  const [draft, setDraft] = useState("");
+  const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [adminKey, setAdminKey] = useState(readAdminKey);
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoadError(null);
-    try {
-      setCatalog(await api.getCatalog());
-    } catch (e) {
-      setLoadError(e instanceof ApiError ? e.message : "Couldn't load the catalog.");
-    }
-  }, [api]);
+  // A slow answer for a kind the user already left must not replace the current list.
+  const shownKind = useRef(kind);
+
+  const load = useCallback(
+    async (which: Kind) => {
+      setLoadError(null);
+      try {
+        const list = await api.list(which);
+        if (shownKind.current === which) setItems(list);
+      } catch (e) {
+        if (shownKind.current !== which) return;
+        setItems(null);
+        setLoadError(e instanceof CatalogError ? e.message : "Couldn't load the definitions.");
+      }
+    },
+    [api],
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    shownKind.current = kind;
+    void load(kind);
+  }, [load, kind]);
 
-  const rows: Row[] = (catalog?.[tab] ?? []) as unknown as Row[];
+  const parsed = useMemo(() => parseItem(kind, draft), [kind, draft]);
+  const [plural, singular] = KIND_LABELS[kind];
+  const isBalance = kind === "balance";
 
-  function switchTab(next: Resource) {
-    setTab(next);
-    setSelection(null);
-    setErrors({});
+  function reset() {
+    setServerError(null);
     setNotice(null);
   }
 
-  function select(row: Row) {
-    setSelection({ mode: "edit", key: rowKey(tab, row) });
-    setForm(toForm(tab, row));
-    setErrors({});
-    setNotice(null);
+  function switchKind(next: Kind) {
+    setKind(next);
+    setItems(null);
+    setSelection(null);
+    reset();
+  }
+
+  function select(item: Item) {
+    setSelection({ mode: "edit", key: itemKey(kind, item) });
+    setDraft(pretty(item));
+    reset();
   }
 
   function startNew() {
     setSelection({ mode: "new" });
-    setForm(blankForm(tab));
-    setErrors({});
-    setNotice(null);
+    setDraft(pretty(template(items ?? [])));
+    reset();
   }
 
   function rememberKey(e: FormEvent) {
@@ -97,27 +92,24 @@ export default function Editor({ client }: { client?: CatalogClient }) {
     setKeyError(message);
   }
 
-  /** Run a write; on success reload the catalog so the list shows what the server stored. */
+  /** Run a write; on success reload the list so it shows what the server stored. */
   async function write(action: () => Promise<unknown>, done: string, after: Selection) {
     setBusy(true);
-    setErrors({});
-    setNotice(null);
+    reset();
     try {
       await action();
-      await load();
+      await load(kind);
       setSelection(after);
       setNotice(done);
     } catch (e) {
-      if (!(e instanceof ApiError)) {
+      if (!(e instanceof CatalogError)) {
         // A bug on our side: say so under the form instead of an unhandled rejection.
         console.error(e);
-        setErrors({ message: "Something went wrong in the editor. Reload and try again." });
+        setServerError("Something went wrong in the editor. Reload and try again.");
         return;
       }
       if (e.status === 401) forgetKey(WRONG_KEY);
-      else if (e.status === 422)
-        setErrors({ field: fieldForMessage(tab, e.message) ?? undefined, message: e.message });
-      else setErrors({ message: e.message });
+      else setServerError(e.message);
     } finally {
       setBusy(false);
     }
@@ -125,32 +117,29 @@ export default function Editor({ client }: { client?: CatalogClient }) {
 
   function save(e: FormEvent) {
     e.preventDefault();
-    if (!selection) return;
+    if (!selection || !parsed.ok) return;
+    const item = parsed.item;
     if (selection.mode === "new") {
-      const body = toBody(tab, form, true);
-      void write(() => api.create(tab, body, adminKey), `Created ${String(body.id)}.`, {
+      const id = String(item.id);
+      void write(() => api.create(kind, item, adminKey), `Created ${id}.`, {
         mode: "edit",
-        key: String(body.id),
+        key: id,
       });
     } else {
-      const body = toBody(tab, form, false);
-      void write(
-        () => api.update(tab, selection.key, body, adminKey),
-        `Saved ${selection.key}.`,
-        selection,
-      );
+      const key = selection.key;
+      void write(() => api.update(kind, key, item, adminKey), `Saved ${key}.`, selection);
     }
   }
 
   function remove() {
     if (selection?.mode !== "edit") return;
     const key = selection.key;
-    if (!window.confirm(`Delete ${key}? Games that already own it keep it.`)) return;
-    void write(() => api.remove(tab, key, adminKey), `Deleted ${key}.`, null);
+    if (!window.confirm(`Delete ${singular} ${key}? Saved games that use it may break.`)) return;
+    void write(() => api.remove(kind, key, adminKey), `Deleted ${key}.`, null);
   }
 
-  const canWrite = adminKey !== "" && !busy;
-  const isStages = tab === "stages";
+  const canWrite = adminKey !== "" && !busy && parsed.ok;
+  const jsonError = selection && !parsed.ok ? parsed.error : null;
 
   return (
     <div className="editor">
@@ -195,51 +184,47 @@ export default function Editor({ client }: { client?: CatalogClient }) {
         )}
       </section>
 
+      <div className="editor__kind">
+        <label htmlFor="kind">Definitions</label>
+        <select id="kind" value={kind} onChange={(e) => switchKind(e.target.value as Kind)}>
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABELS[k][0]}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {loadError && (
         <div role="alert" className="editor__banner">
           <span className="bad">{loadError}</span>
-          <button type="button" className="btn" onClick={() => void load()}>
+          <button type="button" className="btn" onClick={() => void load(kind)}>
             Retry
           </button>
         </div>
       )}
 
-      <nav className="editor__tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={tab === t.id ? "is-active" : ""}
-            onClick={() => switchTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
-
       <div className="editor__body">
-        <div className="editor__list">
-          {!isStages && (
-            <button type="button" className="btn" onClick={startNew} disabled={!catalog}>
-              + New {tab === "tiers" ? "tier" : "upgrade"}
+        <div className="editor__list" aria-label={plural}>
+          {!isBalance && (
+            <button type="button" className="btn" onClick={startNew} disabled={!items}>
+              + New {singular}
             </button>
           )}
-          {catalog === null && !loadError && <p className="muted">Loading…</p>}
+          {items === null && !loadError && <p className="muted">Loading…</p>}
           <ul>
-            {rows.map((row) => {
-              const key = rowKey(tab, row);
+            {(items ?? []).map((item) => {
+              const key = itemKey(kind, item);
               const active = selection?.mode === "edit" && selection.key === key;
               return (
                 <li key={key}>
                   <button
                     type="button"
                     className={active ? "is-active" : ""}
-                    onClick={() => select(row)}
+                    onClick={() => select(item)}
                   >
-                    <span>{String(row.name)}</span>
-                    <span className="muted">{isStages ? `#${key}` : key}</span>
+                    <span>{itemLabel(kind, item)}</span>
+                    {!isBalance && <span className="muted">{key}</span>}
                   </button>
                 </li>
               );
@@ -250,66 +235,43 @@ export default function Editor({ client }: { client?: CatalogClient }) {
         {selection ? (
           <form className="editor__form" onSubmit={save} noValidate>
             <h2>
-              {selection.mode === "new"
-                ? `New ${tab === "tiers" ? "tier" : "upgrade"}`
-                : `${isStages ? "Stage" : "Edit"} ${selection.key}`}
+              {selection.mode === "new" ? `New ${singular}` : `Edit ${singular} ${selection.key}`}
             </h2>
-            {FIELDS[tab].map((f) => {
-              if (f.name === "id" && selection.mode === "edit") return null;
-              const id = `field-${f.name}`;
-              const error = errors.field === f.name ? errors.message : undefined;
-              const props = {
-                id,
-                name: f.name,
-                value: form[f.name] ?? "",
-                "aria-invalid": error ? true : undefined,
-                "aria-describedby": error ? `${id}-error` : undefined,
-                onChange: (e: { target: { value: string } }) =>
-                  setForm((v) => ({ ...v, [f.name]: e.target.value })),
-              };
-              return (
-                <div key={f.name} className={`editor__field${error ? " has-error" : ""}`}>
-                  <label htmlFor={id}>
-                    {f.label} {f.hint && <span className="muted">({f.hint})</span>}
-                  </label>
-                  {f.kind === "longtext" ? (
-                    <textarea rows={2} {...props} />
-                  ) : f.kind === "select" ? (
-                    <select {...props}>
-                      {f.options!.map((o) => (
-                        <option key={o}>{o}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      inputMode={f.kind === "number" ? "decimal" : undefined}
-                      {...props}
-                    />
-                  )}
-                  {error && (
-                    <p id={`${id}-error`} className="bad">
-                      {error}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-            {errors.message && !errors.field && (
+            <div className={`editor__field${jsonError || serverError ? " has-error" : ""}`}>
+              <label htmlFor="definition-json">
+                JSON <span className="muted">(the shape in game/model.ts)</span>
+              </label>
+              <textarea
+                id="definition-json"
+                className="editor__json"
+                rows={24}
+                spellCheck={false}
+                value={draft}
+                aria-invalid={jsonError || serverError ? true : undefined}
+                aria-describedby={jsonError ? "definition-json-error" : undefined}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              {jsonError && (
+                <p id="definition-json-error" className="bad">
+                  {jsonError}
+                </p>
+              )}
+            </div>
+            {serverError && (
               <p role="alert" className="bad">
-                {errors.message}
+                {serverError}
               </p>
             )}
             <div className="editor__actions">
               <button type="submit" className="btn" disabled={!canWrite}>
                 {selection.mode === "new" ? "Create" : "Save"}
               </button>
-              {selection.mode === "edit" && !isStages && (
+              {selection.mode === "edit" && !isBalance && (
                 <button
                   type="button"
                   className="btn btn--danger"
                   onClick={remove}
-                  disabled={!canWrite}
+                  disabled={!adminKey || busy}
                 >
                   Delete
                 </button>
@@ -319,9 +281,7 @@ export default function Editor({ client }: { client?: CatalogClient }) {
           </form>
         ) : (
           <p className="editor__empty muted">
-            {isStages
-              ? "Pick a stage to change its name or cost."
-              : "Pick one to edit, or add a new one."}
+            {isBalance ? "Pick the balance to edit it." : "Pick one to edit, or add a new one."}
           </p>
         )}
       </div>

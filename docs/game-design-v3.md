@@ -367,7 +367,7 @@ Starting unlocks: genres Word Processor, Spreadsheet, Accounting Software, Video
 
 ### 7.2 Employee milestone training
 
-For every LOC-writing role, owning **10 / 25 / 50 / 100** of it unlocks a one-time training upgrade: **+25% / +50% / +100% / +100%** LOC/s for that role. Cost = 20× / 60× / 200× / 600× the role's current hire price. Names per role keep the tone ("Intern: Learns Git", "Junior Dev: Reads the Docs", "Senior Dev: Stops Arguing About Tabs", …). For QA roles the same milestones give −10% auto-fix time instead.
+For every LOC-writing role, owning **4 / 12 / 30 / 60** of it unlocks a one-time training upgrade: **×1.25 / ×1.5 / ×1.5 / ×2** LOC/s for that role. Cost = 10× / 40× / 150× / 600× the role's base hire price. (The ids keep the first thresholds, `train-<role>-10/25/50/100`, so saves keep what they own.) Names per role keep the tone ("Intern: Learns Git", "Junior Dev: Reads the Docs", "Senior Dev: Stops Arguing About Tabs", …). For QA roles the same milestones give −10% auto-fix time instead.
 
 ### 7.3 DevOps and architecture (global)
 
@@ -496,7 +496,7 @@ The hard rules stay: exactly two services, each with its own database, rules as 
 
 **catalog: definitions** (editable in the editor page):
 
-`roles`, `offices`, `upgrades` (effect types: `click_add`, `click_mult`, `role_mult`, `team_mult`, `bug_mult`, `revenue_mult`, `lifespan_mult`, `autofix_unlock`, `autofix_mult`, `slot_add`, `unlock_genre`, `unlock_topic`, `unlock_platform`, `unlock_feature`, `reveal_synergy`), `genres` (with popularity by year and monetization fit), `topics`, `synergy` (genre × topic), `platforms` (with reach by year, window, restrictions), `features` (with fit per genre), `contract_templates`, `rivals`, `market_events`, `bug_challenges`.
+`roles`, `offices`, `upgrades` (effect types: `click_add`, `click_mult`, `click_team` (each click also writes this many seconds of the team's LOC/s), `role_mult`, `team_mult`, `bug_mult`, `revenue_mult`, `lifespan_mult`, `autofix_unlock`, `autofix_mult`, `slot_add`, `unlock_genre`, `unlock_topic`, `unlock_platform`, `unlock_feature`, `reveal_synergy`), `genres` (with popularity by year and monetization fit), `topics`, `synergy` (genre × topic), `platforms` (with reach by year, window, restrictions), `features` (with fit per genre), `contract_templates`, `rivals`, `market_events`, `bug_challenges`.
 
 **progression: games**:
 
@@ -532,3 +532,21 @@ A greedy bot (`SIM=1 npx vitest run src/game/balance.sim.test.ts`) showed the fi
 - **Offices:** Garage holds 12, Coworking Space 40 (from mid-2001), Tech Campus 150 (from 2006).
 - **Competition:** a rival's effect is ×0.3 to ×1.3 (2 × your share, an equal rival changes nothing), half for same-genre-other-topic. The incumbents (Orifice XP, QuickerBooks) launch in 2001-2002, not on day one.
 - **Pacing (bot, active player):** first app at 2 min, Coworking at 18 min, a Large app in 2003, Tech Campus at 72 min. The late game (2025-2050) still needs a human playtest.
+
+## Balance pass after the first playtest (2026-11-27)
+
+Playtesters got stuck in the Coworking Space, felt the team was weak (interns never got a training upgrade) and found clicking useless after the first minutes. The bot (`SIM=1 SIM_MINUTES=150`) showed why: with 40 desks full, team output stayed flat at about 300 LOC/s from mid-2002 until the Tech Campus opened in 2006 (51 real minutes for the active bot), and a click stayed at 14 LOC all game. Changes, in `content.ts` and catalog migration `0005_balance_pass.sql`:
+
+- **Tech Campus:** $1M from 2003 (was $2M from 2006).
+- **Output:** Intern 3, Junior Dev 8, Senior Dev 32, Offshore Dev Farm 100 LOC/s (were 2 / 6 / 25 / 80). Salaries are unchanged.
+- **Training:** 4 / 12 / 30 / 60 hires (was 10 / 25 / 50 / 100), costs 10× / 40× / 150× / 600× the base hire (was 30× / 120× / 600× / 3000×), ×1.25 / ×1.5 / ×1.5 / ×2.
+- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036).
+
+| Bot | Tech Campus at | Full Coworking for | Clicks' share of output at 120 min |
+|---|---|---|---|
+| active, before → after | 72 → 36 min | 51 → 17 min | 0% → 43% |
+| casual, before → after | 72 → 40 min | 41 → 13 min | 0% → 18% |
+| designer, before → after | never (strikes, stuck in the Basement) → 102 min | – | 55% (team on strike at 2 LOC/s) → 3% |
+
+Still open: the Tech Campus (150 people) is full from about 2008 until Orbital HQ in 2035.
+

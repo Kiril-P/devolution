@@ -33,6 +33,7 @@ import {
   byId,
   dateLabel,
   dayOfYear,
+  deskSplit,
   effects,
   fail,
   headcount,
@@ -147,23 +148,30 @@ export function spawnedBugs(save: Save, p: Project): number {
 export const openBugs = (save: Save, p: Project) => Math.max(0, spawnedBugs(save, p) - p.fixed);
 export const isComplete = (p: Project) => p.done >= p.loc - 1e-9;
 
-/** Fill projects with `loc` lines: the preferred one first, then the rest evenly. Returns what's left. */
-function pour(s: Save, loc: number, preferred: string | null): number {
+/** Priority levels of a project: Pause, Low, Normal, High. The level is its weight. */
+export const PRIORITIES = ["Pause", "Low", "Normal", "High"] as const;
+export const DEFAULT_PRIORITY = 2;
+const weight = (p: Project) => p.priority ?? DEFAULT_PRIORITY;
+
+/** The share of new code (clicks and team) this project gets: its weight over all open ones. */
+export function shareOf(save: Save, p: Project): number {
+  if (isComplete(p) || weight(p) <= 0) return 0;
+  const total = save.projects
+    .filter((x) => !isComplete(x))
+    .reduce((sum, x) => sum + Math.max(0, weight(x)), 0);
+  return total > 0 ? weight(p) / total : 0;
+}
+
+/** Fill unfinished projects with `loc` lines, split by priority. Returns what's left. */
+function pour(s: Save, loc: number): number {
   let left = loc;
-  if (preferred) {
-    const p = s.projects.find((x) => x.id === preferred);
-    if (p && !isComplete(p)) {
-      const take = Math.min(left, p.loc - p.done);
-      p.done += take;
-      left -= take;
-    }
-  }
   for (let guard = 0; left > 1e-9 && guard < 8; guard++) {
-    const open = s.projects.filter((p) => !isComplete(p));
-    if (open.length === 0) break;
-    const each = left / open.length;
+    const open = s.projects.filter((p) => !isComplete(p) && weight(p) > 0);
+    const total = open.reduce((sum, p) => sum + weight(p), 0);
+    if (total <= 0) break;
+    const pot = left;
     for (const p of open) {
-      const take = Math.min(each, p.loc - p.done);
+      const take = Math.min((pot * weight(p)) / total, p.loc - p.done);
       p.done += take;
       left -= take;
     }
@@ -287,7 +295,7 @@ function step(c: Content, s: Save, dt: number, end?: number): void {
   // Production: the team's LOC goes to projects, the rest to the bank.
   const loc = teamLps(c, s, e) * seconds;
   s.stats.loc_written += loc;
-  s.bank += pour(s, loc, null);
+  s.bank += pour(s, loc);
 
   // Automatic bug fixing.
   const every = autofixSeconds(c, s, e);
@@ -295,9 +303,12 @@ function step(c: Content, s: Save, dt: number, end?: number): void {
   if (every !== null && withBugs.length > 0) {
     s.autofix += seconds;
     while (s.autofix >= every) {
-      const target =
-        s.projects.find((p) => p.id === s.focus && openBugs(s, p) > 0) ??
-        s.projects.find((p) => openBugs(s, p) > 0);
+      // The open-bug project with the highest priority (the first one on a tie).
+      const target = s.projects
+        .filter((p) => openBugs(s, p) > 0)
+        .reduce<
+          Project | undefined
+        >((best, p) => (!best || weight(p) > weight(best) ? p : best), undefined);
       if (!target) break;
       target.fixed++;
       s.stats.bugs_auto++;
@@ -424,7 +435,7 @@ export function writeCode(c: Content, save: Save, clicks: number): Save {
   const loc = clicks * locPerClick(c, s);
   s.stats.clicks += clicks;
   s.stats.loc_written += loc;
-  s.bank += pour(s, loc, s.focus);
+  s.bank += pour(s, loc);
   return s;
 }
 
@@ -527,10 +538,10 @@ export function acceptOffer(c: Content, save: Save, offerId: string): Save {
     fixed: 0,
     start_day: s.day,
     locked_until: 0,
+    priority: DEFAULT_PRIORITY,
     contract: { offer, deadline_day: s.day + offer.deadline_days },
     app: null,
   });
-  if (!s.focus) s.focus = id;
   return s;
 }
 
@@ -550,10 +561,10 @@ export function startApp(c: Content, save: Save, spec: AppSpec, name: string): S
     fixed: 0,
     start_day: s.day,
     locked_until: 0,
+    priority: DEFAULT_PRIORITY,
     contract: null,
     app: { ...spec, platforms: [...spec.platforms], features: [...spec.features] },
   });
-  if (!s.focus) s.focus = id;
   return s;
 }
 
@@ -561,13 +572,17 @@ export function cancelProject(_c: Content, save: Save, projectId: string): Save 
   if (!save.projects.some((p) => p.id === projectId)) fail("not_found", "No such project.");
   const s = clone(save);
   s.projects = s.projects.filter((p) => p.id !== projectId);
-  if (s.focus === projectId) s.focus = s.projects[0]?.id ?? null;
   return s;
 }
 
-export function setFocus(_c: Content, save: Save, projectId: string): Save {
+/** How much of the new code (your clicks and the team's) goes to this project. */
+export function setPriority(_c: Content, save: Save, projectId: string, level: number): Save {
+  if (!Number.isInteger(level) || level < 0 || level >= PRIORITIES.length)
+    fail("bad_priority", "Priority must be Pause, Low, Normal or High.");
   if (!save.projects.some((p) => p.id === projectId)) fail("not_found", "No such project.");
-  return { ...save, focus: projectId };
+  const s = clone(save);
+  s.projects.find((p) => p.id === projectId)!.priority = level;
+  return s;
 }
 
 /** Pour the LOC bank into a project. */
@@ -627,7 +642,6 @@ export function ship(c: Content, save: Save, projectId: string): Save {
   const s = clone(save);
   const open = openBugs(s, p);
   s.projects = s.projects.filter((x) => x.id !== projectId);
-  if (s.focus === projectId) s.focus = s.projects[0]?.id ?? null;
 
   if (p.contract) {
     const pay = contractPayout(c, save, p);
@@ -682,6 +696,8 @@ export function derive(c: Content, save: Save): Derived {
   const level = levelOf(c, save.xp);
   const next = level < c.balance.max_level ? xpFor(c, level + 1) : null;
   const slots = projectSlots(c, save, e);
+  const office = officeOf(c, save);
+  const atDesks = Object.values(deskSplit(c, save, e)).reduce((a, b) => a + b, 0);
   return {
     year: yearAt(c, save.day),
     date: dateLabel(c, save.day),
@@ -692,7 +708,10 @@ export function derive(c: Content, save: Save): Derived {
     teamLps: teamLps(c, save, e),
     salaries: salaries(c, save),
     headcount: headcount(save),
-    cap: officeOf(c, save).cap,
+    desks: office.desks,
+    atDesks,
+    remoteSeats: office.remote,
+    remote: c.roles.reduce((n, r) => n + (save.staff[r.id] ?? 0), 0) - atDesks,
     slots,
     freeSlots: Math.max(0, slots - save.projects.length),
     autofixSeconds: autofixSeconds(c, save, e),

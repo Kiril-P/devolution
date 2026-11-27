@@ -12,6 +12,7 @@ export type GameSystem = "rnd" | "market" | "devops" | "training" | "sequels";
 export type UpgradeEffect =
   | "click_add"
   | "click_mult"
+  | "click_team"
   | "role_mult"
   | "team_mult"
   | "bug_mult"
@@ -51,7 +52,8 @@ export interface Balance {
   quiz_seconds: number;
   quiz_lock_seconds: number;
   autofix_floor: number;
-  qa_tester_speedup: number;
+  /** Output share of someone with no desk in the office (works from home). */
+  remote_output: number;
   devops_bug_floor: number;
   app_loc_growth: number;
   paid_launch_share: number;
@@ -139,7 +141,10 @@ export interface Office {
   cost: number;
   year: number;
   level: number;
-  cap: number;
+  /** People who work in the office at full output. */
+  desks: number;
+  /** People who can work from home on top of the desks, at `remote_output`. */
+  remote: number;
   slots: number;
 }
 
@@ -337,6 +342,8 @@ export interface Project {
   start_day: number;
   /** No manual fix attempt on this project until this day (after a wrong answer). */
   locked_until: number;
+  /** 0 Pause, 1 Low, 2 Normal, 3 High: this project's weight in the split of new code. */
+  priority: number;
   contract: { offer: Offer; deadline_day: number } | null;
   app: AppSpec | null;
 }
@@ -419,6 +426,7 @@ export interface Save {
   offers: Offer[];
   next_offer_day: number;
   projects: Project[];
+  /** Unused since per-project priority; kept (always null) because saves carry the key. */
   focus: string | null;
   apps: PublishedApp[];
   achievements: string[];

@@ -63,6 +63,17 @@ export const ROOM_PROP_SPOTS: Record<number, Partial<Record<RoomProp, Spot>>> = 
 /** Scenery worth panning to when the room doesn't fit (the Earth from orbit). */
 export const SCENIC: Record<number, Rect> = data.scenic;
 
+/**
+ * Every desk spot in a stage, in draw order (back rows first): the station slots its art
+ * was drawn around. Anyone at a desk sits at the next free spot, whatever their tier
+ * (design §3.2); the tier keys in layout.json only say where the art put the rows.
+ */
+export function deskSpots(layout: StageLayout): Spot[] {
+  return Object.values(layout.stations).flatMap((p) =>
+    Array.from({ length: p.slots }, (_, i) => ({ x: p.x + i * p.dx, y: p.y })),
+  );
+}
+
 /** Character position for a station: same left and bottom edge (art/sprites/people.py). */
 export function characterAt(stationX: number, stationY: number) {
   return { x: stationX, y: stationY + STATION.h - CHARACTER.h };

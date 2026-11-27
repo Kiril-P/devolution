@@ -10,11 +10,13 @@ import {
 } from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
 import { activeEvents, competition, curveAt, isSaturated, pointsAt, trending } from "./market";
-import type { AppSpec, Save } from "./model";
+import type { AppSpec, Project, Save } from "./model";
 import {
   RuleError,
   autofixSeconds,
   dateLabel,
+  deskSplit,
+  effects,
   hireBlock,
   hirePrice,
   isAvailable,
@@ -49,6 +51,75 @@ function finish(s: Save, id: string): Save {
   out = T.pourBank(C, out, id);
   return out;
 }
+
+const proj = (id: string, loc: number, priority: number, bugs = 0): Project => ({
+  id,
+  kind: "app",
+  name: id,
+  loc,
+  done: 0,
+  bugs,
+  fixed: 0,
+  start_day: 0,
+  locked_until: 0,
+  priority,
+  contract: null,
+  app: spec(),
+});
+
+describe("project priority", () => {
+  it("splits clicks by priority weight", () => {
+    const s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1e6, 3), proj("b", 1e6, 1)] }, 8);
+    const [a, b] = s.projects;
+    expect(a.done).toBeCloseTo(3 * b.done);
+    expect(a.done + b.done).toBeCloseTo(8 * C.balance.click_loc);
+    expect(T.shareOf(s, a)).toBeCloseTo(0.75);
+  });
+
+  it("gives a paused project nothing, and banks code when every project is paused", () => {
+    let s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1e6, 0), proj("b", 1e6, 2)] }, 4);
+    expect(s.projects[0].done).toBe(0);
+    expect(T.shareOf(s, s.projects[0])).toBe(0);
+    s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1e6, 0)] }, 4);
+    expect(s.projects[0].done).toBe(0);
+    expect(s.bank).toBeCloseTo(4 * C.balance.click_loc);
+  });
+
+  it("passes a full project's share on to the others", () => {
+    const s = T.writeCode(C, { ...fresh(), projects: [proj("a", 1, 3), proj("b", 1e6, 1)] }, 10);
+    expect(s.projects[0].done).toBe(1);
+    expect(s.projects[1].done).toBeCloseTo(10 * C.balance.click_loc - 1);
+    expect(s.bank).toBeCloseTo(0);
+  });
+
+  it("splits the team's output by priority too", () => {
+    let s: Save = {
+      ...fresh(),
+      staff: { intern: 2 },
+      projects: [proj("a", 1e9, 1), proj("b", 1e9, 2)],
+    };
+    s = days(s, 1);
+    expect(s.projects[1].done).toBeGreaterThan(0);
+    expect(s.projects[1].done).toBeCloseTo(2 * s.projects[0].done);
+  });
+
+  it("auto-fixes the highest-priority project first", () => {
+    const a = { ...proj("a", 10, 1, 1), done: 10 };
+    const b = { ...proj("b", 10, 3, 1), done: 10 };
+    let s: Save = { ...fresh(), upgrades: ["qa-automation"], projects: [a, b] };
+    s = days(s, (autofixSeconds(C, s)! / C.balance.seconds_per_day) * 1.01);
+    expect(s.projects.map((p) => p.fixed)).toEqual([0, 1]);
+  });
+
+  it("sets a level from 0 to 3 and nothing else", () => {
+    const s = { ...fresh(), projects: [proj("a", 100, 2)] };
+    expect(T.setPriority(C, s, "a", 0).projects[0].priority).toBe(0);
+    expect(s.projects[0].priority).toBe(2);
+    for (const bad of [-1, 4, 1.5, NaN])
+      expect(() => T.setPriority(C, s, "a", bad)).toThrow(RuleError);
+    expect(() => T.setPriority(C, s, "zz", 1)).toThrow(/No such project/);
+  });
+});
 
 describe("calendar and prices", () => {
   it("starts on 1 Jan 2000 and runs 2 s per day", () => {
@@ -89,7 +160,7 @@ describe("contracts", () => {
     const offer = s.offers[0];
     s = T.acceptOffer(C, s, offer.id);
     const p = s.projects[0];
-    expect(s.focus).toBe(p.id);
+    expect(p.priority).toBe(T.DEFAULT_PRIORITY);
     expect(() => T.ship(C, s, p.id)).toThrow(RuleError);
     s = T.writeCode(C, s, Math.ceil(offer.loc / C.balance.click_loc));
     expect(T.isComplete(s.projects[0])).toBe(true);
@@ -156,13 +227,32 @@ describe("bugs", () => {
     expect(autofixSeconds(C, s)).toBeNull();
     s = { ...s, upgrades: ["qa-automation"], staff: { "junior-dev": 1 } };
     expect(autofixSeconds(C, s)).toBe(30); // the founder is faster than a junior
-    s = { ...s, staff: { "junior-dev": 1, "qa-tester": 1 } };
-    expect(autofixSeconds(C, s)).toBeCloseTo(15 * 0.95);
+    s = { ...s, upgrades: ["qa-automation", "ai-debugger"] };
+    expect(autofixSeconds(C, s)).toBeCloseTo(30 * 0.4);
     s = T.startApp(C, s, spec(), "Typo");
     s = finish(s, s.projects[0].id);
     const open = T.openBugs(s, s.projects[0]);
     s = T.advance(C, s, 15);
     expect(T.openBugs(s, s.projects[0])).toBe(open - 1);
+  });
+});
+
+describe("sequels", () => {
+  // Playtest: "a sequel didn't work the first time". Not reproduced; this pins down that
+  // the first sequel of a fresh hit starts and ships with nothing else changed.
+  it("start and ship on the first try at level 5", () => {
+    let s = { ...days(fresh(), 0.5), xp: xpFor(C, 5), cash: 1e5 };
+    s = T.startApp(C, s, spec(), "Typo");
+    s = T.ship(C, finish(s, s.projects[0].id), s.projects[0].id);
+    const orig = s.apps[0];
+    s = T.startApp(C, s, { ...orig.spec, sequel_of: orig.id }, "Typo 2");
+    const p = s.projects.find((x) => x.app?.sequel_of === orig.id)!;
+    expect(p.name).toBe("Typo 2");
+    s = finish(s, p.id);
+    s = { ...s, projects: s.projects.map((x) => (x.id === p.id ? { ...x, fixed: x.bugs } : x)) };
+    s = T.ship(C, s, p.id);
+    expect(s.apps.map((a) => a.name)).toEqual(["Typo", "Typo 2"]);
+    expect(s.apps[1].spec.sequel_of).toBe(orig.id);
   });
 });
 
@@ -176,6 +266,31 @@ describe("team and money", () => {
     const cash = s.cash;
     s = days(s, 30);
     expect(s.cash).toBeCloseTo(cash - 2 * 120 - 400, 0);
+  });
+
+  it("seats the best coders at desks and the rest work remote at half speed", () => {
+    // The basement has no desks: everyone you hire there works from home.
+    const [i, j] = ["intern", "junior-dev"].map((id) => C.roles.find((r) => r.id === id)!.lps);
+    let s = { ...fresh(), staff: { intern: 1, "junior-dev": 1 } };
+    expect(deskSplit(C, s)).toMatchObject({ intern: 0, "junior-dev": 0 });
+    expect(T.derive(C, s)).toMatchObject({ atDesks: 0, remote: 2, desks: 0, remoteSeats: 3 });
+    expect(T.derive(C, s).teamLps).toBeCloseTo((i + j) * C.balance.remote_output);
+    // The garage has 4 desks: juniors (the better coders) get them before interns.
+    s = { ...s, office: 2, staff: { intern: 3, "junior-dev": 2 } };
+    expect(deskSplit(C, s)).toMatchObject({ "junior-dev": 2, intern: 2 });
+    expect(T.derive(C, s).teamLps).toBeCloseTo(2 * j + 2 * i + i * C.balance.remote_output);
+    // Training changes who is best: 10× interns outrank juniors.
+    const e = { ...effects(C, s), roleMult: { intern: 10 } };
+    expect(deskSplit(C, s, e)).toMatchObject({ intern: 3, "junior-dev": 1 });
+    // Staff in a role catalog deleted take no desk.
+    expect(deskSplit(C, { ...s, staff: { ghost: 4, intern: 1 } }).intern).toBe(1);
+  });
+
+  it("stops hiring when desks and remote seats are both full", () => {
+    let s = { ...fresh(), office: 2, cash: 1e9 };
+    for (let i = 0; i < 12; i++) s = T.hire(C, s, "intern");
+    expect(T.derive(C, s)).toMatchObject({ atDesks: 4, remote: 8 });
+    expect(hireBlock(C, s, C.roles[0])).toMatch(/4 desks, 8 remote/);
   });
 
   it("strikes when payroll bounces", () => {
@@ -192,10 +307,10 @@ describe("team and money", () => {
 
   it("gates roles and upgrades by year, level and prerequisites", () => {
     const s = { ...atLevel(10), cash: 1e9 };
-    expect(() => T.hire(C, s, "qa-tester")).toThrow(/QA Automation/);
+    expect(() => T.buyUpgrade(C, s, "ai-debugger")).toThrow(/2023/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
-    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/10 Interns/);
+    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
     const t = T.buyUpgrade(C, { ...fresh(), cash: 1e9 }, "mech-keyboard");
     expect(T.derive(C, t).locPerClick).toBe(6);
   });
@@ -213,6 +328,17 @@ describe("team and money", () => {
     expect(() => T.moveOffice(C, s)).toThrow(/level 2/);
     expect(() => T.research(C, atLevel(3), "spreadsheet")).toThrow(/level 4/);
     expect(specProblem(C, s, spec())).toMatch(/level 2/);
+  });
+
+  it("click_team upgrades add a share of the team's LOC/s to every click", () => {
+    const s = { ...fresh(), day: 720, cash: 1e9, office: 2, staff: { intern: 2, "junior-dev": 1 } };
+    // 2002 (Code Snippets' year), in the Garage so all three have desks. 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
+    const t = T.buyUpgrade(C, T.buyUpgrade(C, s, "keyboard-shortcuts"), "code-snippets");
+    expect(T.derive(C, t).teamLps).toBe(14);
+    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.05 * 14);
+    // No projects yet, so the code goes to the bank.
+    expect(t.projects).toHaveLength(0);
+    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.05 * 14));
   });
 
   it("moves office and unlocks R&D", () => {

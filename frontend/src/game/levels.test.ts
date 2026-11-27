@@ -21,7 +21,7 @@ describe("level roadmap", () => {
     expect(unlocksAt(C, 2)[0]).toBe("Opens Apps");
     expect(unlocksAt(C, 2).join(" ")).toMatch(/The Garage/);
     expect(unlocksAt(C, 3).join(" ")).toMatch(/R&D in Upgrades.*Medium contracts.*Senior Dev/);
-    expect(unlocksAt(C, 4).join(" ")).toMatch(/Market.*Medium apps.*QA Tester/);
+    expect(unlocksAt(C, 4).join(" ")).toMatch(/Market.*Medium apps/);
     // Real history keeps its date next to the level.
     expect(unlocksAt(C, 5).join(" ")).toMatch(/iOS \(Jul 2008\)/);
     expect(unlocksAt(C, 8).join(" ")).toMatch(/3% cheaper/);

@@ -30,7 +30,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 
 - **Made by:** clicking WRITE CODE (`loc_per_click`) and the team's passive output (`loc_per_second`).
 - **Spent on:** active projects (contracts and apps). Nothing else.
-- **Flow rule:** while at least one project is active, all LOC flows straight into projects: clicks go to the **focused** project, team output is split evenly between active projects (no priority slider in this build). When no project is active, LOC piles up in the **LOC bank**, and the player can pour the bank into a project with one click. The bank never decays. This makes LOC a currency you can save up (for example, bank LOC while you wait for an R&D unlock, then dump it into a big app) without letting the team idle.
+- **Flow rule:** while at least one project is active, all LOC flows straight into projects: clicks and team output are split between active projects by each project's **priority** slider (Pause 0, Low 1, Normal 2, High 3 = its weight; a project that fills up passes its share on). If every active project is paused, LOC goes to the bank. When no project is active, LOC piles up in the **LOC bank**, and the player can pour the bank into a project with one click. The bank never decays. This makes LOC a currency you can save up (for example, bank LOC while you wait for an R&D unlock, then dump it into a big app) without letting the team idle.
 
 ### 2.2 Money ($): progression
 
@@ -43,7 +43,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 
 ### 3.1 Roles
 
-Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone upgrades in §7.2 work. Every existing tier sprite and portrait maps to a role. Two new roles (QA Tester, AI Debugger) need art.
+Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone upgrades in §7.2 work. Every existing tier sprite and portrait maps to a role. *(Playtest, #111: QA Tester and AI Debugger were dropped as roles: they wrote no code and never appeared in the room. QA Speed I–III and the AI Debugger R&D upgrade, §7.1, do their job.)*
 
 | Role | Unlocks | Hire $ | Salary $/mo | LOC/s | Bug rate ×| Auto-fix s/bug | Notes |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -51,11 +51,9 @@ Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone
 | Intern | start | 500 | 300 | 2 | 1.8 | 60 | Cheap and sloppy. |
 | Junior Dev | start | 2,000 | 1,500 | 6 | 1.2 | 45 | The backbone of year 1. |
 | Senior Dev | Level 3 | 12,000 | 6,000 | 25 | 0.5 | 25 | Clean code. |
-| QA Tester | QA Automation upgrade | 3,000 | 2,000 | 0 | – | 15 | Only fixes bugs. |
 | Offshore Dev Farm | 2004 | 40,000 | 18,000 | 80 | 1.5 | 40 | Fast, buggy. |
 | Scrum Team | 2008 | 120,000 | 45,000 | 200 | 0.7 | 30 | The first one adds a project slot. |
 | AI Copilot | Jun 2021 | 300,000 | 20,000 | 600 | 1.3 | 20 | |
-| AI Debugger | Jan 2023 | 500,000 | 25,000 | 0 | – | 5 | Only fixes bugs. |
 | Agent Swarm | 2025 | 2M | 80,000 | 2,500 | 1.0 | 10 | |
 | Quantum Farm | 2032 | 10M | 300,000 | 12,000 | 0.3 | 8 | Speculative era starts. |
 | Alien Contractor | 2040 | 60M | 1.5M | 60,000 | 0.2 | 6 | |
@@ -66,19 +64,21 @@ Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone
 - **Bug rate ×** scales the bug count of projects by the team's LOC-weighted average (§4.1). A team of interns ships buggier apps than a team of seniors.
 - **Auto-fix s/bug** only matters once QA Automation is bought (§4.3).
 
-### 3.2 Offices (headcount cap and project slots)
+### 3.2 Offices (desks, remote seats and project slots)
 
 The five existing stage backgrounds become offices. Moving is an office upgrade (§7.4).
 
-| Office | Cost | Gate | Headcount cap | Project slots |
-|---|---:|---|---:|---:|
-| Basement | – | start | 3 | 1 |
-| Garage | 15,000 | – | 10 | 1 |
-| Coworking Space | 150,000 | 2004 | 30 | 2 |
-| Tech Campus | 3M | 2010 | 120 | 3 |
-| Orbital HQ | 500M | 2035 | ∞ | 4 |
+*(Changed after the playtest, #111.)* Each office has **desks** and **remote seats**. Anyone you hire sits at a free desk and writes at full speed, whatever their role; once the desks are full, new hires work from home at **50%** (`remote_output`) and show on the wall TV. When both are full, you have to move. Desks go to the people who write the most LOC/s per person (ties by role order), so working from home costs as little as possible. The founder takes neither.
 
-The founder does not count against the cap. The old remote/supervised 50% mechanic is dropped; the cap does the same job (you must move to grow) with one less rule to explain.
+| Office | Cost | Gate | Desks | Remote | Project slots |
+|---|---:|---|---:|---:|---:|
+| Basement | – | start | 0 | 3 | 1 |
+| Garage | 8,000 | – | 4 | 8 | 1 |
+| Coworking Space | 80,000 | mid-2001 | 10 | 30 | 2 |
+| Tech Campus | 2M | 2006 | 24 | 120 | 3 |
+| Orbital HQ | 300M | 2035 | 60 | ∞ | 4 |
+
+The basement has no desks on purpose: your first hires dial in, and the garage is the first place people move in. The room draws the desks it has spots for (garage 4, coworking 6, campus 11, orbital 13) and tags the rest "+N".
 
 ## 4. Projects, bugs and QA
 
@@ -114,9 +114,9 @@ Bug *i* of *n* spawns when progress crosses `i / (n + 1)`, with ±5% seeded jitt
 
 **Automatic.** Buying **QA Automation** (R&D, §7.1) lets the team fix bugs in the background:
 
-`auto_fix_interval = fastest auto-fix time among owned roles × 0.95^(QA Testers owned) × QA speed upgrades`, floor 3 s.
+`auto_fix_interval = fastest auto-fix time among owned roles (the founder: 30 s) × QA speed upgrades × AI Debugger`, floor 3 s.
 
-With only Junior Devs that is one bug every 45 s; one QA Tester makes it 14 s; an AI Debugger 5 s. Auto-fix works on the oldest open bug in the focused project first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
+With only Junior Devs that is one bug every 45 s (the founder's 30 s is faster); QA Speed I–III make it shorter, and the AI Debugger upgrade (2023, ×0.4) cuts it by 60%. Auto-fix works on the open-bug project with the highest priority first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
 
 ### 4.4 Shipping with open bugs
 
@@ -179,11 +179,11 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 
 ### 6.2 Size
 
-| Size | Base LOC (2000) | Feature slots | Base bugs | Lifespan | ROI target |
+| Size | Base LOC (2000) | Feature slots | Base bugs | Lifespan | ROI (now) |
 |---|---:|---:|---|---|---:|
-| Small | 2,500 | 2 | 2–4 | 3–6 months | 2.0 |
-| Medium | 15,000 | 5 | 5–10 | 12–24 months | 3.0 |
-| Large | 80,000 | 10 | 12–24 | 36–60 months | 4.5 |
+| Small | 2,500 | 2 | 2–4 | 3–6 months | 1.3 |
+| Medium | 15,000 | 5 | 5–10 | 12–24 months | 1.6 |
+| Large | 80,000 | 10 | 12–24 | 36–60 months | 1.9 |
 
 - `base LOC × 1.08^(year − 2000)`: software gets bigger over time.
 - Medium unlocks at level 2, Large at level 6.
@@ -250,7 +250,7 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 
 ### 6.5 Features
 
-Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +15%, Good +8%, Neutral +2%, Bad −10%. Feature score = `1 + Σ fit`.
+Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +12%, Good +6%, Neutral 0, Bad −8% (`FIT` in `apps.ts`). Feature score = `1 + Σ fit`. Once the genre's fits are known, the wizard shows each feature as "Great +12%", "Good +6%", "No effect" or "Bad −8%" next to the code it adds, so a feature is only worth its slot when its sales % beats its code %.
 
 | Feature | Unlocks | LOC + | Bugs + | Great for | Bad for |
 |---|---|---:|---:|---|---|
@@ -275,7 +275,7 @@ Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +1
 | Dark Mode | 2019 | 3% | 0 | (Good for all) | |
 | AI Assistant | Dec 2022 | 15% | 3 | (Good for all; trending 2023–2026) | |
 
-**Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Finance/Accounting from 2016, Dark Mode from 2021). The market panel lists them.
+**Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Accounting, Project Manager and Spreadsheet from 2016, Dark Mode from 2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names the must-haves an app is missing and tags them in the feature list.
 
 All features beyond the starting four are R&D unlocks gated by their year.
 
@@ -339,7 +339,7 @@ Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80
 | 1 | Freelancer | Contracts (Small), Team (Intern, Junior Dev), office upgrades (keyboard, mouse) |
 | 2 | Side Project | **Apps** (Small), the Garage, Dual Monitors, Espresso Machine |
 | 3 | Studio | **R&D** (first genres, topics, platforms, Multiplayer), Medium contracts, Senior Dev |
-| 4 | Indie | Medium apps, QA Automation and QA Tester, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
+| 4 | Indie | Medium apps, QA Automation, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
 | 5 | Agency | **DevOps** (Version Control, Design Patterns, Unit Tests), Version 2.0 sequels, Coworking Space, mobile platforms and most 2007–2010 features (still on their dates) |
 | 6 | Scale-up | Large apps, **Training**, Reverse Proxy, CI/CD, Offshore Dev Farm |
 | 7 | Enterprise | Large contracts, Load Balancer, Tech Campus, Scrum Team |
@@ -366,14 +366,15 @@ Every upgrade is a catalog row with an effect type, so the editor page can rebal
 | Platforms (Mac, Linux, Console, iOS, Android, …) | 5,000–1M | release date | unlock platform |
 | Features (each beyond the starting four) | 2,000–400,000 | release year | unlock feature |
 | Market Research: <genre> | 2,500 | Level 4 (Market) | reveal that genre's synergy row |
-| **QA Automation** | 20,000 | Level 4 | team auto-fixes bugs (§4.3); unlocks QA Tester |
+| **QA Automation** | 20,000 | Level 4 | team auto-fixes bugs (§4.3) |
 | QA speed I / II / III | 50k / 400k / 4M | QA Automation | auto-fix interval ×0.8 each |
+| AI Debugger *(was a role, #111)* | 500k | 2023, QA Automation | auto-fix interval ×0.4 |
 
 Starting unlocks: genres Word Processor, Spreadsheet, Accounting Software, Video Game; topics Finance, Education, Music, Food; platforms Windows, Web; features User Accounts, Search, Export to PDF, Offline Mode.
 
 ### 7.2 Employee milestone training
 
-For every LOC-writing role, owning **10 / 25 / 50 / 100** of it unlocks a one-time training upgrade: **+25% / +50% / +100% / +100%** LOC/s for that role. Cost = 20× / 60× / 200× / 600× the role's current hire price. Names per role keep the tone ("Intern: Learns Git", "Junior Dev: Reads the Docs", "Senior Dev: Stops Arguing About Tabs", …). For QA roles the same milestones give −10% auto-fix time instead.
+For every LOC-writing role, owning **4 / 12 / 30 / 60** of it unlocks a one-time training upgrade: **×1.25 / ×1.5 / ×1.5 / ×2** LOC/s for that role. Cost = 10× / 40× / 150× / 600× the role's base hire price. (The ids keep the first thresholds, `train-<role>-10/25/50/100`, so saves keep what they own.) Names per role keep the tone ("Intern: Learns Git", "Junior Dev: Reads the Docs", "Senior Dev: Stops Arguing About Tabs", …).
 
 ### 7.3 DevOps and architecture (global)
 
@@ -401,7 +402,7 @@ For every LOC-writing role, owning **10 / 25 / 50 / 100** of it unlocks a one-ti
 | Fiber Internet | 25,000 (2005) | team LOC/s ×1.10 |
 | Ergonomic Chairs | 60,000 | team LOC/s ×1.10 |
 | Ultrawide Setup | 150,000 (2012) | LOC/click ×2, team ×1.05 |
-| Office moves | §3.2 | headcount cap, project slots |
+| Office moves | §3.2 | desks, remote seats, project slots |
 
 The existing prop sprites (mech keyboard, second monitor, standing desk, rack, neon, …) are reused for these; every purchase still changes the room.
 
@@ -485,7 +486,7 @@ A window with four tabs, refreshed on the 1st of each month:
 - **Trending:** the 2 genres and 2 topics with the highest current multiplier (popularity × events × seasonal). Releasing into a trend gives `trend = 1.2` (×1.35 for genre and topic both trending).
 - **Saturated / declining:** a segment (genre, or genre + topic) with 3 or more launches (yours and rivals') in the last 12 months is **Saturated**: `trend = 0.8`. A genre whose popularity has fallen for 2 years in a row is **Declining**.
 - **Rivals:** recent rival launches with quality, launch date, and an estimated market share bar; yours appear next to them.
-- **Expected features:** the features that now cost you 5% if missing (§6.5).
+- **Expected features:** the features that cost you 5% if missing, from 2 years before they are expected, with whether you own them (§6.5).
 
 ## 9. Screen layout
 
@@ -502,7 +503,7 @@ The hard rules stay: exactly two services, each with its own database, rules as 
 
 **catalog: definitions** (editable in the editor page):
 
-`roles`, `offices`, `upgrades` (effect types: `click_add`, `click_mult`, `role_mult`, `team_mult`, `bug_mult`, `revenue_mult`, `lifespan_mult`, `autofix_unlock`, `autofix_mult`, `slot_add`, `unlock_genre`, `unlock_topic`, `unlock_platform`, `unlock_feature`, `reveal_synergy`), `genres` (with popularity by year and monetization fit), `topics`, `synergy` (genre × topic), `platforms` (with reach by year, window, restrictions), `features` (with fit per genre), `contract_templates`, `rivals`, `market_events`, `bug_challenges`.
+`roles`, `offices`, `upgrades` (effect types: `click_add`, `click_mult`, `click_team` (each click also writes this many seconds of the team's LOC/s), `role_mult`, `team_mult`, `bug_mult`, `revenue_mult`, `lifespan_mult`, `autofix_unlock`, `autofix_mult`, `slot_add`, `unlock_genre`, `unlock_topic`, `unlock_platform`, `unlock_feature`, `reveal_synergy`), `genres` (with popularity by year and monetization fit), `topics`, `synergy` (genre × topic), `platforms` (with reach by year, window, restrictions), `features` (with fit per genre), `contract_templates`, `rivals`, `market_events`, `bug_challenges`.
 
 **progression: games**:
 
@@ -538,3 +539,29 @@ A greedy bot (`SIM=1 npx vitest run src/game/balance.sim.test.ts`) showed the fi
 - **Offices:** Garage holds 12, Coworking Space 40 (from mid-2001), Tech Campus 150 (from 2006).
 - **Competition:** a rival's effect is ×0.3 to ×1.3 (2 × your share, an equal rival changes nothing), half for same-genre-other-topic. The incumbents (Orifice XP, QuickerBooks) launch in 2001-2002, not on day one.
 - **Pacing (bot, active player):** first app at 2 min, Coworking at 18 min, a Large app in 2003, Tech Campus at 72 min. The late game (2025-2050) still needs a human playtest.
+
+## Apps against contracts after the first playtest (2026-11-27)
+
+Playtesters found contracts "way better" than apps. `src/game/appsVsContracts.test.ts` measures, for the same code, an app's lifetime revenue against a same-tier contract's pay, over every genre × topic × model a studio owns (years 2000, 2003, 2008, 2015, 2022). Before: a medium app without features earned a median **0.6-0.7×** the contract (70-90% of combinations less than the contract), because an average app has appeal ≈ 0.85-1.0 and reach ≈ 0.9 while medium and large contracts pay a 1.2× / 1.5× premium. Only a bot that knows every synergy reached 2-3.5×. The wizard also mislabelled features: a Great one (+8%) showed "Good", and Good (+4%) and neutral (0) both showed "OK".
+
+Changes: app ROI **1.3 / 1.6 / 1.9** (was 0.8 / 1.0 / 1.3; catalog migration `0005_app_roi.sql`); feature fit +12% / +6% / 0 / −8% (was +8 / +4 / 0 / −8) with the honest labels above; must-haves only listed when they can be bought and are close. After: a plain app earns a median 0.9-1.2× the contract, one with the features whose sales beat their code 1.0-1.5×, the best designed one 3.2-5.7×. The plain floor is lowest in 2001-2003 (dot-com bust, the incumbents' rivals). The bot (60 min) stays on the same early pacing (Garage at 2 min, Coworking at 18 min) but its cash by 2005 rises from $3.4M to $8.5M (active) and $0.4M to $3.8M (casual), since the office cap leaves little to spend on until 2006: money sinks are a job for the economy pass.
+
+## Balance pass after the first playtest (2026-11-27)
+
+Playtesters got stuck in the Coworking Space, felt the team was weak (interns never got a training upgrade) and found clicking useless after the first minutes. The bot (`SIM=1 SIM_MINUTES=150`) showed why: with 40 desks full, team output stayed flat at about 300 LOC/s from mid-2002 until the Tech Campus opened in 2006 (51 real minutes for the active bot), and a click stayed at 14 LOC all game. Changes, in `content.ts` and catalog migration `0006_balance_pass.sql`:
+
+- **Tech Campus:** $1M from 2003 (was $2M from 2006).
+- **Output:** Intern 3, Junior Dev 8, Senior Dev 32, Offshore Dev Farm 100 LOC/s (were 2 / 6 / 25 / 80). Salaries are unchanged.
+- **Training:** 4 / 12 / 30 / 60 hires (was 10 / 25 / 50 / 100), costs 10× / 40× / 150× / 600× the base hire (was 30× / 120× / 600× / 3000×), ×1.25 / ×1.5 / ×1.5 / ×2.
+- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036).
+
+| Bot | Tech Campus at | Full Coworking for | Clicks' share of output at 120 min |
+|---|---|---|---|
+| active, before → after | 72 → 36 min | 51 → 17 min | 0% → 43% |
+| casual, before → after | 72 → 40 min | 41 → 13 min | 0% → 18% |
+| designer, before → after | never (strikes, stuck in the Basement) → 102 min | – | 55% (team on strike at 2 LOC/s) → 3% |
+
+These bot runs were made before the app ROI and feature fit change above was merged.
+
+Still open: the Tech Campus (150 people) is full from about 2008 until Orbital HQ in 2035.
+

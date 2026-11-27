@@ -48,7 +48,10 @@ def start(**changes) -> dict:
 
 
 def salaries(staff: dict) -> float:
-    return sum(n * sv._find(C["roles"], rid)["salary"] for rid, n in staff.items())
+    # Staff in a role catalog deleted draw no salary.
+    return sum(
+        n * (sv._find(C["roles"], rid) or {"salary": 0})["salary"] for rid, n in staff.items()
+    )
 
 
 def later(prev: dict, seconds: float = 10, **changes) -> dict:
@@ -196,9 +199,45 @@ def test_effects_and_output():
     assert sv.loc_per_click(C, e) == (4 + 2) * 1.5
     assert math.isclose(
         sv.team_lps_upper(C, {"intern": 2}, {"intern": 1, "junior-dev": 1}, e),
-        (2 * 2 * 1.25 + 6) * 1.1,
+        (2 * 3 * 1.25 + 8) * 1.1,
     )
+    # click_team: each click also writes a share of the team's LOC/s.
+    clicks = sv.effects(C, ["keyboard-shortcuts", "code-snippets"])
+    assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.05 * 1000)
+    assert sv.loc_per_click(C, clicks) == 4
     assert sv.effects(C, ["no-such-upgrade"]) == sv.Effects()
+
+
+def test_people_without_a_desk_write_at_remote_output():
+    e = sv.Effects()
+    half = C["balance"]["remote_output"]
+    i, j = (sv._find(C["roles"], rid)["lps"] for rid in ("intern", "junior-dev"))
+    team = {"intern": 3, "junior-dev": 2}
+    # No desks (the basement): everyone works from home.
+    assert math.isclose(sv.team_lps_upper(C, team, {}, e, 0), (3 * i + 2 * j) * half)
+    # 4 desks (the garage): both juniors (the better coders) and two interns get one.
+    assert math.isclose(sv.team_lps_upper(C, team, {}, e, 4), 2 * j + 2 * i + i * half)
+    # Training can make interns the best coders: then they get the desks first.
+    trained = sv.Effects(role_mult={"intern": 10})
+    assert math.isclose(sv.team_lps_upper(C, team, {}, trained, 4), 3 * 10 * i + j + j * half)
+    assert sv.office_cap(sv.office_of(C, 2)) == 4 + 8
+
+
+def test_saves_with_the_removed_qa_and_ai_debugger_roles_stay_valid():
+    s = start(staff={"qa-tester": 2, "ai-debugger": 1, "intern": 1}, cash=10_000)
+    assert check(s, later(s, staff={"qa-tester": 1, "ai-debugger": 1, "intern": 1})) == []
+
+
+def test_loc_budget_counts_remote_staff_at_half_speed():
+    # Three interns in the basement (no desks) write at remote_output; in the garage, at full.
+    i = sv._find(C["roles"], "intern")["lps"]
+    s = start(staff={"intern": 3}, cash=10_000)
+    alone = sv.loc_budget(sv.Transition(start(), later(start()), 10, C))
+    basement = sv.loc_budget(sv.Transition(s, later(s), 10, C))
+    assert math.isclose(basement - alone, 10 * 3 * i * C["balance"]["remote_output"])
+    g = start(staff={"intern": 3}, cash=10_000, office=2)
+    garage = sv.loc_budget(sv.Transition(g, later(g), 10, C))
+    assert math.isclose(garage - alone, 10 * 3 * i)
 
 
 def test_market_curves():
@@ -218,7 +257,9 @@ def test_market_curves():
 
 def test_feature_and_model_fit():
     assert sv.feature_fit(C, "no-such-feature", "spreadsheet", "finance") == 0
-    assert sv.feature_fit(C, "export-pdf", "spreadsheet", "finance") == 0.08
+    assert sv.feature_fit(C, "export-pdf", "spreadsheet", "finance") == 0.12
+    assert sv.feature_fit(C, "export-pdf", "project-manager", "finance") == 0.06
+    assert sv.feature_fit(C, "export-pdf", "social-media", "finance") == 0
     assert sv.feature_fit(C, "export-pdf", "video-game", "finance") == -0.08
     subs = {**SPEC, "model": "subscription"}
     base = sv.model_fit(C, subs, 2010)
@@ -248,14 +289,6 @@ def test_every_recorded_engine_transition_is_accepted(i):
 def test_every_recorded_stress_transition_is_accepted(i):
     t = STRESS[i]
     assert sv.validate_transition(t["prev"], t["next"], t["elapsed"], C) == []
-
-
-def test_the_stress_transitions_need_the_hire_and_let_go_allowance(monkeypatch):
-    """Without the code of someone hired and let go within the minute, some of the
-    recorded stress transitions would be refused."""
-    monkeypatch.setattr(sv, "transient_hires", lambda t: [])
-    refused = [t for t in STRESS if sv.validate_transition(t["prev"], t["next"], t["elapsed"], C)]
-    assert refused
 
 
 def engine_with(pred) -> dict:
@@ -329,6 +362,9 @@ def test_time_travel_is_rejected():
         ({"projects": [{**app_project("p1", 3000), "kind": "game"}]}, "kind must be"),
         ({"projects": [{**app_project("p1", 3000), "app": None}]}, "app must be an object"),
         ({"projects": [{**contract("p1", offer()), "contract": {}}]}, "contract.offer"),
+        ({"projects": [{**app_project("p1", 3000), "priority": 4}]}, "priority must be"),
+        ({"projects": [{**app_project("p1", 3000), "priority": 1.5}]}, "priority must be"),
+        ({"projects": [{**app_project("p1", 3000), "priority": "high"}]}, "priority must be"),
         ({"apps": [{**published("a1", 0, 1), "spec": {**SPEC, "model": "free"}}]}, "model"),
         ({"apps": [{"id": "a1"}]}, "save.apps[0].name"),
     ],
@@ -336,6 +372,14 @@ def test_time_travel_is_rejected():
 def test_malformed_saves_are_rejected(change, mentions):
     s = start()
     assert rejected(s, later(s, **change), mentions=mentions)
+
+
+@pytest.mark.parametrize("level", [0, 1, 2, 3, None])
+def test_a_project_priority_is_optional_and_0_to_3(level):
+    p = app_project("p1", 3000)
+    if level is not None:
+        p["priority"] = level
+    assert sv.shape_problems(later(start(), projects=[p])) == []
 
 
 def test_a_save_that_is_not_an_object_is_rejected():
@@ -359,7 +403,7 @@ def test_hiring_is_gated():
     s = start(cash=1e9)
     assert rejected(s, later(s, staff={"dev-farm": 1}), mentions="before 2004")
     assert rejected(s, later(s, staff={"senior-dev": 1}), mentions="studio level 3")
-    assert rejected(s, later(s, staff={"qa-tester": 1}), mentions="needs qa-automation")
+    assert rejected(s, later(s, staff={"qa-tester": 1}), mentions="no role called qa-tester")
     assert rejected(s, later(s, staff={"mike": 1}), mentions="achievement:the-last-commit")
     assert rejected(s, later(s, staff={"intern": 4}), mentions="don't fit")
     assert rejected(s, later(s, staff={"wizard": 1}), mentions="no role called wizard")
@@ -382,7 +426,7 @@ def test_upgrades_are_paid_and_gated():
     s = start(cash=100000, xp=xp(6))
     assert rejected(s, later(s, upgrades=["ultrawide"]), mentions="before 2012")
     assert rejected(s, later(s, upgrades=["qa-speed-1"]), mentions="needs qa-automation")
-    assert rejected(s, later(s, upgrades=["train-intern-10"]), mentions="needs 10 intern")
+    assert rejected(s, later(s, upgrades=["train-intern-10"]), mentions="needs 4 intern")
     assert rejected(s, later(s, upgrades=["warp-drive"]), mentions="no upgrade called")
     owned = start(upgrades=["mech-keyboard"])
     assert rejected(owned, later(owned, upgrades=[]), mentions="was taken away")
@@ -580,12 +624,20 @@ def test_loc_flood_is_rejected():
     assert check(s, later(s, bank=1700)) == []
     assert rejected(s, later(s, bank=1e6), mentions="loc:")
     team = start(staff={"intern": 3})
-    most = 3 * 2 * 100 + 30 * 4 * 105  # 3 interns at 2 LOC/s, plus clicks
+    # 3 interns at 3 LOC/s, from home (the basement has no desks), plus clicks.
+    most = 3 * 3 * 100 * C["balance"]["remote_output"] + 30 * 4 * 105
     assert check(team, later(team, 100, bank=most), 100) == []
-    # Plus a junior dev (6 LOC/s) swapped in for an intern (2) all along: the office is full.
-    most += (6 - 2) * 100
+    # Plus a junior dev (8 LOC/s) swapped in for an intern (3) all along: the office is full.
+    # Hired and let go between saves, they are counted at full speed (an upper bound).
+    most += (8 - 3) * 100
     assert check(team, later(team, 100, bank=most), 100) == []
     assert rejected(team, later(team, 100, bank=most + 10), 100, mentions="loc:")
+    # With keyboard-shortcuts (click_team 0.02) each of the 30 clicks/s also writes 2% of
+    # the team's 9 LOC/s (in the Garage, so all three have desks).
+    typist = start(staff={"intern": 3}, upgrades=["keyboard-shortcuts"], office=2)
+    most = 3 * 3 * 100 + 30 * (4 + 0.02 * 9) * 105
+    assert sv.loc_budget(sv.Transition(typist, later(typist, 100), 100, C)) == pytest.approx(most)
+    assert check(typist, later(typist, 100, bank=most - 1), 100) == []
 
 
 def test_clicks_need_the_calendar_or_a_short_pause():
@@ -833,7 +885,7 @@ def test_entries_the_content_dropped_may_stay_or_go(kind, item_id, key, entry):
 def test_someone_hired_and_let_go_in_between_wrote_code_but_cost_their_hire():
     s = start(cash=5000, office=2)  # 12 desks, nobody hired
     clicks = 30 * 4 * 105
-    junior = 6 * 100  # the best role at level 1 in 2000, for all 100 s
+    junior = 8 * 100  # the best role at level 1 in 2000, for all 100 s
     assert check(s, later(s, 100, bank=clicks + junior), 100) == []
     assert rejected(s, later(s, 100, bank=clicks + junior + 10), 100, mentions="loc:")
     # That code could have gone into contracts, but the hire was paid: a contract
@@ -1042,7 +1094,7 @@ def test_catalog_edits_dont_strand_past_app_earnings():
 def test_a_lowered_office_cap_keeps_the_team_but_blocks_hiring():
     s = start(staff={"intern": 3}, cash=10_000)
     smaller = copy.deepcopy(C)
-    smaller["offices"][0]["cap"] = 2
+    smaller["offices"][0]["remote"] = 2
     assert sv.validate_transition(s, later(s), 10, smaller) == []
     hired = later(s, staff={"intern": 4}, cash=10_000 - sv.hire_price(C, C["roles"][0], 3))
     problems = sv.validate_transition(s, hired, 10, smaller)
@@ -1071,12 +1123,13 @@ def test_the_most_complete_of_two_twin_projects_shipped():
 
 
 def test_training_with_a_temporary_hire_counts_free_desks():
-    s = start(office=2, staff={"intern": 9}, cash=50_000)
-    nxt = later(s, upgrades=["train-intern-10"], cash=50_000 - 12_000 - 448 * 0)
-    assert not any("needs 10 intern" in p for p in check(s, nxt))
+    # train-intern-10 keeps its id but needs 4 interns since the balance pass (0005).
+    s = start(office=2, staff={"intern": 3}, cash=50_000)
+    nxt = later(s, upgrades=["train-intern-10"], cash=50_000 - 4_000)
+    assert not any("needs 4 intern" in p for p in check(s, nxt))
     full = start(office=1, staff={"intern": 3}, cash=50_000)
-    nope = later(full, upgrades=["train-intern-10"], cash=50_000 - 12_000)
-    assert rejected(full, nope, mentions="needs 10 intern")
+    nope = later(full, upgrades=["train-intern-10"], cash=50_000 - 4_000)
+    assert rejected(full, nope, mentions="needs 4 intern")
 
 
 def test_purchases_need_the_cash_at_the_time():

@@ -201,14 +201,10 @@
   padding: calc(var(--px) * 4);
   background: color-mix(in srgb, var(--night-1) 85%, transparent);
   box-shadow: 0 0 0 var(--px) var(--night-3);
-  cursor: pointer;
 }
 
-.proj--focus {
-  box-shadow:
-    0 0 0 var(--px) var(--cyan-2),
-    0 0 calc(var(--px) * 6) color-mix(in srgb, var(--cyan-2) 35%, transparent);
-  cursor: default;
+.proj--paused {
+  opacity: 0.7;
 }
 
 .proj--done {
@@ -234,16 +230,38 @@
   color: var(--ivory);
 }
 
-.proj__x {
-  padding: 0 calc(var(--px) * 2);
+/* Drop reads as a labelled, quiet danger action, not another icon button. */
+.proj__drop {
+  padding: calc(var(--px) * 1) calc(var(--px) * 2);
   border: 0;
   background: none;
   color: var(--beige-2);
-  font: var(--t-digits) / 1 var(--font-body);
+  font: inherit;
+  cursor: pointer;
 }
 
-.proj__x:hover {
+.proj__drop:hover,
+.proj__drop:focus-visible {
   color: var(--bad);
+}
+
+.proj__prio {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+.proj__prio input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--cyan-2);
+}
+
+.proj__prio-val {
+  min-width: 9ch;
+  text-align: right;
+  color: var(--ivory);
 }
 
 .proj__sub {

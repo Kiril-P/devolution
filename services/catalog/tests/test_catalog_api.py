@@ -280,7 +280,7 @@ def test_content_without_balance_is_500():
 
 @pytest.mark.parametrize(
     ("kind", "item"),
-    [("achievement", "hello-world"), ("achievement", "the-last-commit"), ("role", "qa-tester"),
+    [("achievement", "hello-world"), ("achievement", "the-last-commit"),
      ("role", "singularity")],
 )  # fmt: skip
 def test_definitions_the_game_code_uses_cannot_be_deleted(client, repo, kind, item):

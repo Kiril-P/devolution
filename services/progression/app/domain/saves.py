@@ -150,6 +150,8 @@ def rnd_price(c: dict, cost: float, level: int) -> int:
 class Effects:
     click_add: float = 0
     click_mult: float = 1
+    # Seconds of the team's LOC/s each click also writes (rules.ts `clickTeam`).
+    click_team: float = 0
     team_mult: float = 1
     revenue_mult: float = 1
     lifespan_mult: float = 1
@@ -170,11 +172,13 @@ def effects(c: dict, upgrades: list[str], only_helping: frozenset = frozenset())
             continue
         kind, value = u["effect"], u["value"]
         if uid in only_helping and kind != "platform_loc":
-            value = max(0, value) if kind == "click_add" else max(1, value)
+            value = max(0, value) if kind in ("click_add", "click_team") else max(1, value)
         if kind == "click_add":
             e.click_add += value
         elif kind == "click_mult":
             e.click_mult *= value
+        elif kind == "click_team":
+            e.click_team += value
         elif kind == "team_mult":
             e.team_mult *= value
         elif kind == "revenue_mult":
@@ -188,21 +192,39 @@ def effects(c: dict, upgrades: list[str], only_helping: frozenset = frozenset())
     return e
 
 
-def loc_per_click(c: dict, e: Effects) -> float:
-    return (c["balance"]["click_loc"] + e.click_add) * e.click_mult
+def loc_per_click(c: dict, e: Effects, team_lps: float = 0.0) -> float:
+    """rules.ts `locPerClick`: the base click plus `click_team` seconds of `team_lps`."""
+    return (c["balance"]["click_loc"] + e.click_add) * e.click_mult + e.click_team * team_lps
 
 
-def team_lps_upper(c: dict, staff_a: dict, staff_b: dict, e: Effects) -> float:
-    """LOC/s of the bigger of two teams, without a strike."""
-    total = 0.0
-    for r in c["roles"]:
+def team_lps_upper(
+    c: dict, staff_a: dict, staff_b: dict, e: Effects, desks: float = math.inf
+) -> float:
+    """LOC/s of the bigger of two teams, without a strike, with `desks` people in the
+    office and the rest working from home (rules.ts `teamLps`, `deskSplit`). The best
+    coders get the desks, which is also the most any split of them could write."""
+
+    def per_person(r: dict) -> float:
+        return r["lps"] * e.role_mult.get(r["id"], 1) * e.team_mult
+
+    ranked = sorted(c["roles"], key=lambda r: (-per_person(r), r["order"]))
+    remote = c["balance"]["remote_output"]
+    total, free = 0.0, desks
+    for r in ranked:
         n = max(staff_a.get(r["id"], 0), staff_b.get(r["id"], 0))
-        total += n * r["lps"] * e.role_mult.get(r["id"], 1) * e.team_mult
+        at_desk = min(n, free)
+        free -= at_desk
+        total += (at_desk + (n - at_desk) * remote) * per_person(r)
     return total
 
 
 def office_of(c: dict, number: int) -> dict | None:
     return next((o for o in c["offices"] if o["number"] == number), None)
+
+
+def office_cap(office: dict) -> int:
+    """Everyone an office holds: people at desks plus people working from home."""
+    return office["desks"] + office["remote"]
 
 
 def month_index(c: dict, day: float) -> int:
@@ -284,18 +306,22 @@ def contracts_mult_upper(c: dict, y0: float, y1: float) -> float:
     return m
 
 
+# Appeal a feature adds, by fit (apps.ts `FIT`).
+FIT = {"great": 0.12, "good": 0.06, "neutral": 0.0, "bad": -0.08}
+
+
 def feature_fit(c: dict, fid: str, genre: str, topic: str) -> float:
     """One feature's appeal for this genre and topic (apps.ts `featureFit`)."""
     f = _find(c["features"], fid)
     if f is None:
         return 0
     if genre in f["great"] or topic in f["great_topics"]:
-        return 0.08
+        return FIT["great"]
     if genre in f["bad"]:
-        return -0.08
+        return FIT["bad"]
     if f["good"] == "all" or genre in f["good"]:
-        return 0.04
-    return 0
+        return FIT["good"]
+    return FIT["neutral"]
 
 
 def model_fit(c: dict, spec: dict, year: float) -> float:
@@ -567,6 +593,9 @@ def _project_shape(p, where: str) -> list[str]:
     problems = _field_problems(p, PROJECT_FIELDS, where)
     if problems:
         return problems
+    # Optional so saves from before the priority slider still pass (tycoon.ts PRIORITIES).
+    if "priority" in p and (not _is(p["priority"], INT) or not 0 <= p["priority"] <= MAX_PRIORITY):
+        problems.append(f"{where}.priority must be a whole number from 0 to {MAX_PRIORITY}")
     if p["kind"] == "contract":
         contract = p.get("contract")
         problems += _field_problems(
@@ -628,6 +657,8 @@ TUTORIAL_LOC = 200
 # Far beyond any real game, low enough that prices (1.12^n) and loops stay cheap.
 MAX_STAFF = 100_000
 MAX_OFFICE = 1_000
+# Project priority levels: 0 Pause, 1 Low, 2 Normal, 3 High.
+MAX_PRIORITY = 3
 
 
 def _serial(item_id: str, letter: str) -> int | None:
@@ -824,7 +855,7 @@ def _free_desks(t: Transition) -> int:
     if office is None:
         return 0
     heads = min(sum(t.prev["staff"].values()), sum(t.next["staff"].values()))
-    return max(0, office["cap"] - heads)
+    return max(0, office_cap(office) - heads)
 
 
 def _unlock_def(t: Transition, key: str) -> dict | None:
@@ -1031,8 +1062,10 @@ def check_staff(t: Transition) -> list[str]:
     headcount = sum(t.next["staff"].values())
     # Only hiring past the cap counts: if catalog lowered it, the team already there stays.
     grew = headcount > sum(t.prev["staff"].values())
-    if office is not None and headcount > office["cap"] and grew:
-        problems.append(f"staff: {headcount} people don't fit in {office['id']} ({office['cap']})")
+    if office is not None and headcount > office_cap(office) and grew:
+        problems.append(
+            f"staff: {headcount} people don't fit in {office['id']} ({office_cap(office)})"
+        )
     return problems
 
 
@@ -1317,10 +1350,13 @@ def check_apps(t: Transition) -> list[str]:
 def loc_budget(t: Transition) -> float:
     """The most LOC the team (the bigger of the two saves' teams) and the founder's
     clicks could write in this interval."""
-    team = team_lps_upper(t.c, t.prev["staff"], t.next["staff"], t.effects) * t.sim_seconds
+    # The office only grows, so the bigger office has the most desks of the interval.
+    office = office_of(t.c, max(t.prev["office"], t.next["office"]))
+    desks = office["desks"] if office is not None else math.inf
+    lps = team_lps_upper(t.c, t.prev["staff"], t.next["staff"], t.effects, desks)
     real_seconds = min(t.elapsed, t.sim_seconds + PAUSED_CLICK_SECONDS) + CLOCK_SLACK_SECONDS
-    clicks = CLICKS_PER_SECOND * loc_per_click(t.c, t.effects) * real_seconds
-    return team + clicks
+    clicks = CLICKS_PER_SECOND * loc_per_click(t.c, t.effects, lps) * real_seconds
+    return lps * t.sim_seconds + clicks
 
 
 def transient_hires(t: Transition) -> list[tuple[float, float]]:
@@ -1341,7 +1377,7 @@ def transient_hires(t: Transition) -> list[tuple[float, float]]:
         for r in t.c["roles"]
         if min(t.prev["staff"].get(r["id"], 0), t.next["staff"].get(r["id"], 0)) > 0
     ]
-    swap = min(stayed) if office is not None and heads >= office["cap"] and stayed else 0.0
+    swap = min(stayed) if office is not None and heads >= office_cap(office) and stayed else 0.0
     hires = []
     for r in t.c["roles"]:
         if lps(r) <= swap or not _can_hire(t, r):

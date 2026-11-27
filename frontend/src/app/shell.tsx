@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useMuted } from "../audio";
 import { Icon } from "../components/Icon";
+import { formatMoney } from "../format";
 
 // The desktop around the scene: windows, tabs, the taskbar and its tray.
 
@@ -19,7 +20,7 @@ export type Tab =
 export const TABS: { id: Tab; label: string; file: string }[] = [
   { id: "jobs", label: "Contracts", file: "CONTRACTS.EXE" },
   { id: "apps", label: "New App", file: "APPMAKER.EXE" },
-  { id: "portfolio", label: "Apps", file: "PORTFOLIO.XLS" },
+  { id: "portfolio", label: "My Apps", file: "PORTFOLIO.XLS" },
   { id: "roster", label: "Team", file: "TEAM.EXE" },
   { id: "upgrades", label: "Upgrades", file: "UPGRADES.EXE" },
   { id: "market", label: "Market", file: "MARKET.EXE" },
@@ -100,9 +101,9 @@ const TRAY_TABS: Tab[] = ["news", "stats", "settings"];
 export function Taskbar(props: {
   tab: Tab | null;
   onTab(t: Tab | null): void;
-  /** The next office is affordable: the Build button lights up. */
-  canBuild: boolean;
-  onBuild(): void;
+  /** The next office and why it can't be moved into yet (null: it can). No office left: null. */
+  move: { cost: number; block: string | null } | null;
+  onMove(): void;
   stage: number;
   stageName: string;
   /** Small badges on tabs, e.g. open bugs or new offers. */
@@ -158,14 +159,18 @@ export function Taskbar(props: {
             </button>
           ),
         )}
-        <button
-          type="button"
-          className={`taskbar__item taskbar__item--build${props.canBuild ? " taskbar__item--ready" : ""}`}
-          onClick={props.onBuild}
-        >
-          <Icon name={`stage-${Math.min(5, props.stage + 1)}`} />
-          Build
-        </button>
+        {props.move && (
+          <button
+            type="button"
+            className={`taskbar__item taskbar__item--build${props.move.block ? " taskbar__item--off" : " taskbar__item--ready"}`}
+            aria-disabled={Boolean(props.move.block)}
+            title={props.move.block ?? "Move to a bigger office"}
+            onClick={() => !props.move?.block && props.onMove()}
+          >
+            <Icon name={`stage-${Math.min(5, props.stage + 1)}`} />
+            Move office · {formatMoney(props.move.cost)}
+          </button>
+        )}
       </span>
       <span className="taskbar__key">{props.children}</span>
       <span className="taskbar__tray" title={props.stageName}>

@@ -1,6 +1,7 @@
 /*
  * /editor (spec §8). A plain working page, not part of the game scene: same palette,
- * fonts and buttons, but normal document flow so long forms scroll.
+ * fonts and buttons, but normal document flow so long forms scroll. Each v3 definition
+ * is edited as one JSON object in a textarea.
  */
 .editor {
   max-width: 1100px;
@@ -87,23 +88,11 @@
   border-color: var(--bad);
 }
 
-.editor__tabs {
+.editor__kind {
   display: flex;
-  gap: 4px;
-  margin: 16px 0 0;
-}
-
-.editor__tabs button {
-  background: var(--panel);
-  border: var(--px) solid var(--line);
-  border-bottom: 0;
-  padding: 6px 14px;
-  cursor: pointer;
-}
-
-.editor__tabs button.is-active {
-  background: var(--panel-raised);
-  color: var(--money);
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 12px;
 }
 
 .editor__body {
@@ -111,6 +100,11 @@
   grid-template-columns: minmax(220px, 1fr) 2fr;
   gap: 12px;
   align-items: start;
+}
+
+.editor__list {
+  max-height: 75vh;
+  overflow-y: auto;
 }
 
 .editor__list ul {
@@ -138,22 +132,25 @@
 }
 
 .editor__form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
-}
-
-.editor__form h2,
-.editor__form > p,
-.editor__field:has(textarea),
-.editor__actions {
-  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .editor__field {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.editor .editor__json {
+  width: 100%;
+  resize: vertical;
+  font:
+    13px / 1.4 ui-monospace,
+    monospace;
+  white-space: pre;
+  tab-size: 2;
 }
 
 .editor__actions {
@@ -168,8 +165,7 @@
 }
 
 @media (max-width: 700px) {
-  .editor__body,
-  .editor__form {
+  .editor__body {
     grid-template-columns: 1fr;
   }
 }

@@ -5,15 +5,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { audio } from "../audio";
-import { DEFAULT_CATALOG } from "../game/defaults";
-import { newGame, toGameState } from "../game/economy";
+import { DEFAULT_CATALOG, blankState } from "../test/states";
 import type { GameState } from "../game/types";
 import { useSoundtrack, useStageTransition } from "./hooks";
 
 const onStage = (stage: number): GameState => {
-  const g = newGame("t", Date.now());
-  g.stage = stage;
-  return toGameState(g);
+  return blankState(stage);
 };
 
 beforeEach(() => {

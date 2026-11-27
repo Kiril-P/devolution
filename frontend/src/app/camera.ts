@@ -5,7 +5,7 @@
 // would zoom in by up to one step on most windows and crop the room. The cost is that
 // scene pixels can differ by one screen pixel in size. The UI chrome (--px) stays whole.
 
-import { SAFE_W, SCENE_H, SCENE_W, contentBox } from "../scene/layout";
+import { FOUNDER_DESK, LAYOUT, SAFE_W, SCENE_H, SCENE_W, contentBox } from "../scene/layout";
 import type { propRects } from "../scene/props";
 
 export const COMPACT_MAX = 900;
@@ -13,6 +13,9 @@ export const COMPACT_MAX = 900;
 export const HUD_UI = 30;
 export const TASKBAR_UI = 30;
 export const DOCK_UI = 93;
+/** The projects window on the left and the tab window on the right (styles/tycoon.css). */
+export const LEFT_UI = 158;
+export const SIDE_UI = 244;
 
 export interface Camera {
   scale: number;
@@ -36,12 +39,16 @@ export const PAN_MAX = 6;
 export function desktopCamera(
   vp: { w: number; h: number },
   stage: number,
-  dockOpen: boolean,
+  sideOpen: boolean,
   props: ReturnType<typeof propRects>,
 ): Camera {
   const ui = vp.w >= 1800 && vp.h >= 1000 ? 3 : 2;
   const top = HUD_UI * ui;
-  const bottom = (TASKBAR_UI + (dockOpen ? DOCK_UI + 6 : 0)) * ui;
+  const bottom = TASKBAR_UI * ui;
+  // Centre the room between the projects window and the tab window, when there's room.
+  const left = LEFT_UI * ui;
+  const right = (sideOpen ? SIDE_UI : 0) * ui;
+  const midX = vp.w - left - right > 360 ? (left + vp.w - right) / 2 : vp.w / 2;
   const freeH = vp.h - top - bottom;
   const box = contentBox(stage, props);
   const cover = Math.max(vp.w / SCENE_W, (vp.h - TASKBAR_UI * ui) / SCENE_H);
@@ -51,7 +58,17 @@ export function desktopCamera(
   const h = SCENE_H * scale;
   const cx = ((box.x0 + box.x1) / 2) * scale;
   const cy = ((box.y0 + box.y1) / 2) * scale;
-  const x = clamp(vp.w / 2 - cx, vp.w - w, 0);
+  let x = clamp(midX - cx, vp.w - w, 0);
+  // The founder's desk is what you click: keep it between the windows even when the
+  // whole room doesn't fit there.
+  const f = (LAYOUT[stage] ?? LAYOUT[1]).founder;
+  const deskL = x + f.x * scale;
+  const deskR = x + (f.x + FOUNDER_DESK.w) * scale;
+  // It may slide the room under the windows (they hide the empty edge it leaves).
+  const pad = 8 * ui;
+  if (deskR > vp.w - right - pad)
+    x = clamp(x - (deskR - (vp.w - right - pad)), vp.w - w - right, left);
+  else if (deskL < left + pad) x = clamp(x + (left + pad - deskL), vp.w - w - right, left);
   // If it doesn't all fit, keep the floor (founder and stations) and let wall props crop.
   const fitsY = (box.y1 - box.y0) * scale <= freeH;
   const wantY = fitsY ? top + freeH / 2 - cy : vp.h - bottom - box.y1 * scale;

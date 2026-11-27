@@ -747,6 +747,7 @@
 
 /* The tutorial points at what it talks about (App sets data-tour on .game). */
 .game[data-tour="jobs"] .taskbar__item--jobs,
+.game[data-tour="apps"] .taskbar__item--apps,
 .game[data-tour="roster"] .taskbar__item--roster,
 .game[data-tour="upgrades"] .taskbar__item--upgrades,
 .game[data-tour="build"] .taskbar__item--build,

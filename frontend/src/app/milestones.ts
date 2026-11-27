@@ -60,7 +60,7 @@ export function detectMilestone(
   if (tierName)
     return { title: "New hire", text: newTier === "mike" ? "Mike." : `Your first ${tierName}.` };
   const cash = crossed(prev.cash, next.cash);
-  if (cash) return { title: "Milestone", text: `$${shortPower(cash)} billed, all time.` };
+  if (cash) return { title: "Milestone", text: `$${shortPower(cash)} earned, all time.` };
   const loc = crossed(prev.loc, next.loc);
   if (loc) return { title: "Milestone", text: `${shortPower(loc)} lines of code written.` };
   return null;

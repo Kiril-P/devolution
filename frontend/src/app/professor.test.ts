@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newGame, toGameState } from "../game/economy";
+import { blankState } from "../test/states";
 import type { GameState } from "../game/types";
 import { installFakeStorage } from "../test/storage";
 import {
@@ -17,7 +17,8 @@ import {
 } from "./professor";
 
 const fresh = (patch: Partial<GameState> = {}): GameState => ({
-  ...toGameState(newGame("g1", 0)),
+  ...blankState(),
+  id: "g1",
   ...patch,
 });
 
@@ -127,19 +128,17 @@ describe("useProfessor", () => {
     if (r.current) act(() => r.current!.done());
   };
 
-  it("tours a new game's controls, then gives the assignment, and remembers it", () => {
+  it("points a new game at the next-step box, then gives the assignment, and remembers it", () => {
     const { result } = hook(fresh());
-    expect(result.current?.text).toMatch(/crash course/i);
-    expect(result.current?.focus).toBe(fresh().studio ? "jobs" : "write");
+    expect(result.current?.text).toMatch(/Contracts/);
+    expect(result.current?.focus).toBe("jobs");
     expect(result.current?.leaving).toBe(false);
     const seen: (string | null)[] = [];
     while (result.current?.skip) {
       seen.push(result.current.focus);
       act(() => result.current!.next());
     }
-    expect(seen).toContain("roster");
-    expect(seen).toContain("upgrades");
-    expect(seen.at(-1)).toBe("build");
+    expect(seen).toEqual(["jobs", null]);
     expect(result.current?.text).toMatch(/universal Halting Problem detector/);
     expect(result.current?.focus).toBeNull();
     finish(result);

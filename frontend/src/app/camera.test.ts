@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SAFE_W, SCENE_H, SCENE_W, contentBox } from "../scene/layout";
-import { PAN_MAX, compactCamera, desktopCamera } from "./camera";
+import { FOUNDER_DESK, LAYOUT, SAFE_W, SCENE_H, SCENE_W, contentBox } from "../scene/layout";
+import { LEFT_UI, PAN_MAX, SIDE_UI, compactCamera, desktopCamera } from "./camera";
 
 const laptop = { w: 1440, h: 820 };
 
@@ -10,17 +10,37 @@ describe("desktopCamera", () => {
       const c = desktopCamera(laptop, stage, true, []);
       expect(c.scale).toBeLessThan(laptop.w / SCENE_W + 0.01 + (laptop.h - 60) / SCENE_H);
       expect(SCENE_W * c.scale).toBeGreaterThanOrEqual(laptop.w);
-      expect(c.offset.x).toBeLessThanOrEqual(0);
+      // The room may slide under the side windows to keep the desk in view, never further.
+      expect(c.offset.x).toBeLessThanOrEqual(LEFT_UI * c.ui);
       expect(c.offset.y).toBeLessThanOrEqual(0);
-      expect(c.offset.x + SCENE_W * c.scale).toBeGreaterThanOrEqual(laptop.w);
+      expect(c.offset.x + SCENE_W * c.scale).toBeGreaterThanOrEqual(laptop.w - SIDE_UI * c.ui);
+      const closed = desktopCamera(laptop, stage, false, []);
+      expect(closed.offset.x + SCENE_W * closed.scale).toBeGreaterThanOrEqual(laptop.w);
     }
   });
 
-  it("keeps the founder's desk above the bottom windows", () => {
+  it("keeps the founder's desk above the taskbar", () => {
     const c = desktopCamera(laptop, 2, true, []);
     const box = contentBox(2);
-    const bottomUi = (30 + 93 + 6) * c.ui;
-    expect(c.offset.y + box.y1 * c.scale).toBeLessThanOrEqual(laptop.h - bottomUi + c.scale * 6);
+    expect(c.offset.y + box.y1 * c.scale).toBeLessThanOrEqual(laptop.h - 30 * c.ui + c.scale * 6);
+  });
+
+  it("centres the room between the side windows", () => {
+    const wide = { w: 1920, h: 900 };
+    const closed = desktopCamera(wide, 3, false, []);
+    const open = desktopCamera(wide, 3, true, []);
+    expect(open.offset.x).toBeLessThanOrEqual(closed.offset.x);
+  });
+
+  it("keeps the founder's desk between the windows", () => {
+    for (const vp of [laptop, { w: 1280, h: 720 }, { w: 1440, h: 900 }])
+      for (const stage of [1, 2, 3, 4, 5]) {
+        const c = desktopCamera(vp, stage, true, []);
+        const f = LAYOUT[stage].founder;
+        const right = c.offset.x + (f.x + FOUNDER_DESK.w) * c.scale;
+        expect(right).toBeLessThanOrEqual(vp.w - SIDE_UI * c.ui + 1);
+        expect(c.offset.x + f.x * c.scale).toBeGreaterThanOrEqual(LEFT_UI * c.ui - 1);
+      }
   });
 
   it("never pans past the scene's edges", () => {

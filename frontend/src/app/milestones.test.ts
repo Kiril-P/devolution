@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CATALOG } from "../game/defaults";
-import { newGame, toGameState } from "../game/economy";
+import { DEFAULT_CATALOG, blankState } from "../test/states";
 import type { GameState } from "../game/types";
 import { detectMilestone, shortPower, useMilestones, type Totals } from "./milestones";
 
@@ -22,13 +21,13 @@ describe("detectMilestone", () => {
 
   it("prefers cash over code when both cross", () => {
     expect(detectMilestone(t(99, 990), t(101, 1_001), DEFAULT_CATALOG)?.text).toBe(
-      "$1K billed, all time.",
+      "$1K earned, all time.",
     );
   });
 
   it("names the biggest power crossed in one jump", () => {
     expect(detectMilestone(t(0, 50), t(0, 2e6), DEFAULT_CATALOG)?.text).toBe(
-      "$1M billed, all time.",
+      "$1M earned, all time.",
     );
   });
 
@@ -46,7 +45,7 @@ describe("shortPower", () => {
 });
 
 describe("useMilestones", () => {
-  const base = toGameState(newGame("t", 0));
+  const base = blankState();
   const withStaff = (ids: string[]): GameState => ({
     ...base,
     staff: ids.map((tier_id) => ({

@@ -1,8 +1,35 @@
-import { ApiError } from "../game/api";
-import type { ApiErrorBody, Catalog } from "../game/types";
+/** The definition kinds catalog stores (services/catalog, `GET /definitions/{kind}`). */
+export const KINDS = [
+  "balance",
+  "role",
+  "office",
+  "upgrade",
+  "genre",
+  "topic",
+  "platform",
+  "feature",
+  "contract",
+  "rival",
+  "event",
+  "challenge",
+  "achievement",
+] as const;
+export type Kind = (typeof KINDS)[number];
 
-/** The three catalog resources the editor changes (spec §5). */
-export type Resource = "tiers" | "upgrades" | "stages";
+/** One definition as JSON: the shapes in game/model.ts, kept as plain objects here. */
+export type Item = Record<string, unknown>;
+
+/** A non-2xx answer from catalog, with its `{error, message}` body (spec §3). */
+export class CatalogError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "CatalogError";
+  }
+}
 
 const KEY_STORAGE = "devolution.adminKey";
 
@@ -31,20 +58,21 @@ export class CatalogClient {
     private readonly timeoutMs = 10_000,
   ) {}
 
-  getCatalog(): Promise<Catalog> {
-    return this.request("GET", "/catalog") as Promise<Catalog>;
+  list(kind: Kind): Promise<Item[]> {
+    return this.request("GET", `/definitions/${kind}`) as Promise<Item[]>;
   }
 
-  create(resource: Resource, body: object, adminKey: string) {
-    return this.request("POST", `/${resource}`, body, adminKey);
+  create(kind: Kind, item: Item, adminKey: string) {
+    return this.request("POST", `/definitions/${kind}`, item, adminKey);
   }
 
-  update(resource: Resource, key: string | number, body: object, adminKey: string) {
-    return this.request("PUT", `/${resource}/${encodeURIComponent(key)}`, body, adminKey);
+  update(kind: Kind, id: string, item: Item, adminKey: string) {
+    return this.request("PUT", `/definitions/${kind}/${encodeURIComponent(id)}`, item, adminKey);
   }
 
-  remove(resource: Resource, key: string, adminKey: string) {
-    return this.request("DELETE", `/${resource}/${encodeURIComponent(key)}`, undefined, adminKey);
+  remove(kind: Kind, id: string, adminKey: string) {
+    const path = `/definitions/${kind}/${encodeURIComponent(id)}`;
+    return this.request("DELETE", path, undefined, adminKey);
   }
 
   private async request(
@@ -65,13 +93,13 @@ export class CatalogClient {
         signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch {
-      throw new ApiError("offline", "Can't reach the catalog service. Is it running?", 0);
+      throw new CatalogError("offline", "Can't reach the catalog service. Is it running?", 0);
     }
     if (res.status === 204) return null;
     const data: unknown = await res.json().catch(() => null);
     if (res.ok) return data;
-    const err = data as Partial<ApiErrorBody> | null;
-    throw new ApiError(
+    const err = data as { error?: string; message?: string } | null;
+    throw new CatalogError(
       err?.error ?? "http_error",
       err?.message ?? `Catalog answered ${res.status}.`,
       res.status,

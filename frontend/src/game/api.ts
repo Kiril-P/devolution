@@ -1,235 +1,139 @@
-import { DEFAULT_CATALOG } from "./defaults";
-import * as eco from "./economy";
-import * as studio from "./studio";
-import type { AwaySummary, Catalog, GameState } from "./types";
+import { DEFAULT_CONTENT } from "./content";
+import type { Content, Save } from "./model";
+import { newGame } from "./tycoon";
 
-/** The catalog, and whether it came from a cache because catalog couldn't be reached. */
-export interface CatalogLoad {
-  catalog: Catalog;
+// Where the game's definitions come from and where its save goes. The rules always run
+// in the browser (tycoon.ts); the local engine keeps the save in localStorage, the http
+// engine (http.ts) stores it in progression, which checks every save it gets.
+
+export interface ContentLoad {
+  content: Content;
+  /** Catalog couldn't be reached: these are the cached or bundled definitions. */
   offline: boolean;
 }
 
-/** What the game screen needs from the backend (spec §5, §6). */
-export interface GameApi {
+export type PersistResult =
+  | { ok: true }
+  /** The server refused this save: continue from its copy. */
+  | { ok: false; reason: "rejected" | "stale"; save: Save; message: string }
+  /** Couldn't reach the server; the save is kept locally and sent again later. */
+  | { ok: false; reason: "offline"; message: string };
+
+export interface TycoonApi {
   readonly kind: "local" | "http";
-  /** Never rejects: falls back to the last cached catalog (spec §8) with `offline: true`. */
-  getCatalog(): Promise<CatalogLoad>;
-  load(): Promise<GameState>;
-  code(clicks: number): Promise<GameState>;
-  /** `owned` is the quantity the browser saw (spec §6: 409 stale_quantity otherwise). */
-  hire(tierId: string, owned?: number): Promise<GameState>;
-  layOff(tierId: string, owned?: number): Promise<GameState>;
-  buyUpgrade(upgradeId: string): Promise<GameState>;
-  expand(stage: number): Promise<GameState>;
-  /** Contracts mode only (local engine). `pitch` multiplies the payout (1 = list price). */
-  acceptContract(offerId: string, pitch?: number): Promise<GameState>;
-  /** The pitch asked too much: the client leaves. */
-  walkAway(offerId: string): Promise<GameState>;
-  dropContract(jobId?: string): Promise<GameState>;
-  /** Click a random event while it's in the room; `part` is the bug squashed in an outage. */
-  claimEvent(eventId: string, part?: number): Promise<GameState>;
-  /** Send your clicks to this job. */
-  focusJob(jobId: string): Promise<GameState>;
-  /** The code review minigame's result for a job. */
-  reviewJob(jobId: string, spotted: number, missed: number): Promise<GameState>;
-  /** Let the team pick its own jobs (unlocks after a few deliveries). */
-  setAutopilot(on: boolean): Promise<GameState>;
+  /** How often (ms) the hook should persist while the game changes. */
+  readonly persistEvery: number;
+  loadContent(): Promise<ContentLoad>;
+  load(content: Content): Promise<Save>;
+  persist(save: Save): Promise<PersistResult>;
+  /** Persist without waiting, when the page is being closed. */
+  persistNow(save: Save): void;
   /** Forget this browser's game; the next load() starts a new one. */
   reset(): void;
 }
 
-/**
- * A refused or failed request. `status` is the HTTP status, or 0 when the server
- * couldn't be reached at all (network error, timeout, CORS).
- */
-export class ApiError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly status: number,
-  ) {
-    super(message);
-  }
-}
+export const LOCAL_KEY = "devolution.v3.save";
 
-const STORAGE_KEY = "devolution.localGame.v1";
-
-export type Rules = "classic" | "contracts";
-
-/**
- * Runs the spec rules in the browser, so the screen is playable before the services
- * exist. Same interface as HttpGameApi (http.ts), which talks to the real services.
- * "contracts" is the Release 2 prototype (studio.ts): cash only from delivered jobs.
- */
-export class LocalGameApi implements GameApi {
+export class LocalTycoonApi implements TycoonApi {
   readonly kind = "local";
-  private game: studio.StudioGame;
+  readonly persistEvery = 2000;
+  /** Another tab wrote the save since this one last did: this tab's copy is stale. */
+  private newer: string | null = null;
+  private closed = false;
 
-  constructor(
-    private readonly catalog: Catalog = DEFAULT_CATALOG,
-    private readonly now: () => number = Date.now,
-    readonly rules: Rules = "classic",
-  ) {
-    const saved = readSaved();
-    const t = this.now();
-    this.game = saved
-      ? studio.asStudioGame(saved, t)
-      : studio.newStudioGame(crypto.randomUUID(), t);
-  }
-
-  private get contracts() {
-    return this.rules === "contracts";
+  constructor(private readonly content: Content = DEFAULT_CONTENT) {
+    // Fires only in the other tabs of this browser.
+    if (typeof window !== "undefined")
+      window.addEventListener("storage", (e) => {
+        if (e.key === LOCAL_KEY && e.newValue) this.newer = e.newValue;
+      });
   }
 
-  async getCatalog() {
-    return { catalog: this.catalog, offline: false };
-  }
-  async load(): Promise<GameState> {
-    return this.run((g) => g, true);
-  }
-  async code(clicks: number) {
-    return this.run((g, t) =>
-      this.contracts ? studio.writeCodeStudio(g, clicks, t) : eco.writeCode(g, clicks),
-    );
-  }
-  async hire(tierId: string, owned?: number) {
-    return this.run((g) =>
-      eco.hire(g, this.find(this.catalog.tiers, tierId, "tier_not_found"), owned),
-    );
-  }
-  async layOff(tierId: string, owned?: number) {
-    return this.run((g) => eco.layOff(g, tierId, owned));
-  }
-  async buyUpgrade(upgradeId: string) {
-    return this.run((g) =>
-      eco.buyUpgrade(g, this.find(this.catalog.upgrades, upgradeId, "upgrade_not_found")),
-    );
-  }
-  async expand(stage: number) {
-    return this.run((g) => eco.expand(g, this.catalog, stage));
-  }
-  async acceptContract(offerId: string, pitch = 1) {
-    return this.run((g, t) =>
-      studio.acceptOffer(studio.seen(this.studioOnly(g), t), offerId, pitch, t),
-    );
-  }
-  async walkAway(offerId: string) {
-    return this.run((g, t) => studio.walkAway(studio.seen(this.studioOnly(g), t), offerId, t));
-  }
-  async dropContract(jobId?: string) {
-    return this.run((g, t) => studio.dropJob(studio.seen(this.studioOnly(g), t), t, jobId));
-  }
-  async claimEvent(eventId: string, part?: number) {
-    return this.run((g, t) =>
-      studio.claimEvent(studio.seen(this.studioOnly(g), t), eventId, t, part),
-    );
-  }
-  async focusJob(jobId: string) {
-    return this.run((g, t) => studio.focusJob(studio.seen(this.studioOnly(g), t), jobId));
-  }
-  async reviewJob(jobId: string, spotted: number, missed: number) {
-    return this.run((g, t) =>
-      studio.reviewJob(studio.seen(this.studioOnly(g), t), jobId, spotted, missed),
-    );
+  async loadContent() {
+    return { content: this.content, offline: false };
   }
 
-  async setAutopilot(on: boolean) {
-    return this.run((g, t) => studio.setAutopilot(studio.seen(this.studioOnly(g), t), on, t));
+  async load(content: Content) {
+    this.newer = null;
+    return readSave(LOCAL_KEY, content) ?? newGame(crypto.randomUUID(), randomSeed(), content);
+  }
+
+  async persist(save: Save): Promise<PersistResult> {
+    if (this.closed) return { ok: true };
+    const newer = this.takeNewer();
+    if (newer)
+      return {
+        ok: false,
+        reason: "stale",
+        save: newer,
+        message: "This game was played in another tab. Loaded the newer save.",
+      };
+    writeSave(LOCAL_KEY, save);
+    return { ok: true };
+  }
+
+  persistNow(save: Save) {
+    // A stale tab must not overwrite the other tab's progress on its way out.
+    if (this.closed || this.newer) return;
+    writeSave(LOCAL_KEY, save);
+  }
+
+  private takeNewer(): Save | null {
+    const raw = this.newer;
+    this.newer = null;
+    if (!raw) return null;
+    try {
+      return normalizeSave(JSON.parse(raw), this.content);
+    } catch {
+      return null;
+    }
   }
 
   reset() {
-    this.game = studio.newStudioGame(crypto.randomUUID(), this.now());
-    save(this.game);
-  }
-
-  private studioOnly(g: studio.StudioGame) {
-    if (!this.contracts)
-      throw new ApiError("not_supported", "Contracts are off in this build.", 501);
-    return g;
-  }
-
-  /** `withAway`: like GET /games/{id}, add what the settle covered (classic rules, spec §6). */
-  private run(
-    action: (g: studio.StudioGame, now: number) => eco.GameModel,
-    withAway = false,
-  ): GameState {
-    const t = this.now();
-    // Both modes keep the studio part in the save, so switching rules never loses it.
-    let away: AwaySummary | undefined;
-    let settled: studio.StudioGame;
-    if (this.contracts) {
-      settled = studio.settleStudio(this.game, t);
-    } else {
-      const [g, a] = eco.settleWithAway(this.game, t);
-      settled = { ...g, studio: this.game.studio };
-      away = a;
-    }
+    this.closed = true;
     try {
-      this.game = action(settled, t) as studio.StudioGame;
-    } catch (e) {
-      this.game = settled;
-      save(this.game);
-      if (e instanceof eco.GameRuleError) throw new ApiError(e.code, e.message, e.status);
-      throw e;
+      localStorage.removeItem(LOCAL_KEY);
+    } catch {
+      // Storage blocked: a reload starts fresh anyway.
     }
-    save(this.game);
-    if (this.contracts) return studio.toStudioState(this.game);
-    const state = eco.toGameState(this.game);
-    return withAway && away ? { ...state, away } : state;
-  }
-
-  private find<T extends { id: string }>(items: T[], id: string, code: string): T {
-    const found = items.find((i) => i.id === id);
-    if (!found) throw new ApiError(code, "That doesn't exist any more.", 404);
-    return found;
   }
 }
 
-function readSaved(): eco.GameModel | null {
+export function randomSeed(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0];
+}
+
+export function readSave(key: string, content: Content): Save | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const saved: unknown = JSON.parse(raw);
-    // A save from an older build is dropped rather than crashing the game later.
-    return isGameModel(saved) ? saved : null;
+    const raw = localStorage.getItem(key);
+    return raw ? normalizeSave(JSON.parse(raw), content) : null;
   } catch {
     return null;
   }
 }
 
-function isGameModel(v: unknown): v is eco.GameModel {
-  if (typeof v !== "object" || v === null) return false;
-  const g = v as Record<string, unknown>;
-  const numbers = [
-    "stage",
-    "loc",
-    "cash",
-    "total_loc_earned",
-    "total_cash_earned",
-    "last_settled_at",
-  ];
-  return (
-    typeof g.id === "string" &&
-    numbers.every((k) => typeof g[k] === "number" && Number.isFinite(g[k])) &&
-    isRecordOf(g.tiers, "quantity") &&
-    isRecordOf(g.upgrades, "value")
-  );
-}
-
-function isRecordOf(v: unknown, field: string): boolean {
-  if (typeof v !== "object" || v === null) return false;
-  return Object.values(v).every(
-    (row) =>
-      typeof row === "object" &&
-      row !== null &&
-      typeof (row as Record<string, unknown>)[field] === "number",
-  );
-}
-
-function save(game: eco.GameModel) {
+export function writeSave(key: string, save: Save) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(game));
+    localStorage.setItem(key, JSON.stringify(save));
   } catch {
     // Private mode or full storage: the game still works, it just won't survive a reload.
   }
+}
+
+/**
+ * A save from storage or the server, or null when it isn't a v3 save. Fields added in
+ * later builds are filled from a new game, so old saves keep loading.
+ */
+export function normalizeSave(raw: unknown, content: Content): Save | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const v = raw as Record<string, unknown>;
+  if (v.version !== 3 || typeof v.id !== "string" || typeof v.seed !== "number") return null;
+  for (const k of ["day", "cash", "bank", "xp", "office"])
+    if (typeof v[k] !== "number" || !Number.isFinite(v[k])) return null;
+  const base = newGame(v.id, v.seed, content);
+  return {
+    ...base,
+    ...(v as Partial<Save>),
+    stats: { ...base.stats, ...((v.stats as object) ?? {}) },
+  } as Save;
 }

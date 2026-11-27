@@ -49,8 +49,8 @@ New things drop in with a sparkle, and the cat goes to sit on them.
 
 ## Adding content
 
-- **A tier.** Add it to `src/game/defaults.ts` (and the catalog seed). Draw `art/sprites/<tier>.py` (station 48×40 and an 8-frame sheet), add it to `MODULES` in `art/sprites/build.py`, and give it a slot in each stage in `src/scene/layout.json`. Add a 10×10 and a 21×21 face in `art/props/faces.py` and some lines in `src/scene/lines.ts`.
-- **An upgrade.** Add it to `defaults.ts`. Draw its prop in `art/props/`, and put an entry in `props.json` (built by `art/props/build.py`) with a `desk`, `room`, `tv` or `station:<tier>` anchor. For a room prop, also give it a spot per stage under `roomPropSpots` in `layout.json`, and rebuild the guides.
+- **A role.** Add it to `ROLES` in `src/game/content.ts` (catalog's seed is generated from that file) and give it an `art` name. Draw `art/sprites/<tier>.py` (station 48×40 and an 8-frame sheet), add it to `MODULES` in `art/sprites/build.py`, and give it a slot in each stage in `src/scene/layout.json`. Add a 10×10 and a 21×21 face in `art/props/faces.py` and some lines in `src/scene/lines.ts`.
+- **An upgrade.** Add it to `UPGRADES` in `src/game/content.ts`, with a `prop` name. Draw its prop in `art/props/`, and put an entry in `props.json` (built by `art/props/build.py`) with a `desk`, `room`, `tv` or `station:<tier>` anchor. For a room prop, also give it a spot per stage under `roomPropSpots` in `layout.json`, and rebuild the guides.
 - **A stage.** Follow `art/stages/v2-garage/` (image source, then `snap.py` to the palette). Keep the layout guide in `art/stages/guides/` clear. Add ambient loops in `art/stages/ambient/`.
 
 ## Rebuilding the art

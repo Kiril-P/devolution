@@ -9,11 +9,9 @@
 @import "./styles/hud.css";
 @import "./styles/scene.css";
 @import "./styles/controls.css";
-@import "./styles/cards.css";
-@import "./styles/progress.css";
 @import "./styles/taskbar.css";
 @import "./styles/panels.css";
 @import "./styles/overlays.css";
 @import "./styles/compact.css";
 @import "./styles/living.css";
-@import "./styles/studio.css";
+@import "./styles/tycoon.css";

@@ -1,127 +1,71 @@
-import type { Resource } from "./client";
+import type { Item, Kind } from "./client";
 
-/** One input on the edit form. Values are kept as strings while typing. */
-export interface Field {
-  name: string;
-  label: string;
-  kind: "text" | "longtext" | "number" | "select";
-  options?: string[];
-  /** Empty input is sent as null (max_quantity, target_tier). */
-  nullable?: boolean;
-  hint?: string;
-}
-
-export type FormValues = Record<string, string>;
-type Row = Record<string, unknown>;
-
-const STAGES = ["1", "2", "3", "4", "5"];
-
-// The same fields and order as spec §5's Stage, Tier and Upgrade.
-export const FIELDS: Record<Resource, Field[]> = {
-  tiers: [
-    { name: "id", label: "Id", kind: "text", hint: "a-z, 0-9 and -" },
-    { name: "name", label: "Name", kind: "text" },
-    { name: "description", label: "Description", kind: "longtext" },
-    { name: "display_order", label: "Display order", kind: "number" },
-    { name: "unlock_stage", label: "Unlock stage", kind: "select", options: STAGES },
-    { name: "home_stage", label: "Home stage", kind: "select", options: STAGES },
-    { name: "base_cost", label: "Base cost ($)", kind: "number" },
-    { name: "cost_growth", label: "Cost growth", kind: "number", hint: "1.0-3.0" },
-    { name: "lps", label: "LoC / s", kind: "number" },
-    { name: "wage", label: "Wage ($/s)", kind: "number" },
-    { name: "global_mult", label: "Global mult", kind: "number", hint: "1 = none" },
-    {
-      name: "max_quantity",
-      label: "Max quantity",
-      kind: "number",
-      nullable: true,
-      hint: "empty = no limit",
-    },
-  ],
-  upgrades: [
-    { name: "id", label: "Id", kind: "text", hint: "a-z, 0-9 and -" },
-    { name: "name", label: "Name", kind: "text" },
-    { name: "description", label: "Description", kind: "longtext" },
-    {
-      name: "category",
-      label: "Category",
-      kind: "select",
-      options: ["hardware", "management", "tech"],
-    },
-    { name: "required_stage", label: "Required stage", kind: "select", options: STAGES },
-    { name: "cost_loc", label: "Cost (LoC)", kind: "number" },
-    {
-      name: "effect",
-      label: "Effect",
-      kind: "select",
-      options: ["click_add", "click_mult", "tier_mult", "billing_mult", "wage_mult", "remote_add"],
-    },
-    {
-      name: "target_tier",
-      label: "Target tier",
-      kind: "text",
-      nullable: true,
-      hint: "tier_mult only; empty = all",
-    },
-    { name: "value", label: "Value", kind: "number" },
-    { name: "display_order", label: "Display order", kind: "number" },
-  ],
-  stages: [
-    { name: "name", label: "Name", kind: "text" },
-    { name: "description", label: "Description", kind: "longtext" },
-    { name: "cost", label: "Cost ($)", kind: "number", hint: "stage 1 is always 0" },
-  ],
+/** Labels for the kind picker: [plural for the list, singular for "New ..."]. */
+export const KIND_LABELS: Record<Kind, [string, string]> = {
+  balance: ["Balance", "balance"],
+  role: ["Roles", "role"],
+  office: ["Offices", "office"],
+  upgrade: ["Upgrades", "upgrade"],
+  genre: ["Genres", "genre"],
+  topic: ["Topics", "topic"],
+  platform: ["Platforms", "platform"],
+  feature: ["Features", "feature"],
+  contract: ["Contracts", "contract"],
+  rival: ["Rivals", "rival"],
+  event: ["Market events", "event"],
+  challenge: ["Challenges", "challenge"],
+  achievement: ["Achievements", "achievement"],
 };
 
-/** The key in the URL: `number` for stages, `id` for the rest. */
-export function rowKey(resource: Resource, row: Row): string {
-  return String(resource === "stages" ? row.number : row.id);
+/** Balance is one fixed object (row `default`): it can be edited, not created or deleted. */
+export const BALANCE_ID = "default";
+
+/** The id in the URL: `default` for balance, the item's own id for the rest. */
+export function itemKey(kind: Kind, item: Item): string {
+  return kind === "balance" ? BALANCE_ID : String(item.id);
 }
 
-export function blankForm(resource: Resource): FormValues {
-  const values: FormValues = {};
-  for (const f of FIELDS[resource]) values[f.name] = f.options?.[0] ?? "";
-  if (resource === "tiers") Object.assign(values, { cost_growth: "1.15", global_mult: "1" });
-  if (resource !== "stages") values.display_order = "0";
-  return values;
-}
-
-export function toForm(resource: Resource, row: Row): FormValues {
-  const values: FormValues = {};
-  for (const f of FIELDS[resource]) {
-    const v = row[f.name];
-    values[f.name] = v === null || v === undefined ? "" : String(v);
+/** What the list shows for an item: its name, title or prompt, else its id. */
+export function itemLabel(kind: Kind, item: Item): string {
+  if (kind === "balance") return "Balance (all tuning numbers)";
+  for (const field of ["name", "title", "prompt"]) {
+    const value = item[field];
+    if (typeof value === "string" && value) return value;
   }
-  return values;
+  return itemKey(kind, item);
+}
+
+export function pretty(item: Item): string {
+  return JSON.stringify(item, null, 2);
+}
+
+export type Parsed = { ok: true; item: Item } | { ok: false; error: string };
+
+/**
+ * Parse the textarea. Only checks that it is a JSON object (with an id, except balance):
+ * catalog owns the rules and its 422 message is shown under the textarea.
+ */
+export function parseItem(kind: Kind, text: string): Parsed {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, error: `Not valid JSON: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { ok: false, error: "The definition must be a JSON object: { ... }." };
+  }
+  const item = value as Item;
+  if (kind !== "balance" && (typeof item.id !== "string" || item.id === "")) {
+    return { ok: false, error: 'The definition needs an "id" string.' };
+  }
+  return { ok: true, item };
 }
 
 /**
- * Turn the form into a request body. Numbers are parsed here but not range-checked:
- * the API owns the rules and its 422 message is shown next to the field.
- * `id` is left out of PUT bodies (spec §5: "Tier without id").
+ * A starting point for a new item: a copy of the first one with a blank id, so every
+ * field the catalog requires is already there.
  */
-export function toBody(resource: Resource, values: FormValues, forCreate: boolean): Row {
-  const body: Row = {};
-  for (const f of FIELDS[resource]) {
-    if (f.name === "id" && !forCreate) continue;
-    const raw = (values[f.name] ?? "").trim();
-    if (f.nullable && raw === "") body[f.name] = null;
-    else if (f.kind === "number" || (f.kind === "select" && /stage$/.test(f.name)))
-      body[f.name] = raw === "" ? null : Number(raw);
-    else body[f.name] = f.kind === "text" || f.kind === "select" ? raw : values[f.name];
-  }
-  return body;
-}
-
-/**
- * Which field an API error message is about, so it can be shown next to that input.
- * Messages name the field (`cost_growth must be ...`, `Invalid request: body.lps ...`).
- * The longest match wins, so `base_cost` isn't mistaken for `cost`.
- */
-export function fieldForMessage(resource: Resource, message: string): string | null {
-  const names = FIELDS[resource].map((f) => f.name).sort((a, b) => b.length - a.length);
-  for (const name of names) {
-    if (new RegExp(`(^|[^a-z_])${name}([^a-z_]|$)`).test(message)) return name;
-  }
-  return null;
+export function template(items: Item[]): Item {
+  return items.length > 0 ? { ...structuredClone(items[0]), id: "" } : { id: "" };
 }

@@ -23,7 +23,18 @@ erDiagram
         datetime2 created_at
         datetime2 updated_at "elapsed time for the next check is measured from here"
     }
+    SAVE_EVENTS {
+        bigint id PK "identity"
+        char12 game "first 12 hex of sha256(save id), never the id"
+        nvarchar30 type "level_up, hired, app_shipped, month, save_rejected..."
+        datetime2 at "server time it was recorded"
+        float day "in-game day"
+        int level "studio level"
+        nvarcharmax data "studio state + event details as JSON (ISJSON = 1)"
+    }
 ```
+
+`save_events` has no foreign key to `saves`: `game` is a one-way hash of the save id, so the table can be read without giving anyone the key to a game.
 
 ## catalog: `definitions`
 
@@ -54,6 +65,21 @@ erDiagram
 | `created_at`, `updated_at` | DATETIME2 | defaults `df_saves_created_at`, `df_saves_updated_at` |
 
 - `0003_v3_saves.sql` drops the Release 1/2 tables (`studios`, `owned_upgrades`, `owned_tiers`, `games`, children first) and creates `saves`. Games from before v3 are not carried over.
+
+## progression: `save_events`
+
+| Column | Type | Constraint |
+|---|---|---|
+| `id` | BIGINT IDENTITY | `pk_save_events` |
+| `game` | CHAR(12) | first 12 hex digits of sha256(save id) |
+| `type` | NVARCHAR(30) | the event type (`docs/spec.md` §6 "Balancing telemetry") |
+| `at` | DATETIME2 | default `df_save_events_at` (`SYSUTCDATETIME()`) |
+| `day` | FLOAT | in-game day |
+| `level` | INT | studio level |
+| `data` | NVARCHAR(MAX) | `ck_save_events_data`: `ISJSON(data) = 1` |
+| | | index `ix_save_events_type_at` on (`type`, `at`) |
+
+- `0004_save_events.sql` (#126) creates it. `app/domain/telemetry.py` makes the rows from each accepted (or rejected) save.
 
 ## What a save holds
 

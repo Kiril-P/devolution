@@ -139,14 +139,20 @@ Kinds: `balance`, `role`, `office`, `upgrade`, `genre`, `topic`, `platform`, `fe
 | | 409 `stale_revision` `{revision, save}`: another tab saved first |
 | | 422 `rejected_save` `{message, problems, revision, save}`: the browser continues from the stored save |
 | | 413 `payload_too_large` above 1 MB |
+| `GET /telemetry/summary?since=<ISO time>` | 200: balancing numbers over the events since then (all without `since`), at most 50 000 rows (`truncated: true` when it hit that) |
+| `GET /telemetry/events?type=&since=&after=<id>&limit=<1-5000>` | 200 `{events, next}`: raw events oldest first; pass `next` as `after` for the next page (`null` on the last) |
 
 `elapsed_seconds` is the server's clock minus the stored `updated_at`; the update runs in one transaction with the row locked. The browser keeps the revision it was given and sends it back; on 409 or 422 it replaces its game with the returned save and says so.
+
+**Balancing telemetry** (#126, for the balance pass #66). The browser sends nothing extra. `app/domain/telemetry.py` compares the stored save with each one progression accepts and writes the differences to `save_events` as events: `level_up`, `office_moved`, `hired` / `let_go` (per role), `upgrade_bought`, `unlock_bought`, `researched`, `achievement`, `contract_delivered`, `app_shipped` (size, genre, topic, model, review, lifetime…), `strike_started` / `strike_ended`, and a `month` snapshot (bank, LOC written, money earned…) once per in-game month. A new game adds `game_started`; a 422 adds `save_rejected` with up to 5 of its problems. Every event also records cash, XP, office, team size, in-game day and level. Rows never hold a save id (the id is the only key to a game): `game` is the first 12 hex digits of its sha256. Events are written after the save, best-effort: if that fails, the response doesn't change and stderr gets one warning naming only the error type.
+
+The two `GET /telemetry/…` endpoints are public and read-only (the rows are anonymous). The summary (`summarize()`) gives, per level and per office reached, the in-game day and real minutes from the start of the game (n, p25, median, p75); how often each upgrade, unlock and research was bought and at what median level and day; hires and lay-offs per role; the strike rate and median strike length; apps by size and by business model (median review and lifetime); the median cash, bank, team, XP, LOC and earnings per in-game month; and the most common rejection rules. For anything else, page through `/telemetry/events` into a notebook or spreadsheet, e.g. `curl "$PROGRESSION_URL/telemetry/events?type=app_shipped&limit=5000"`. Nobody needs access to the database itself.
 
 ## 7. Data model (`docs/data-model.md` must match the real migrations)
 
 **catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql`; later seed migrations (`0006_balance_pass.sql`, …) upsert only the definitions whose defaults changed. All are generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py NNNN_description`, and a test checks that the seed migrations together end at `content.ts`. `0007_level_gates.sql` is the exception: guarded `JSON_MODIFY` updates that only change a value while it still has its earlier default. `0008_desks_remote.sql` (hand-written) turns each office's `cap` into `desks` + `remote` and removes the QA Tester and AI Debugger roles; `tests/test_seed.py` checks the seed migrations together still end at the fixture.
 
-**progression DB:** `saves(id NVARCHAR(36) PK, revision INT ≥ 1, data NVARCHAR(MAX) JSON, created_at, updated_at)`.
+**progression DB:** `saves(id NVARCHAR(36) PK, revision INT ≥ 1, data NVARCHAR(MAX) JSON, created_at, updated_at)`; `save_events(id BIGINT IDENTITY PK, game CHAR(12), type NVARCHAR(30), at DATETIME2, day FLOAT, level INT, data NVARCHAR(MAX) JSON)`, indexed on `(type, at)` (`0004_save_events.sql`, §6 "Balancing telemetry").
 
 Migrations 0003 in both services drop the Release 1/2 tables; old games are not carried over.
 

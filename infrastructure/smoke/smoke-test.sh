@@ -58,9 +58,9 @@ check() {
 
 echo "Smoke test: progression=$PROGRESSION_URL catalog=$CATALOG_URL"
 
-catalog=$(call GET "$CATALOG_URL/catalog" 200)
-check "$catalog" 'len(d["stages"]) == 5 and len(d["tiers"]) > 0 and len(d["upgrades"]) > 0' \
-  "catalog serves 5 stages, tiers and upgrades"
+content=$(call GET "$CATALOG_URL/content" 200)
+check "$content" 'isinstance(d["balance"], dict) and len(d["roles"]) > 0 and len(d["contracts"]) > 0' \
+  "catalog serves the v3 content: balance, roles and contracts"
 
 created=$(call POST "$PROGRESSION_URL/games" 201)
 check "$created" 'd["stage"] == 1 and d["loc"] == 0 and isinstance(d["id"], str)' "new game starts at stage 1 with 0 LoC"

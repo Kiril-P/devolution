@@ -92,7 +92,8 @@ The design and its reasoning are in `docs/game-design-v3.md`. The rules are code
 - **Money:** contracts pay on delivery (×0.7 late, −15% per open bug down to 25%); apps pay continuously (paid apps also take 25% of their lifetime revenue at launch). Salaries are charged when the month index passes `paid_month`. Cash below $0 with staff = strike (team output ×0.25).
 - **Bugs:** bug *i* of *n* appears when progress passes `(i ± jitter)/(n+1)`. A right quiz answer fixes one (every third in a row fixes a bonus one); a wrong one locks that project's quiz for 10 s. QA Automation fixes one bug every `autofixSeconds()`, in the highest-priority project with open bugs.
 - **Randomness** is always `hash(seed, …)` of the save's seed, never `Math.random()`, so a save always plays out the same way.
-- **Balance:** `SIM=1 npx vitest run src/game/balance.sim.test.ts` plays three bot profiles and prints the pacing.
+- **Balance:** `SIM=1 npx vitest run src/game/balance.sim.test.ts` plays three bot profiles and prints the pacing. `src/game/appsVsContracts.test.ts` (always on) keeps an app's lifetime revenue per LOC within range of a same-tier contract's pay: a plain app 0.75-1.5×, one with fitting features above that, the best designed one 2.5-8×.
+- **Features and must-haves:** a feature adds `FIT` appeal (Great +12%, Good +6%, neutral 0, Bad −8%; `apps.ts`, mirrored in `saves.py`). A must-have (`expected_from`) costs `missing_expected` per missing one from that year; the market panel lists it once the feature is released, at most 2 years ahead, for every app or a genre the player owns (`market.ts` `mustHaves`).
 
 **How progression checks a save** (`validate_transition(prev, next, elapsed_seconds, content)`, every rule its own function with a test):
 - **Shape and identity:** types, finite numbers, version 3, same id and seed, `serial` never goes down.

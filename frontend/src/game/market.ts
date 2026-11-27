@@ -1,9 +1,9 @@
 // The market over time (docs/game-design-v3.md §6.3, §8): popularity curves, macro
 // events, seasons, trends, saturation and rivals. Pure functions of the day.
 
-import type { Content, Curve, Genre, MarketEvent, Rival, Save, Topic } from "./model";
+import type { Content, Curve, Feature, Genre, MarketEvent, Rival, Save, Topic } from "./model";
 import { signed } from "./rng";
-import { monthIndex, monthOfYear, yearAt } from "./rules";
+import { isAvailable, monthIndex, monthOfYear, yearAt } from "./rules";
 
 const CURVE_YEARS = [2000, 2005, 2010, 2015, 2020, 2025];
 
@@ -171,4 +171,38 @@ export function competition(
     f *= r.topic === topic ? direct : 1 + (direct - 1) / 2;
   }
   return f;
+}
+
+/** How many years ahead the market panel announces a coming must-have feature. */
+export const MUST_HAVE_NOTICE_YEARS = 2;
+
+export interface MustHave {
+  feature: Feature;
+  /** In force now (apps without it lose `missing_expected`), or still coming. */
+  now: boolean;
+  owned: boolean;
+}
+
+/**
+ * The must-haves worth telling the player about: features that are already out (so they
+ * can be bought in R&D), expected now or within MUST_HAVE_NOTICE_YEARS, for every app or
+ * for a genre the player owns. In force first, then by date.
+ */
+export function mustHaves(c: Content, save: Save, day = save.day): MustHave[] {
+  const year = yearAt(c, day);
+  return c.features
+    .filter(
+      (f) =>
+        f.expected_from !== null &&
+        year >= f.year &&
+        year >= f.expected_from - MUST_HAVE_NOTICE_YEARS &&
+        (f.expected_genres.length === 0 ||
+          f.expected_genres.some((g) => isAvailable(c, save, "genre", g))),
+    )
+    .sort((a, b) => a.expected_from! - b.expected_from!)
+    .map((f) => ({
+      feature: f,
+      now: year >= f.expected_from!,
+      owned: isAvailable(c, save, "feature", f.id),
+    }));
 }

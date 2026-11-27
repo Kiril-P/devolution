@@ -1,7 +1,16 @@
 // Custom apps (docs/game-design-v3.md §6): cost, bugs, appeal, review and the revenue
 // curve. Pure functions; tycoon.ts applies them to the save.
 
-import type { AppSpec, Breakdown, Content, Model, PublishedApp, Save, Tier } from "./model";
+import type {
+  AppSpec,
+  Breakdown,
+  Content,
+  Feature,
+  Model,
+  PublishedApp,
+  Save,
+  Tier,
+} from "./model";
 import {
   competition,
   curveAt,
@@ -100,14 +109,26 @@ export function specProblem(c: Content, save: Save, spec: AppSpec): string | nul
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/**
+ * Appeal a feature adds, by fit. Great and Good pay back more than the code they add
+ * (+3-18%); a neutral feature adds nothing, and the wizard says so. Mirrored in saves.py.
+ */
+export const FIT = { great: 0.12, good: 0.06, neutral: 0, bad: -0.08 } as const;
+export type Fit = keyof typeof FIT;
+
+export function fitOf(c: Content, featureId: string, genre: string, topic: string): Fit | null {
+  const f = c.features.find((x) => x.id === featureId);
+  if (!f) return null;
+  if (f.great.includes(genre) || f.great_topics.includes(topic)) return "great";
+  if (f.bad.includes(genre)) return "bad";
+  if (f.good === "all" || f.good.includes(genre)) return "good";
+  return "neutral";
+}
+
 /** One feature's appeal for this genre and topic. */
 export function featureFit(c: Content, featureId: string, genre: string, topic: string): number {
-  const f = c.features.find((x) => x.id === featureId);
-  if (!f) return 0;
-  if (f.great.includes(genre) || f.great_topics.includes(topic)) return 0.08;
-  if (f.bad.includes(genre)) return -0.08;
-  if (f.good === "all" || f.good.includes(genre)) return 0.04;
-  return 0;
+  const fit = fitOf(c, featureId, genre, topic);
+  return fit ? FIT[fit] : 0;
 }
 
 export function modelFit(c: Content, spec: AppSpec, year: number): number {
@@ -126,6 +147,17 @@ export function synergyOf(c: Content, genre: string, topic: string): number {
 /** Whether the player knows this pair's synergy: published it, or researched the genre. */
 export const synergyKnown = (save: Save, genre: string, topic: string) =>
   save.researched.includes(genre) || save.known_pairs.includes(`${genre}:${topic}`);
+
+/** Must-have features this app leaves out: each costs `missing_expected` (design §6.5). */
+export function missingMustHaves(c: Content, spec: AppSpec, year: number): Feature[] {
+  return c.features.filter(
+    (f) =>
+      f.expected_from !== null &&
+      year >= f.expected_from &&
+      (f.expected_genres.length === 0 || f.expected_genres.includes(spec.genre)) &&
+      !spec.features.includes(f.id),
+  );
+}
 
 export function reachOf(c: Content, spec: AppSpec, year: number): number {
   return spec.platforms.reduce((s, id) => s + platformReach(c, id, year, spec.genre), 0);
@@ -155,15 +187,7 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
     Boolean(g?.mobile) &&
     year >= b.mobile_from &&
     !spec.platforms.some((id) => c.platforms.find((p) => p.id === id)?.mobile);
-  let expected = 1;
-  for (const f of c.features)
-    if (
-      f.expected_from !== null &&
-      year >= f.expected_from &&
-      (f.expected_genres.length === 0 || f.expected_genres.includes(spec.genre)) &&
-      !spec.features.includes(f.id)
-    )
-      expected *= b.missing_expected;
+  const expected = Math.pow(b.missing_expected, missingMustHaves(c, spec, year).length);
   let sequel = 1;
   if (spec.sequel_of) {
     const orig = save.apps.find((a) => a.id === spec.sequel_of);

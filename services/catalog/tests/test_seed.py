@@ -1,6 +1,8 @@
 """The committed seed migration matches the fixture and the generator."""
 
+import copy
 import importlib.util
+import re
 from pathlib import Path
 
 from app.domain.migrations import split_batches
@@ -17,13 +19,25 @@ def load_generator():
     return module
 
 
-def test_committed_seed_is_up_to_date():
-    # Only true until 0004 is merged. After that, never regenerate or edit 0004 (AGENTS.md):
-    # when the defaults change, delete this test and add a new numbered migration instead.
-    gen = load_generator()
-    assert SEED.read_text(encoding="utf-8") == gen.build_sql(load_fixture()), (
-        "Run scripts/gen_seed.py and commit migrations/0004_v3_seed.sql."
-    )
+ROI = ROOT / "migrations" / "0005_app_roi.sql"
+OLD_ROI = {"small": 0.8, "medium": 1, "large": 1.3}
+
+
+def test_0004_and_0005_give_the_fixture():
+    """0004 is merged and never changes (AGENTS.md); later default changes are new
+    migrations. 0004 is the fixture with the old app ROI, and 0005 sets the current one."""
+    content = load_fixture()
+    old = copy.deepcopy(content)
+    for size, roi in OLD_ROI.items():
+        old["balance"]["apps"][size]["roi"] = roi
+    assert SEED.read_text(encoding="utf-8") == load_generator().build_sql(old)
+    sql = ROI.read_text(encoding="utf-8")
+    sets = dict(re.findall(r"'\$\.apps\.(\w+)\.roi', ([\d.]+)\)", sql))
+    guards = dict(re.findall(r"'\$\.apps\.(\w+)\.roi'\) = N'([\d.]+)'", sql))
+    assert {k: float(v) for k, v in sets.items()} == {
+        size: content["balance"]["apps"][size]["roi"] for size in OLD_ROI
+    }
+    assert {k: float(v) for k, v in guards.items()} == OLD_ROI
 
 
 def test_seed_has_one_insert_per_definition_and_one_batch_per_kind():

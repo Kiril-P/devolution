@@ -93,6 +93,7 @@ describe("production", () => {
     expect(p.roles[0].salaryPerMonth).toBe(400);
     expect(p.roles[0].valuePerMonth).toBeCloseTo(worth);
     expect(p.money.valuePerMonth).toBeCloseTo(worth);
+    expect(p.roles[0].netPerMonth).toBeCloseTo(worth - 400);
     expect(p.money.salariesPerMonth).toBe(400);
   });
 

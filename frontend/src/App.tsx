@@ -6,6 +6,7 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, Dialog, MovingDay } from "./app/overlays";
+import { spaceAction } from "./app/keys";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { AppWizard } from "./components/AppWizard";
@@ -80,7 +81,7 @@ export default function App() {
   const flash = useFlashes(content, save);
   const [dropEvery] = useState(() => dropInOverride(window.location.search));
   const professor = useProfessor(state, Boolean(transition || quiz), { everyMs: dropEvery });
-  const nextLine = professor?.talking ? professor.next : undefined;
+  const talking = Boolean(professor?.talking);
 
   const { onClick } = fx;
   const writeCode = useCallback(() => {
@@ -94,26 +95,30 @@ export default function App() {
 
   // Space writes code and P pauses, wherever focus is, except while typing or in a
   // dialog. Caught in the capture phase so Space never also "clicks" the last button
-  // you used (Chrome clicks a focused button on Space's keyup).
+  // you used (Chrome clicks a focused button on Space's keyup). During the bug quiz and
+  // while Borja talks, Space does nothing at all (see spaceAction).
   useEffect(() => {
     const typing = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       return Boolean(t?.closest?.("input, textarea, select, [contenteditable], dialog"));
     };
+    const space = (e: KeyboardEvent) =>
+      spaceAction({ typing: typing(e), quiz: Boolean(quiz), cutscene: talking });
     const onDown = (e: KeyboardEvent) => {
-      if (quiz || typing(e)) return;
       if (e.code === "Space") {
+        const what = space(e);
+        if (what === "pass") return;
         e.preventDefault();
-        if (e.repeat) return;
-        if (nextLine) nextLine();
-        else writeCode();
+        if (what === "write" && !e.repeat) writeCode();
+      } else if (quiz || typing(e)) {
+        return;
       } else if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         act((c, s) => T.setPaused(c, s, !s.paused));
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !quiz && !typing(e)) e.preventDefault();
+      if (e.code === "Space" && space(e) !== "pass") e.preventDefault();
     };
     window.addEventListener("keydown", onDown, true);
     window.addEventListener("keyup", onUp, true);
@@ -121,7 +126,7 @@ export default function App() {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
     };
-  }, [writeCode, quiz, nextLine, act]);
+  }, [writeCode, quiz, talking, act]);
 
   // A sound for every headline.
   const headline = save?.news[0];

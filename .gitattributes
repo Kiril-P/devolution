@@ -1,0 +1,4 @@
+# Generated test data and seed (see each folder's README or script): folded in PR diffs.
+services/*/tests/fixtures/*.json linguist-generated=true
+services/progression/app/domain/default_content.json linguist-generated=true
+services/catalog/migrations/0004_v3_seed.sql linguist-generated=true

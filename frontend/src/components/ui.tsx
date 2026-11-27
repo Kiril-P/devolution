@@ -10,7 +10,7 @@ export function Meter(props: {
   tone?: "loc" | "money" | "bad" | "xp";
   label?: string;
 }) {
-  const pct = props.max > 0 ? Math.min(100, Math.max(0, (props.value / props.max) * 100)) : 0;
+  const pct = meterPercent(props.value, props.max);
   return (
     <span
       className={`meter meter--${props.tone ?? "loc"}`}
@@ -23,6 +23,14 @@ export function Meter(props: {
       <span className="meter__fill" style={{ width: `${pct}%` }} />
     </span>
   );
+}
+
+/** How full a meter is drawn, 0..100. Short of the max it stops at 99%, so a bar never
+    looks finished while there is still something left (1,280 of 1,290 LOC). */
+export function meterPercent(value: number, max: number): number {
+  if (!(max > 0)) return 0;
+  if (value >= max) return 100;
+  return Math.min(99, Math.max(0, Math.floor((value / max) * 100)));
 }
 
 export function Section(props: { title: string; note?: ReactNode; children: ReactNode }) {
@@ -44,6 +52,16 @@ export function Empty({ children }: { children: ReactNode }) {
 export const money = formatMoney;
 export const loc = (n: number) => `${formatNumber(n)} LOC`;
 
+/** Exact below a million, where a cut-off "1.2K / 1.2K" would hide the last lines. */
+const exact = (n: number) =>
+  n < 1_000_000 ? Math.floor(n).toLocaleString("en-US") : formatNumber(n);
+
+/** A project's code so far: "1,250 / 1,290 LOC · 40 to go". */
+export function locProgress(done: number, total: number): string {
+  const left = Math.ceil(Math.max(0, total - done) - 1e-9);
+  return `${exact(Math.min(done, total))} / ${exact(total)} LOC${left > 0 ? ` · ${exact(left)} to go` : ""}`;
+}
+
 /** "×1.25" with a colour for good/bad. */
 export function Mult({ value }: { value: number }) {
   const cls = value > 1.001 ? "good" : value < 0.999 ? "bad" : "muted";
@@ -58,13 +76,23 @@ export function realTime(seconds: number): string {
   return `${(seconds / 3600).toFixed(1)} h`;
 }
 
-/** In-game days as "3 weeks" / "5 months" / "2.5 years". */
+/** In-game days as "1 day" / "3 weeks" / "5 months" / "2.5 years". Each unit hands over
+    to the next where both round to the same length, so a countdown never jumps up (45
+    days is "6 weeks" everywhere, not "2 months" on the offer and "6 weeks" once taken). */
 export function gameTime(c: Content, days: number): string {
   const m = days / c.balance.days_per_month;
-  if (days < 14) return `${Math.max(1, Math.round(days))} days`;
-  if (m < 1.5) return `${Math.round(days / 7)} weeks`;
-  if (m < 24) return `${Math.round(m)} months`;
+  if (days < 13.5) {
+    const n = Math.max(1, Math.round(days));
+    return `${n} day${n === 1 ? "" : "s"}`;
+  }
+  if (days < 7 * 8.5) return `${Math.round(days / 7)} weeks`;
+  if (m < 23.5) return `${Math.max(2, Math.round(m))} months`;
   return `${(m / 12).toFixed(1)} years`;
+}
+
+/** In-game days with the real time they take: "6 weeks (≈ 2 min)". */
+export function gameAndRealTime(c: Content, days: number): string {
+  return `${gameTime(c, days)} (≈ ${realTime(Math.max(0, days) * c.balance.seconds_per_day)})`;
 }
 
 export const nameOf = (items: { id: string; name: string }[], id: string) =>

@@ -2,7 +2,7 @@ import type { Content, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { levelOf, rateAt } from "../game/rules";
 import { tip } from "./Tooltip";
-import { Empty, gameTime, loc, money, realTime } from "./ui";
+import { Empty, gameAndRealTime, gameTime, loc, money, realTime } from "./ui";
 
 /** The job board (design §5): fixed payout, a LOC target, bugs to clear. */
 export function Contracts(props: {
@@ -54,7 +54,14 @@ export function Contracts(props: {
                   {loc(o.loc)}
                 </span>
                 <span className="bad">🐞 {o.bugs}</span>
-                <span className="muted" {...tip("Deadline", "Late delivery pays 70%.")}>
+                <span
+                  className="muted"
+                  {...tip(
+                    "Deadline",
+                    `Due ${gameAndRealTime(c, o.deadline_days)} after you take it.`,
+                    "Late delivery pays 70%.",
+                  )}
+                >
                   {gameTime(c, o.deadline_days)}
                 </span>
                 <span className="money offer__pay">{money(o.payout)}</span>

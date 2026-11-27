@@ -272,18 +272,22 @@ def contracts_mult_upper(c: dict, y0: float, y1: float) -> float:
     return m
 
 
+# Appeal a feature adds, by fit (apps.ts `FIT`).
+FIT = {"great": 0.12, "good": 0.06, "neutral": 0.0, "bad": -0.08}
+
+
 def feature_fit(c: dict, fid: str, genre: str, topic: str) -> float:
     """One feature's appeal for this genre and topic (apps.ts `featureFit`)."""
     f = _find(c["features"], fid)
     if f is None:
         return 0
     if genre in f["great"] or topic in f["great_topics"]:
-        return 0.08
+        return FIT["great"]
     if genre in f["bad"]:
-        return -0.08
+        return FIT["bad"]
     if f["good"] == "all" or genre in f["good"]:
-        return 0.04
-    return 0
+        return FIT["good"]
+    return FIT["neutral"]
 
 
 def model_fit(c: dict, spec: dict, year: float) -> float:

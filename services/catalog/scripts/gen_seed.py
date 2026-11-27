@@ -1,7 +1,7 @@
 """Write catalog's seed migrations from the default content exported by the frontend.
 
     cd frontend && node scripts/export-content.ts ../services/catalog/tests/fixtures/content.json
-    cd services/catalog && .venv/bin/python scripts/gen_seed.py 0005_balance_pass
+    cd services/catalog && .venv/bin/python scripts/gen_seed.py 0006_balance_pass
 
 0004_v3_seed.sql (the first seed, `build_sql`) is merged and is never regenerated. When the
 defaults change, this script reads every seed migration already in migrations/ (0004 and
@@ -103,12 +103,31 @@ def build_sql(content: dict) -> str:
     return "".join(parts)
 
 
+# A hand-written guarded change to one value (0005_app_roi.sql): JSON_MODIFY on one row,
+# only while that value still has its old default.
+MODIFY_VALUE = re.compile(
+    r"SET data = JSON_MODIFY\(data, '\$\.([\w.]+)', (-?[\d.]+)\).*?"
+    r"WHERE kind = N'([^']*)' AND id = N'([^']*)' "
+    r"AND JSON_VALUE\(data, '\$\.\1'\) = N'(-?[\d.]+)';",
+    re.S,
+)
+
+
 def seeded_rows(sql_files: list[str]) -> dict[tuple[str, str], tuple[dict, int]]:
     """{(kind, id): (data, display_order)} after running these seed migrations in order."""
     out: dict[tuple[str, str], tuple[dict, int]] = {}
     for sql in sql_files:
         for kind, row_id, data, order in INSERT_ROW.findall(sql):
             out[(kind, row_id)] = (json.loads(data.replace("''", "'")), int(order))
+        for path, value, kind, row_id, old in MODIFY_VALUE.findall(sql):
+            if (kind, row_id) not in out:
+                continue
+            *parents, key = path.split(".")
+            node = out[(kind, row_id)][0]
+            for name in parents:
+                node = node[name]
+            if node.get(key) == float(old):
+                node[key] = float(value)
     return out
 
 

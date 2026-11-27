@@ -38,8 +38,9 @@ erDiagram
 
 - `0003_v3_definitions.sql` drops the Release 1 tables (`upgrades`, `tiers`, `stages`) and creates `definitions`.
 - `0004_v3_seed.sql` inserts the 249 default rows.
-- `0005_balance_pass.sql` upserts the 47 definitions the first balance pass changed or added (4 roles, the Tech Campus, 36 training upgrades, 6 click upgrades): each row is updated if it exists, inserted if not. Other rows are not touched.
-- Both are generated: `node frontend/scripts/export-content.ts services/catalog/tests/fixtures/content.json`, then `python services/catalog/scripts/gen_seed.py NNNN_description` writes the next migration with only the rows that differ from the earlier seeds.
+- `0005_app_roi.sql` sets app ROI to 1.3 / 1.6 / 1.9 in the balance row, only where a value still has the old default (written by hand).
+- `0006_balance_pass.sql` upserts the 47 definitions the first balance pass changed or added (4 roles, the Tech Campus, 36 training upgrades, 6 click upgrades): each row is updated if it exists, inserted if not. Other rows are not touched.
+- 0004 and 0006 are generated: `node frontend/scripts/export-content.ts services/catalog/tests/fixtures/content.json`, then `python services/catalog/scripts/gen_seed.py NNNN_description` writes the next migration with only the rows that differ from the earlier seeds.
 
 ## progression: `saves`
 

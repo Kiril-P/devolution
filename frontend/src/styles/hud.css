@@ -57,7 +57,10 @@
 }
 
 .hud__rate {
+  display: flex;
+  flex-direction: column;
   font-size: var(--t-body);
+  line-height: 1.1;
 }
 
 .bump {

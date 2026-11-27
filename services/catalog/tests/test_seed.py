@@ -1,6 +1,8 @@
 """The committed seed migrations end at the fixture, and the generator writes them."""
 
+import copy
 import importlib.util
+import re
 from pathlib import Path
 
 from app.domain.migrations import split_batches
@@ -17,13 +19,41 @@ def load_generator():
     return module
 
 
+ROI = ROOT / "migrations" / "0005_app_roi.sql"
+OLD_ROI = {"small": 0.8, "medium": 1, "large": 1.3}
+
+
 def test_seed_migrations_end_at_the_fixture():
-    # 0004 inserts the first defaults; each later seed migration upserts what changed.
+    # 0004 inserts the first defaults; each later seed migration changes what changed.
     gen = load_generator()
     want = {(k, i): (d, o) for k, i, d, o in gen.rows(load_fixture())}
     assert gen.seeded_rows(gen.seed_files()) == want, (
         "The defaults changed: run scripts/gen_seed.py NNNN_description (the next number)."
     )
+
+
+def test_0005_only_changes_the_old_roi_defaults():
+    content = load_fixture()
+    sql = ROI.read_text(encoding="utf-8")
+    sets = dict(re.findall(r"'\$\.apps\.(\w+)\.roi', ([\d.]+)\)", sql))
+    guards = dict(re.findall(r"'\$\.apps\.(\w+)\.roi'\) = N'([\d.]+)'", sql))
+    assert {k: float(v) for k, v in sets.items()} == {
+        size: content["balance"]["apps"][size]["roi"] for size in OLD_ROI
+    }
+    assert {k: float(v) for k, v in guards.items()} == OLD_ROI
+
+
+def test_guarded_change_keeps_an_edited_value():
+    gen = load_generator()
+    content = load_fixture()
+    old = copy.deepcopy(content)
+    for size, roi in OLD_ROI.items():
+        old["balance"]["apps"][size]["roi"] = roi
+    old["balance"]["apps"]["small"]["roi"] = 2.5  # a designer's edit
+    rows = gen.seeded_rows([gen.build_sql(old), ROI.read_text(encoding="utf-8")])
+    apps = rows[("balance", "default")][0]["apps"]
+    assert apps["small"]["roi"] == 2.5
+    assert apps["medium"]["roi"] == content["balance"]["apps"]["medium"]["roi"]
 
 
 def test_upsert_writes_only_changed_and_new_rows():

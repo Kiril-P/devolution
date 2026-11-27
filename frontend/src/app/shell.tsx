@@ -2,79 +2,31 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useMuted } from "../audio";
 import { Icon } from "../components/Icon";
-import { Jobs } from "../components/Jobs";
-import { Roster } from "../components/Roster";
-import { Settings, Stats } from "../components/Stats";
-import { Upgrades } from "../components/Upgrades";
-import type { Catalog, GameState } from "../game/types";
-import type { Game } from "../game/useGame";
 
 // The desktop around the scene: windows, tabs, the taskbar and its tray.
 
-export type Tab = "jobs" | "roster" | "upgrades" | "stats" | "settings";
+export type Tab =
+  | "jobs"
+  | "apps"
+  | "portfolio"
+  | "roster"
+  | "upgrades"
+  | "market"
+  | "news"
+  | "stats"
+  | "settings";
 
 export const TABS: { id: Tab; label: string; file: string }[] = [
-  { id: "jobs", label: "Jobs", file: "JOBS.EXE" },
-  { id: "roster", label: "Roster", file: "ROSTER.EXE" },
+  { id: "jobs", label: "Contracts", file: "CONTRACTS.EXE" },
+  { id: "apps", label: "New App", file: "APPMAKER.EXE" },
+  { id: "portfolio", label: "Apps", file: "PORTFOLIO.XLS" },
+  { id: "roster", label: "Team", file: "TEAM.EXE" },
   { id: "upgrades", label: "Upgrades", file: "UPGRADES.EXE" },
+  { id: "market", label: "Market", file: "MARKET.EXE" },
+  { id: "news", label: "News", file: "NEWS.TXT" },
   { id: "stats", label: "Stats", file: "STATS.TXT" },
   { id: "settings", label: "Settings", file: "CONTROL.PNL" },
 ];
-
-export function TabBody(props: {
-  tab: Tab;
-  catalog: Catalog;
-  state: GameState;
-  game: Game;
-  engine: "local" | "http";
-  onHire(id: string): void;
-  onBuy(id: string): void;
-  onPitch(offerId: string): void;
-  onReview(jobId: string): void;
-  onPostcard?: () => void;
-  onReset?: () => void;
-}) {
-  const { tab, catalog, state, game } = props;
-  if (tab === "jobs")
-    return (
-      <Jobs
-        state={state}
-        live={game.live}
-        busy={game.busy}
-        onTake={(id) => void game.acceptContract(id)}
-        onPitch={props.onPitch}
-        onDrop={(id) => void game.dropContract(id)}
-        onFocus={(id) => void game.focusJob(id)}
-        onReview={props.onReview}
-        onAutopilot={(on) => void game.setAutopilot(on)}
-      />
-    );
-  if (tab === "roster")
-    return (
-      <Roster
-        catalog={catalog}
-        state={state}
-        live={game.live}
-        busy={game.busy}
-        catalogOffline={game.catalogOffline}
-        onHire={props.onHire}
-        onLayOff={(id) => void game.layOff(id)}
-      />
-    );
-  if (tab === "upgrades")
-    return (
-      <Upgrades
-        catalog={catalog}
-        state={state}
-        live={game.live}
-        busy={game.busy}
-        catalogOffline={game.catalogOffline}
-        onBuy={props.onBuy}
-      />
-    );
-  if (tab === "stats") return <Stats state={state} />;
-  return <Settings engine={props.engine} onReset={props.onReset} onPostcard={props.onPostcard} />;
-}
 
 export function Window(props: {
   title: string;
@@ -110,11 +62,6 @@ export function Window(props: {
   );
 }
 
-/** The tabs this game has: Jobs only in contracts mode. */
-export function tabsFor(state: GameState) {
-  return TABS.filter((t) => t.id !== "jobs" || state.studio);
-}
-
 export function Tabs(props: { tab: Tab; onTab(t: Tab): void; tabs?: typeof TABS }) {
   const { tab, onTab } = props;
   return (
@@ -137,25 +84,33 @@ export function Tabs(props: { tab: Tab; onTab(t: Tab): void; tabs?: typeof TABS 
 
 export const TAB_ICONS: Record<Tab, string> = {
   jobs: "desk",
+  apps: "tech",
+  portfolio: "cash",
   roster: "roster",
   upgrades: "upgrades",
+  market: "rate",
+  news: "management",
   stats: "stats",
   settings: "settings",
 };
 
+export const MAIN_TABS: Tab[] = ["jobs", "apps", "portfolio", "roster", "upgrades", "market"];
+const TRAY_TABS: Tab[] = ["news", "stats", "settings"];
+
 export function Taskbar(props: {
   tab: Tab | null;
   onTab(t: Tab | null): void;
-  permit: boolean;
-  /** The next stage is affordable: the Build button lights up. */
+  /** The next office is affordable: the Build button lights up. */
   canBuild: boolean;
-  onPermit(): void;
+  onBuild(): void;
   stage: number;
   stageName: string;
-  tabs?: typeof TABS;
+  /** Small badges on tabs, e.g. open bugs or new offers. */
+  badges?: Partial<Record<Tab, number>>;
   children: ReactNode;
 }) {
   const clock = useClock();
+  const tabs = TABS.filter((t) => MAIN_TABS.includes(t.id));
   return (
     <nav className="taskbar" aria-label="Windows">
       <span className="taskbar__logo" aria-hidden="true">
@@ -163,7 +118,7 @@ export function Taskbar(props: {
         DEVOLUTION
       </span>
       <span className="taskbar__items">
-        {(props.tabs ?? TABS).map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -173,13 +128,15 @@ export function Taskbar(props: {
           >
             <Icon name={TAB_ICONS[t.id]} />
             {t.label}
+            {props.badges?.[t.id] ? (
+              <span className="taskbar__badge">{props.badges[t.id]}</span>
+            ) : null}
           </button>
         ))}
         <button
           type="button"
-          className={`taskbar__item taskbar__item--build${props.permit ? " taskbar__item--on" : ""}${props.canBuild ? " taskbar__item--ready" : ""}`}
-          aria-pressed={props.permit}
-          onClick={props.onPermit}
+          className={`taskbar__item taskbar__item--build${props.canBuild ? " taskbar__item--ready" : ""}`}
+          onClick={props.onBuild}
         >
           <Icon name={`stage-${Math.min(5, props.stage + 1)}`} />
           Build
@@ -187,6 +144,19 @@ export function Taskbar(props: {
       </span>
       <span className="taskbar__key">{props.children}</span>
       <span className="taskbar__tray" title={props.stageName}>
+        {TRAY_TABS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={`taskbar__mute${props.tab === id ? " taskbar__mute--on" : ""}`}
+            onClick={() => props.onTab(props.tab === id ? null : id)}
+            aria-pressed={props.tab === id}
+            aria-label={TABS.find((t) => t.id === id)!.label}
+            title={TABS.find((t) => t.id === id)!.label}
+          >
+            <Icon name={TAB_ICONS[id]} />
+          </button>
+        ))}
         <Icon name={`stage-${props.stage}`} />
         <span className="taskbar__where">{props.stageName}</span>
         <time className="taskbar__clock">{clock}</time>

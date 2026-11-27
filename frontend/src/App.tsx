@@ -5,164 +5,283 @@ import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
-import { Coins, Confetti, MovingDay, WhileAway } from "./app/overlays";
+import { Coins, Confetti, MovingDay } from "./app/overlays";
 import { dropInOverride, useProfessor } from "./app/professor";
-import { useShipments } from "./app/shipments";
-import { TABS, TabBody, Tabs, Taskbar, Window, tabsFor, type Tab } from "./app/shell";
-import { CodeReview } from "./components/CodeReview";
+import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
+import { AppWizard } from "./components/AppWizard";
+import { BugQuiz } from "./components/BugQuiz";
+import { Contracts } from "./components/Contracts";
 import { Header } from "./components/Header";
-import { Pitch } from "./components/Pitch";
-import { PermitCard, StagePath } from "./components/Progress";
-import { RowArrows } from "./components/RowArrows";
+import { Market } from "./components/Market";
+import { Portfolio } from "./components/Portfolio";
+import { Projects } from "./components/Projects";
+import { nextStep } from "./app/steps";
+import { useFlashes } from "./app/flashes";
+import { NewsLog, Settings, Stats } from "./components/Stats";
+import { Team } from "./components/Team";
 import { TooltipLayer } from "./components/Tooltip";
+import { UpgradesTab } from "./components/UpgradesTab";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
-import { PIZZA_MS, PIZZA_MULT, RUSH_PAY, type JobView, type OfferView } from "./game/studio";
-import { useGame, type Game } from "./game/useGame";
+import type { AppSpec, UpgradeCategory } from "./game/model";
+import { dateLabel, nextOffice, officeBlock } from "./game/rules";
+import { sceneCatalog, sceneKey, sceneState } from "./game/sceneState";
+import * as T from "./game/tycoon";
+import { useTycoon } from "./game/useTycoon";
 import { savePostcard } from "./scene/postcard";
 import { propRects } from "./scene/props";
 import { Scene } from "./scene/Scene";
 
+type CompactTab = Tab | "projects";
+
 export default function App() {
-  // public/config.js picks the engine: the services, or the rules in the browser.
+  // public/config.js picks the engine: the services, or the browser only.
   const api = useMemo(() => createGameApi(getConfig()), []);
-  const game = useGame(api);
-  const { catalog, state } = game;
-  const [tab, setTab] = useState<Tab | null>("jobs");
-  const [pitch, setPitch] = useState<OfferView | null>(null);
-  const jobRef = useRef<HTMLButtonElement>(null);
-  const [permit, setPermit] = useState(false);
+  const game = useTycoon(api);
+  const { content, save, derived, act } = game;
+  const [tab, setTab] = useState<CompactTab | null>("jobs");
+  const [upgradeTab, setUpgradeTab] = useState<UpgradeCategory>("rnd");
+  const [wizardSpec, setWizardSpec] = useState<{ spec: AppSpec; n: number } | null>(null);
+  const [quiz, setQuiz] = useState<string | null>(null);
+  const quizCount = useRef(0);
   const cashRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport();
   const compact = viewport.w <= COMPACT_MAX;
-  const purchases = usePurchases(game);
+  const purchases = usePurchases();
+
+  // The room only re-renders when something visible in it changes.
+  const key = save ? sceneKey(save) : "";
+  const catalog = useMemo(() => (content ? sceneCatalog(content) : null), [content]);
+  const state = useMemo(
+    () => (content && save ? sceneState(content, save) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [content, key],
+  );
   const milestone = useMilestones(state, catalog);
   const transition = useStageTransition(state, catalog);
   useSoundtrack(state?.stage ?? null, state?.quiet_quitting ?? false, milestone);
 
-  // Recomputed only when the stage, the props in the room, the window or the dock change,
-  // not on every click flush, so the scene can skip renders.
-  const dockOpen = tab !== null;
   const stage = state?.stage ?? null;
   const rectsKey = state ? JSON.stringify(propRects(state)) : "";
+  const sideOpen = tab !== null && tab !== "projects";
   const camera = useMemo(() => {
     if (stage === null) return null;
     if (compact) return compactCamera(viewport.w);
-    return desktopCamera(viewport, stage, dockOpen, JSON.parse(rectsKey));
-  }, [stage, rectsKey, compact, viewport, dockOpen]);
+    return desktopCamera(viewport, stage, sideOpen, JSON.parse(rectsKey));
+  }, [stage, rectsKey, compact, viewport, sideOpen]);
 
-  const fx = useClickEffects(state, camera, viewRef, cashRef);
-  const ship = useShipments(state, jobRef, cashRef);
-  // A sound and a word when an event shows up, so it isn't missed.
-  const event = state?.studio?.event ?? null;
-  const eventId = event?.id;
-  const eventKind = event?.kind;
-  const { show } = ship;
-  useEffect(() => {
-    if (!eventId) return;
-    if (eventKind === "rush") audio.play("ring");
-    else if (eventKind === "pizza") audio.play("buy");
-    else {
-      audio.play("bounce");
-      show(
-        eventKind === "coffee"
-          ? { tone: "bad", title: "Coffee machine broke", text: "Half speed until you fix it." }
-          : { tone: "bad", title: "Prod is down!", text: "Squash the bugs before they spread." },
-      );
-    }
-  }, [eventId, eventKind, show]);
-  const { claimEvent: apiClaim } = game;
-  const claimEvent = useCallback(
-    (id: string, part?: number) => {
-      const before = event;
-      void apiClaim(id, part).then((ok) => {
-        if (!ok || !before) return;
-        if (before.kind === "coffee") {
-          if ((before.taps ?? 1) <= 1) {
-            audio.play("recover");
-            show({ tone: "good", title: "Coffee's back", text: "Full speed again." });
-          } else audio.play("click", { mech: true });
-          return;
-        }
-        if (before.kind === "outage") {
-          audio.play("coin", { volume: 0.8 });
-          if ((before.crawling?.length ?? 1) <= 1)
-            show({ tone: "great", title: "Prod is back up", text: "Every bug squashed. ★+1" });
-          return;
-        }
-        audio.play("milestone");
-        show(
-          before.kind === "pizza"
-            ? {
-                tone: "great",
-                title: "Pizza Friday!",
-                text: `Everyone writes ${PIZZA_MULT}× code for ${PIZZA_MS / 1000} s.`,
-              }
-            : {
-                tone: "info",
-                title: "Rush job!",
-                text: `${RUSH_PAY}× pay on the board, 30 s to take it.`,
-              },
-        );
-        if (before.kind === "rush") setTab("jobs");
-      });
-    },
-    [apiClaim, event, show],
-  );
-  const [review, setReview] = useState<JobView | null>(null);
-  // He waits until moving day and any minigame are over.
+  const fx = useClickEffects(state, camera, cashRef);
+  const flash = useFlashes(content, save);
   const [dropEvery] = useState(() => dropInOverride(window.location.search));
-  const professor = useProfessor(state, Boolean(transition || pitch || review || game.away), {
-    everyMs: dropEvery,
-  });
-  // While he talks (not while he walks out), Space moves him on to his next line.
+  const professor = useProfessor(state, Boolean(transition || quiz), { everyMs: dropEvery });
   const nextLine = professor?.talking ? professor.next : undefined;
-  const { onClick } = fx;
-  const { writeCode: countClick } = game;
-  // Contracts mode: clicking with no job on banks code but earns nothing. Say so, once.
-  const idleClicks = useRef(0);
-  const noJob = Boolean(state?.studio && !state.studio.job);
-  const writeCode = useCallback(() => {
-    countClick();
-    onClick();
-    if (noJob && ++idleClicks.current === 15)
-      show({
-        tone: "info",
-        title: "No job on",
-        text: "This code is banked for upgrades. Only shipped jobs pay: take one in Jobs.",
-      });
-  }, [countClick, onClick, noJob, show]);
 
-  const selectTab = useCallback((t: Tab | null) => {
+  const { onClick } = fx;
+  const writeCode = useCallback(() => {
+    if (act((c, s) => T.writeCode(c, s, 1))) onClick();
+  }, [act, onClick]);
+
+  const selectTab = useCallback((t: CompactTab | null) => {
     audio.play("tick");
     setTab(t);
   }, []);
 
-  // Space writes code unless a control has focus or a dialog is open.
-  const awayOpen = game.away !== null;
+  // Space writes code and P pauses, wherever focus is, except while typing or in a
+  // dialog. Caught in the capture phase so Space never also "clicks" the last button
+  // you used (Chrome clicks a focused button on Space's keyup).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || pitch || review || awayOpen) return;
-      const t = e.target as HTMLElement;
-      if (t.closest("button, input, textarea, select, summary")) return;
-      e.preventDefault();
-      if (nextLine) nextLine();
-      else writeCode();
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return Boolean(t?.closest?.("input, textarea, select, [contenteditable], dialog"));
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [writeCode, pitch, review, awayOpen, nextLine]);
+    const onDown = (e: KeyboardEvent) => {
+      if (quiz || typing(e)) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (nextLine) nextLine();
+        else writeCode();
+      } else if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        act((c, s) => T.setPaused(c, s, !s.paused));
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !quiz && !typing(e)) e.preventDefault();
+    };
+    window.addEventListener("keydown", onDown, true);
+    window.addEventListener("keyup", onUp, true);
+    return () => {
+      window.removeEventListener("keydown", onDown, true);
+      window.removeEventListener("keyup", onUp, true);
+    };
+  }, [writeCode, quiz, nextLine, act]);
 
-  if (!catalog || !state || !camera) return <Connecting game={game} />;
+  // A sound for every headline.
+  const headline = save?.news[0];
+  const headlineKey = headline ? `${headline.day}:${headline.text}` : "";
+  const firstHeadline = useRef(headlineKey);
+  useEffect(() => {
+    if (!headline || headlineKey === firstHeadline.current) return;
+    firstHeadline.current = headlineKey;
+    audio.play(
+      headline.tone === "bad" ? "bounce" : headline.tone === "great" ? "milestone" : "tick",
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headlineKey]);
 
-  const stageName = catalog.stages.find((s) => s.number === state.stage)?.name ?? "";
-  const tabs = tabsFor(state);
-  // Jobs only exists in contracts mode; anywhere else it falls back to the roster.
-  const known = (t: Tab | null) => (t && tabs.some((x) => x.id === t) ? t : t && "roster");
-  const activeTab = compact ? (known(tab) ?? tabs[0].id) : known(tab);
-  const nextStage = catalog.stages.find((s) => s.number === state.stage + 1);
-  const canBuild = Boolean(nextStage && state.cash >= nextStage.cost);
+  if (game.status !== "ready" || !content || !save || !derived || !state || !catalog || !camera)
+    return <Connecting status={game.status} onRetry={game.retry} />;
+
+  const office = content.offices.find((o) => o.number === save.office);
+  const step = nextStep(content, save, derived);
+  const stageName = office?.name ?? "";
+  const next = nextOffice(content, save);
+  const canBuild = Boolean(next && !officeBlock(content, save) && save.cash >= next.cost);
+  const quizProject = quiz ? save.projects.find((p) => p.id === quiz) : undefined;
+  const badges: Partial<Record<Tab, number>> = { jobs: save.offers.length };
+
+  const openUpgrades = (t: UpgradeCategory) => {
+    setUpgradeTab(t);
+    selectTab("upgrades");
+  };
+  const ship = (id: string, el: HTMLElement | null) => {
+    const kind = save.projects.find((p) => p.id === id)?.kind;
+    const before = save.cash;
+    if (!act((c, s) => T.ship(c, s, id))) return;
+    audio.play(kind === "app" ? "milestone" : "coin");
+    if (kind === "contract" || save.cash !== before) fx.coin(el?.getBoundingClientRect());
+  };
+
+  const projects = (
+    <Projects
+      content={content}
+      save={save}
+      derived={derived}
+      onFocus={(id) => act((c, s) => T.setFocus(c, s, id))}
+      onBank={(id) => act((c, s) => T.pourBank(c, s, id))}
+      onFight={(id) => {
+        quizCount.current++;
+        setQuiz(id);
+      }}
+      onShip={ship}
+      onCancel={(id) => act((c, s) => T.cancelProject(c, s, id))}
+      onOpen={(t) => selectTab(t)}
+      step={step}
+    />
+  );
+
+  const body = (t: CompactTab) => {
+    switch (t) {
+      case "projects":
+        return projects;
+      case "jobs":
+        return (
+          <Contracts
+            content={content}
+            save={save}
+            derived={derived}
+            onAccept={(id) => {
+              if (!act((c, s) => T.acceptOffer(c, s, id))) return;
+              audio.play("buy");
+              // On a phone the project is on another tab: go there.
+              if (compact) setTab("projects");
+            }}
+          />
+        );
+      case "apps":
+        return (
+          <AppWizard
+            key={wizardSpec?.n ?? 0}
+            content={content}
+            save={save}
+            derived={derived}
+            initial={wizardSpec?.spec}
+            onStart={(spec, name) => {
+              const ok = act((c, s) => T.startApp(c, s, spec, name));
+              if (ok) {
+                audio.play("buy");
+                setWizardSpec(null);
+                if (compact) setTab("projects");
+              }
+              return ok;
+            }}
+            onOpenRnd={() => openUpgrades("rnd")}
+          />
+        );
+      case "portfolio":
+        return (
+          <Portfolio
+            content={content}
+            save={save}
+            onSequel={(spec) => {
+              setWizardSpec({ spec, n: Date.now() });
+              selectTab("apps");
+            }}
+          />
+        );
+      case "roster":
+        return (
+          <Team
+            content={content}
+            save={save}
+            derived={derived}
+            onHire={(id) => {
+              if (act((c, s) => T.hire(c, s, id))) {
+                const art = content.roles.find((r) => r.id === id)?.art;
+                if (art) purchases.bought("hire", art);
+                else audio.play("hire");
+              }
+            }}
+            onFire={(id) => act((c, s) => T.fire(c, s, id))}
+          />
+        );
+      case "upgrades":
+        return (
+          <UpgradesTab
+            key={upgradeTab}
+            content={content}
+            save={save}
+            tab={upgradeTab}
+            onBuy={(id) => {
+              if (act((c, s) => T.buyUpgrade(c, s, id))) {
+                const prop = content.upgrades.find((u) => u.id === id)?.prop;
+                if (prop) purchases.bought("upgrade", prop);
+                else audio.play("buy");
+              }
+            }}
+            onUnlock={(kind, id) => act((c, s) => T.unlock(c, s, kind, id)) && audio.play("buy")}
+            onResearch={(g) => act((c, s) => T.research(c, s, g)) && audio.play("buy")}
+            onMove={() => act((c, s) => T.moveOffice(c, s))}
+          />
+        );
+      case "market":
+        return <Market content={content} save={save} />;
+      case "news":
+        return <NewsLog content={content} save={save} />;
+      case "stats":
+        return <Stats content={content} save={save} />;
+      case "settings":
+        return (
+          <Settings
+            engine={api.kind}
+            onPostcard={() => void savePostcard(state, catalog, stageName)}
+            onReset={() => {
+              if (window.confirm("Start over? Your studio, staff and apps are gone for good."))
+                game.reset();
+            }}
+          />
+        );
+    }
+  };
+
+  const compactTabs = [
+    { id: "projects" as const, label: "Projects", file: "PROJECTS.EXE" },
+    ...TABS,
+  ];
+  const activeTab: CompactTab | null = compact ? (tab ?? "projects") : tab;
+  const tabInfo = compactTabs.find((t) => t.id === activeTab);
   const writeKey = (
     <button type="button" className="key-write" onClick={writeCode}>
       <span className="key-write__cap">Write code</span>
@@ -172,16 +291,16 @@ export default function App() {
   const gameCls = [
     "game",
     compact ? "game--compact" : "",
-    state.quiet_quitting ? "game--quiet" : "",
+    save.strike ? "game--quiet" : "",
     transition ? "game--transition" : "",
-    permit && !compact ? "game--permit" : "",
+    sideOpen ? "game--side" : "",
   ].join(" ");
 
   return (
     <div
       className={gameCls}
       style={{ "--px": `${camera.ui}px` } as CSSProperties}
-      data-tour={professor?.focus ?? undefined}
+      data-tour={step?.focus ?? professor?.focus ?? undefined}
     >
       <div
         className="stage-view"
@@ -201,173 +320,124 @@ export default function App() {
           lastBought={purchases.lastBought}
           commit={fx.commit}
           cheer={milestone?.id ?? 0}
-          onClaimEvent={state.studio ? claimEvent : undefined}
           professor={professor}
         />
         <div className="vignette" aria-hidden="true" />
       </div>
 
       <Header
-        state={state}
-        live={game.live}
+        content={content}
+        save={save}
+        derived={derived}
         locPulse={fx.clicks}
-        cashPulse={fx.cashPulse + ship.pulse}
+        cashPulse={fx.cashPulse}
         cashRef={cashRef}
-        jobRef={jobRef}
-        onJobs={() => selectTab("jobs")}
+        onPause={(p) => act((c, s) => T.setPaused(c, s, p))}
       />
 
-      {milestone?.visible && (
+      {milestone?.visible && !flash && (
         <div
           key={milestone.id}
-          className={`banner banner--milestone${state.quiet_quitting ? " banner--low" : ""}`}
+          className={`banner banner--milestone${save.strike ? " banner--low" : ""}`}
           role="status"
         >
           <span className="banner__title">{milestone.title}</span>
           <span>{milestone.text}</span>
         </div>
       )}
-      {milestone?.visible && <Confetti key={`c${milestone.id}`} seed={milestone.id} />}
+      {milestone?.visible && !flash && <Confetti key={`c${milestone.id}`} seed={milestone.id} />}
 
-      {state.quiet_quitting && (
+      {save.strike && (
         <p className="banner" role="alert">
-          <span className="banner__title">Payroll bounced</span>
-          <span>Your team is quietly quitting.</span>
+          <span className="banner__title">On strike</span>
+          <span>
+            Payroll bounced: the team works at 25% until you're back above $0. Deliver or publish
+            something, or let people go in Team.
+          </span>
+        </p>
+      )}
+      {save.paused && !compact && (
+        <p className="banner banner--paused" role="status">
+          <span className="banner__title">Paused</span>
+          <span>Press P or click the date to carry on.</span>
         </p>
       )}
 
       {compact && writeKey}
 
-      {(compact || permit) && (
+      {!compact && (
         <Window
-          title="PERMIT.TXT"
-          className="win--permit"
-          onClose={compact ? undefined : () => setPermit(false)}
+          title={`PROJECTS.EXE · ${save.projects.length}/${derived.slots}`}
+          className="win--projects"
         >
-          <PermitCard
-            catalog={catalog}
-            state={state}
-            live={game.live}
-            busy={game.busy}
-            catalogOffline={game.catalogOffline}
-            onExpand={(n) => void game.expand(n)}
-          />
-          <StagePath catalog={catalog} stage={state.stage} />
+          {projects}
         </Window>
       )}
 
-      {activeTab && (
+      {activeTab && (!compact ? activeTab !== "projects" : true) && (
         <Window
-          title={TABS.find((t) => t.id === activeTab)!.file}
-          className="win--dock"
+          title={tabInfo?.file ?? ""}
+          className={compact ? "win--dock" : "win--side"}
           onClose={compact ? undefined : () => setTab(null)}
-          onWheel={(e) => {
-            const row = (e.currentTarget as HTMLElement).querySelector(".cards");
-            if (row && Math.abs(e.deltaY) > Math.abs(e.deltaX)) row.scrollLeft += e.deltaY;
-          }}
         >
-          {compact && <Tabs tab={activeTab} onTab={selectTab} tabs={tabs} />}
-          {!compact && (
-            <RowArrows
-              watch={`${activeTab}:${JSON.stringify(state.studio?.jobs.length)}:${state.staff.length}:${state.upgrades.length}:${state.stage}`}
-            />
+          {compact && (
+            <Tabs tab={activeTab as Tab} onTab={selectTab} tabs={compactTabs as typeof TABS} />
           )}
-          {game.catalogOffline && (activeTab === "roster" || activeTab === "upgrades") && (
-            <p className="offline-note" role="status">
-              Catalog offline. Hiring, upgrades and building are paused; writing code still works.
-            </p>
-          )}
-          <TabBody
-            tab={activeTab}
-            catalog={catalog}
-            state={state}
-            game={game}
-            onHire={purchases.hire}
-            onBuy={purchases.buyUpgrade}
-            onReview={(id) => {
-              const job = state.studio?.jobs.find((j) => j.id === id);
-              if (job) setReview(job);
-            }}
-            onPitch={(id) => {
-              const offer = state.studio?.board.find((o) => o.id === id);
-              if (offer) setPitch(offer);
-            }}
-            onPostcard={() => void savePostcard(state, catalog, stageName)}
-            onReset={() => {
-              if (!window.confirm("Start over? Your company, staff and cash are gone for good."))
-                return;
-              game.discardClicks(); // otherwise the reload's flush sends them to the new game
-              api.reset();
-              window.location.reload();
-            }}
-            engine={api.kind}
-          />
+          <div className="win__scroll">{body(activeTab)}</div>
         </Window>
       )}
 
       {!compact && (
         <Taskbar
-          tab={tab}
+          tab={tab === "projects" ? null : tab}
           onTab={selectTab}
-          permit={permit}
           canBuild={canBuild}
-          onPermit={() => {
-            audio.play("tick");
-            setPermit((p) => !p);
-          }}
-          stage={state.stage}
+          onBuild={() => openUpgrades("office")}
+          stage={save.office}
           stageName={stageName}
-          tabs={tabs}
+          badges={badges}
         >
           {writeKey}
         </Taskbar>
       )}
 
-      <Coins coins={[...fx.coins, ...ship.coins]} />
+      {!compact && headline && (
+        <button
+          type="button"
+          key={headlineKey}
+          className={`ticker ticker--${headline.tone}`}
+          onClick={() => selectTab("news")}
+        >
+          <span className="ticker__date">{dateLabel(content, headline.day)}</span>
+          {headline.text}
+        </button>
+      )}
 
-      {ship.flash && (
-        <div key={ship.flash.id} className={`ship ship--${ship.flash.tone}`} role="status">
-          <span className="ship__title">{ship.flash.title}</span>
-          <span>{ship.flash.text}</span>
+      <Coins coins={fx.coins} />
+
+      {flash && (
+        <div key={flash.id} className={`flash flash--${flash.tone}`} role="status">
+          <span className="flash__title">{flash.title}</span>
+          {flash.lines.map((l) => (
+            <span key={l}>{l}</span>
+          ))}
         </div>
       )}
 
-      {review && (
-        <CodeReview
-          title={review.title}
-          onClose={() => setReview(null)}
-          onDone={(spotted, missed) => {
-            const job = review;
-            setReview(null);
-            void game.reviewJob(job.id, spotted, missed).then((ok) => {
-              if (!ok) return;
-              show({
-                tone: spotted >= 2 ? "great" : spotted > 0 ? "good" : "bad",
-                title: "Review merged",
-                text:
-                  spotted > 0
-                    ? `${spotted} of 3 bugs caught on ${job.title}.`
-                    : `Nothing caught. ${job.client} will notice.`,
-              });
-            });
+      {quizProject && (
+        <BugQuiz
+          content={content}
+          save={save}
+          projectName={quizProject.name}
+          attempt={quizCount.current + save.stats.bugs_by_hand * 7}
+          onAnswer={(right) => {
+            const id = quizProject.id;
+            setQuiz(null);
+            if (act((c, s) => T.answerBug(c, s, id, right))) audio.play(right ? "coin" : "bounce");
           }}
         />
       )}
 
-      {pitch && (
-        <Pitch
-          offer={pitch}
-          onClose={() => setPitch(null)}
-          onDeal={(m) => {
-            setPitch(null);
-            void game.acceptContract(pitch.id, m);
-          }}
-          onWalk={() => {
-            setPitch(null);
-            void game.walkAway(pitch.id);
-          }}
-        />
-      )}
       {transition && (
         <MovingDay
           key={transition.number}
@@ -376,20 +446,18 @@ export default function App() {
           scale={camera.scale}
         />
       )}
-      {game.away && <WhileAway away={game.away} onClose={game.dismissAway} />}
 
-      {game.connection !== "ok" ? (
-        <p className="toast toast--sticky" role="alert">
-          {game.connection === "offline"
-            ? "Lost the servers. Still trying every 30 s."
-            : "Lost the servers. Reconnecting…"}
+      {(game.contentOffline || game.saveOffline) && (
+        <p className="toast toast--sticky" role="status">
+          {game.saveOffline
+            ? "Can't reach the server: saving in this browser for now."
+            : "Catalog offline: using saved definitions."}
         </p>
-      ) : (
-        game.notice && (
-          <p className="toast" role="status">
-            {game.notice}
-          </p>
-        )
+      )}
+      {game.notice && (
+        <p className="toast" role="status">
+          {game.notice}
+        </p>
       )}
 
       <TooltipLayer />
@@ -397,25 +465,23 @@ export default function App() {
   );
 }
 
-/** Before the first game state: booting, or the servers are still waking up (spec §8). */
-function Connecting({ game }: { game: Game }) {
-  const { connection } = game;
-  const status =
-    connection === "waking" ? (
-      <span role="status">Servers are waking up (≈30–60 s)…</span>
-    ) : connection === "offline" ? (
-      <span role="alert">The servers look offline. Still trying every 30 s.</span>
-    ) : (
-      <span>Booting the CRT…</span>
-    );
+/** Before the game is ready: booting, or the servers are still waking up. */
+function Connecting({ status, onRetry }: { status: string; onRetry(): void }) {
   return (
-    <BootScreen status={status}>
-      {connection === "offline" && (
-        <button type="button" className="btn" onClick={game.retry}>
-          Try again now
+    <BootScreen
+      status={
+        status === "error" ? (
+          <span role="alert">Couldn't load the game. The servers may be waking up (≈30-60 s).</span>
+        ) : (
+          <span>Booting the CRT…</span>
+        )
+      }
+    >
+      {status === "error" && (
+        <button type="button" className="btn" onClick={onRetry}>
+          Try again
         </button>
       )}
-      {game.notice && <p className="boot__notice">{game.notice}</p>}
     </BootScreen>
   );
 }

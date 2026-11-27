@@ -17,7 +17,7 @@ export interface Beat {
   skipTo?: number;
 }
 
-export type Focus = "jobs" | "write" | "roster" | "upgrades" | "build";
+export type Focus = "jobs" | "write" | "roster" | "upgrades" | "build" | "apps";
 
 const TITLE = "Borja";
 
@@ -30,28 +30,19 @@ const INTRO: Beat = {
   id: "intro",
   title: TITLE,
   lines: [
-    "Ah, my new student. A basement? How... character-building.",
+    "Ah, my student. Still here? How... character-building.",
     "Your assignment: a universal Halting Problem detector.",
     ...TASK,
   ],
 };
 
-/** The tutorial, for contracts mode (a job board) or classic billing. */
-const TOUR: Record<"contracts" | "classic", [string, Focus | null][]> = {
-  contracts: [
-    ["Ah, my new student. Crash course first. Take a job from the Jobs board.", "jobs"],
-    ["Click the desk or press Space to write it. It only pays once it ships.", "write"],
+/** The tutorial: what to click, in the order a new studio needs it. */
+const TOUR: [string, Focus | null][] = [
+  [
+    "Ah, my new student. A basement? How... character-building. Start with a job from Contracts.",
+    "jobs",
   ],
-  classic: [
-    ["Ah, my new student. Crash course first. Click the desk or press Space.", "write"],
-    ["Every line you write bills as cash. Cash is the point. Of the game.", "write"],
-  ],
-};
-const TOUR_REST: [string, Focus | null][] = [
-  ["Hire staff in Roster. They code while you nap, and want wages every second.", "roster"],
-  ["Hit $0 and payroll bounces. Then they quietly quit. Relatable.", "roster"],
-  ["Spare lines of code buy Upgrades. Spend them, don't frame them.", "upgrades"],
-  ["Save up and Build to move somewhere less... damp.", "build"],
+  ["The NEXT STEP box in Projects says what to do. Follow it. I'll be grading.", null],
 ];
 
 /**
@@ -60,7 +51,7 @@ const TOUR_REST: [string, Focus | null][] = [
  */
 export function introBeat(s: GameState): Beat {
   if (s.total_loc_earned > 0 || s.stage > 1) return INTRO;
-  const tour = [...TOUR[s.studio ? "contracts" : "classic"], ...TOUR_REST];
+  const tour = TOUR;
   return {
     ...INTRO,
     lines: [

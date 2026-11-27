@@ -1,7 +1,6 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
-import { awayText } from "../game/away";
-import type { AwaySummary, Catalog } from "../game/types";
+import type { Catalog } from "../game/types";
 import * as art from "../scene/assets";
 import { hash } from "../scene/life";
 
@@ -116,47 +115,41 @@ export function MovingDay(props: {
 }
 
 /**
- * "While you were away": what the first load's settle covered (spec §8). A native modal
- * <dialog>, so the game behind it is inert, focus stays inside and Escape closes it.
+ * A modal pixel dialog (the old "while you were away" card): a real <dialog>, so the
+ * game behind it is inert, focus stays inside and Escape closes it.
  */
-export function WhileAway({ away, onClose }: { away: AwaySummary; onClose: () => void }) {
+export function Dialog(props: {
+  title: string;
+  kicker?: string;
+  className?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal?.();
+    // jsdom (tests) has no showModal: open it in place instead.
+    if (d && !d.open) {
+      if (d.showModal) d.showModal();
+      else d.setAttribute("open", "");
+    }
     return () => d?.close?.();
   }, []);
-  const text = awayText(away);
   return (
     <dialog
       ref={ref}
-      className="away"
-      aria-labelledby="away-title"
+      className={`away ${props.className ?? ""}`}
+      aria-labelledby="dialog-title"
       onCancel={(e) => {
         e.preventDefault(); // React decides when it closes
-        onClose();
+        props.onClose();
       }}
     >
-      <p className="transition__kicker">While you were away</p>
-      <p className="away__time" id="away-title">
-        {text.title}
+      {props.kicker && <p className="transition__kicker">{props.kicker}</p>}
+      <p className="away__time" id="dialog-title">
+        {props.title}
       </p>
-      <dl className="away__rows">
-        {text.rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {text.notes.map((n) => (
-        <p key={n} className="away__note">
-          {n}
-        </p>
-      ))}
-      <button type="button" className="btn" onClick={onClose} autoFocus>
-        Back to work
-      </button>
+      {props.children}
     </dialog>
   );
 }

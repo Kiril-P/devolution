@@ -1,6 +1,7 @@
 import { appStatus } from "../game/apps";
 import { competition } from "../game/market";
-import type { AppSpec, Breakdown, Content, PublishedApp, Save } from "../game/model";
+import type { AppSpec, Content, PublishedApp, Save } from "../game/model";
+import { BREAKDOWN } from "../game/record";
 import { levelOf, yearAt } from "../game/rules";
 import { tip } from "./Tooltip";
 import { Empty, Meter, Mult, gameTime, money, nameOf } from "./ui";
@@ -12,18 +13,6 @@ const STATUS_TEXT = {
   declining: "Declining",
   sunset: "Sunset",
 } as const;
-
-const BREAKDOWN: [keyof Breakdown, string][] = [
-  ["synergy", "Genre × topic"],
-  ["features", "Features"],
-  ["model", "Business model"],
-  ["popularity", "Market demand"],
-  ["trend", "Trends"],
-  ["bugs", "Bugs at launch"],
-  ["mobile", "Mobile"],
-  ["expected", "Must-have features"],
-  ["sequel", "Sequel"],
-];
 
 /** Your published apps (design §6.7): what each earns now, over its life, and why. */
 export function Portfolio(props: { content: Content; save: Save; onSequel(spec: AppSpec): void }) {

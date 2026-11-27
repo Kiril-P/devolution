@@ -3,7 +3,7 @@ import { audio } from "../audio";
 import * as art from "./assets";
 
 // The Professor in the room: he walks in from the left edge, stops next to the founder's
-// desk and talks in a speech bubble. Click the bubble (or press Space) for the next line.
+// desk and talks in a speech bubble. Click the bubble for the next line.
 // Sheet: fx/professor.png, frames 0-7 walk, 8-9 talk (art/sprites/professor.py).
 
 export interface ProfessorTalk {
@@ -14,7 +14,7 @@ export interface ProfessorTalk {
   count: number;
   /** Said his piece: he turns round and walks out. */
   leaving: boolean;
-  /** The game knows he's talking: clicks and Space now move him on. */
+  /** The game knows he's talking: clicks now move him on. */
   talking: boolean;
   next(): void;
   /** During the tutorial: jump to the assignment. */
@@ -79,7 +79,7 @@ export function WalkingProfessor(props: {
     };
   }, [walk.id, walk.phase, x, from, ms, done]);
 
-  // Once he stands still: tell the game (so clicks and Space now move him on), and a
+  // Once he stands still: tell the game (so clicks now move him on), and a
   // knock, which is silent while muted.
   const { arrived } = talk;
   useEffect(() => {

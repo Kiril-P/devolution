@@ -4,8 +4,8 @@ import type { Step } from "../app/steps";
 import { quote } from "../game/apps";
 import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
-import { PRIORITIES, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
-import { tip } from "./Tooltip";
+import { DEFAULT_PRIORITY, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
+import { PrioritySwitch } from "./PrioritySwitch";
 import { Empty, Meter, gameAndRealTime, loc, locProgress, money, nameOf, realTime } from "./ui";
 
 interface Props {
@@ -81,15 +81,12 @@ export function Projects(props: Props) {
   );
 }
 
-const PRIORITY_TIP =
-  "Your clicks and the team's code are split between projects by priority. High gets three times what Low gets; Pause gets none.";
-
 function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: number }) {
   const { c, save, p } = props;
   const open = openBugs(save, p);
   const done = isComplete(p);
   const share = shareOf(save, p);
-  const level = p.priority ?? 2;
+  const level = p.priority ?? DEFAULT_PRIORITY;
   const locked = save.day < p.locked_until;
   const left = p.loc - p.done;
   const eta = props.lps > 0 ? left / props.lps : Infinity;
@@ -119,7 +116,7 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
             if (window.confirm(`Drop "${p.name}"? The code written so far is lost.`))
               props.onCancel(p.id);
           }}
-          {...tip("Drop project", "The code written so far is lost.")}
+          title="Drop project: the code written so far is lost."
         >
           Drop ✕
         </button>
@@ -130,21 +127,12 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
         <span className="loc">{locProgress(p.done, p.loc)}</span>
       </p>
       {!done && (
-        <label className="proj__prio" {...tip("Priority", PRIORITY_TIP)}>
-          <span>Priority</span>
-          <input
-            type="range"
-            min={0}
-            max={PRIORITIES.length - 1}
-            step={1}
-            value={level}
-            aria-valuetext={PRIORITIES[level]}
-            onChange={(e) => props.onPriority(p.id, Number(e.currentTarget.value))}
-          />
-          <span className="proj__prio-val">
-            {PRIORITIES[level]} · {Math.round(share * 100)}%
-          </span>
-        </label>
+        <PrioritySwitch
+          name={p.name}
+          level={level}
+          share={share}
+          onChange={(l) => props.onPriority(p.id, l)}
+        />
       )}
       <p className="proj__line muted">
         {done
@@ -164,11 +152,11 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
               className="btn proj__fix"
               disabled={locked}
               onClick={() => props.onFight(p.id)}
-              {...tip(
-                "Fix a bug",
-                "Answer a quick code question to squash one bug.",
-                locked ? "Still recovering from a wrong answer." : null,
-              )}
+              title={
+                locked
+                  ? "Still recovering from a wrong answer."
+                  : "Answer a quick code question to squash one bug."
+              }
             >
               🐞 Fix bug ({open})
             </button>
@@ -198,10 +186,7 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
             type="button"
             className="btn"
             onClick={() => props.onBank(p.id)}
-            {...tip(
-              "Use the LOC bank",
-              `Pour up to ${loc(Math.min(save.bank, left))} into this project.`,
-            )}
+            title={`Pour up to ${loc(Math.min(save.bank, left))} from the LOC bank into this project.`}
           >
             Use bank ({loc(Math.min(save.bank, left))})
           </button>

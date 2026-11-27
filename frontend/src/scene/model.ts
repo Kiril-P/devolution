@@ -3,7 +3,7 @@
 
 import type { GameState } from "../game/types";
 import { asset } from "./assets";
-import { LAYOUT, STATION, characterAt, type StageLayout } from "./layout";
+import { LAYOUT, STATION, characterAt, deskSpots, type StageLayout } from "./layout";
 import { TV_GAP, TV_MAX_TILES, TV_TILE, remoteStaff, type PropArt } from "./props";
 
 /** One person at a desk: their station slot and where their sheet frame is drawn. */
@@ -23,7 +23,7 @@ export interface Seat {
   paid: boolean;
 }
 
-/** A row whose slots are full: "+N" goes on its last station. */
+/** More people at desks than the room has spots for: "+N" goes on the last spot. */
 export interface Overflow {
   tier: string;
   extra: number;
@@ -31,39 +31,40 @@ export interface Overflow {
   y: number;
 }
 
-/** Everyone at a desk in this stage, in draw order, plus the "+N" tags for full rows. */
+/**
+ * Everyone at a desk in this stage, in draw order, plus a "+N" tag when the office has
+ * more desks than the room draws. Rows come in desk order (game/sceneState.ts), so the
+ * best coders get the first spots.
+ */
 export function seating(state: GameState, layout: StageLayout = stageLayout(state)) {
   const seats: Seat[] = [];
-  const overflow: Overflow[] = [];
+  const spots = deskSpots(layout);
+  let extra = 0;
   for (const s of state.staff) {
-    const p = layout.stations[s.tier_id];
-    if (!s.supervised || !p) continue;
-    const shown = Math.min(s.quantity, p.slots);
+    if (!s.supervised) continue;
+    const shown = Math.max(0, Math.min(s.quantity, spots.length - seats.length));
     for (let i = 0; i < shown; i++) {
-      const x = p.x + i * p.dx;
-      const c = characterAt(x, p.y);
+      const { x, y } = spots[seats.length];
+      const c = characterAt(x, y);
       seats.push({
         tier: s.tier_id,
         name: s.name,
         i,
         n: seats.length,
         x,
-        y: p.y,
+        y,
         cx: c.x,
         cy: c.y,
         paid: s.wages_per_second > 0,
       });
     }
-    if (s.quantity > shown) {
-      const lastX = p.x + (shown - 1) * p.dx;
-      overflow.push({
-        tier: s.tier_id,
-        extra: s.quantity - shown,
-        x: lastX + STATION.w - 14,
-        y: p.y + STATION.h - 10,
-      });
-    }
+    extra += s.quantity - shown;
   }
+  const last = seats[seats.length - 1];
+  const overflow: Overflow[] =
+    extra > 0 && last
+      ? [{ tier: "desks", extra, x: last.x + STATION.w - 14, y: last.y + STATION.h - 10 }]
+      : [];
   return { seats, overflow };
 }
 

@@ -48,7 +48,10 @@ def start(**changes) -> dict:
 
 
 def salaries(staff: dict) -> float:
-    return sum(n * sv._find(C["roles"], rid)["salary"] for rid, n in staff.items())
+    # Staff in a role catalog deleted draw no salary.
+    return sum(
+        n * (sv._find(C["roles"], rid) or {"salary": 0})["salary"] for rid, n in staff.items()
+    )
 
 
 def later(prev: dict, seconds: float = 10, **changes) -> dict:
@@ -203,6 +206,38 @@ def test_effects_and_output():
     assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.05 * 1000)
     assert sv.loc_per_click(C, clicks) == 4
     assert sv.effects(C, ["no-such-upgrade"]) == sv.Effects()
+
+
+def test_people_without_a_desk_write_at_remote_output():
+    e = sv.Effects()
+    half = C["balance"]["remote_output"]
+    i, j = (sv._find(C["roles"], rid)["lps"] for rid in ("intern", "junior-dev"))
+    team = {"intern": 3, "junior-dev": 2}
+    # No desks (the basement): everyone works from home.
+    assert math.isclose(sv.team_lps_upper(C, team, {}, e, 0), (3 * i + 2 * j) * half)
+    # 4 desks (the garage): both juniors (the better coders) and two interns get one.
+    assert math.isclose(sv.team_lps_upper(C, team, {}, e, 4), 2 * j + 2 * i + i * half)
+    # Training can make interns the best coders: then they get the desks first.
+    trained = sv.Effects(role_mult={"intern": 10})
+    assert math.isclose(sv.team_lps_upper(C, team, {}, trained, 4), 3 * 10 * i + j + j * half)
+    assert sv.office_cap(sv.office_of(C, 2)) == 4 + 8
+
+
+def test_saves_with_the_removed_qa_and_ai_debugger_roles_stay_valid():
+    s = start(staff={"qa-tester": 2, "ai-debugger": 1, "intern": 1}, cash=10_000)
+    assert check(s, later(s, staff={"qa-tester": 1, "ai-debugger": 1, "intern": 1})) == []
+
+
+def test_loc_budget_counts_remote_staff_at_half_speed():
+    # Three interns in the basement (no desks) write at remote_output; in the garage, at full.
+    i = sv._find(C["roles"], "intern")["lps"]
+    s = start(staff={"intern": 3}, cash=10_000)
+    alone = sv.loc_budget(sv.Transition(start(), later(start()), 10, C))
+    basement = sv.loc_budget(sv.Transition(s, later(s), 10, C))
+    assert math.isclose(basement - alone, 10 * 3 * i * C["balance"]["remote_output"])
+    g = start(staff={"intern": 3}, cash=10_000, office=2)
+    garage = sv.loc_budget(sv.Transition(g, later(g), 10, C))
+    assert math.isclose(garage - alone, 10 * 3 * i)
 
 
 def test_market_curves():
@@ -368,7 +403,7 @@ def test_hiring_is_gated():
     s = start(cash=1e9)
     assert rejected(s, later(s, staff={"dev-farm": 1}), mentions="before 2004")
     assert rejected(s, later(s, staff={"senior-dev": 1}), mentions="studio level 3")
-    assert rejected(s, later(s, staff={"qa-tester": 1}), mentions="needs qa-automation")
+    assert rejected(s, later(s, staff={"qa-tester": 1}), mentions="no role called qa-tester")
     assert rejected(s, later(s, staff={"mike": 1}), mentions="achievement:the-last-commit")
     assert rejected(s, later(s, staff={"intern": 4}), mentions="don't fit")
     assert rejected(s, later(s, staff={"wizard": 1}), mentions="no role called wizard")
@@ -589,15 +624,17 @@ def test_loc_flood_is_rejected():
     assert check(s, later(s, bank=1700)) == []
     assert rejected(s, later(s, bank=1e6), mentions="loc:")
     team = start(staff={"intern": 3})
-    most = 3 * 3 * 100 + 30 * 4 * 105  # 3 interns at 3 LOC/s, plus clicks
+    # 3 interns at 3 LOC/s, from home (the basement has no desks), plus clicks.
+    most = 3 * 3 * 100 * C["balance"]["remote_output"] + 30 * 4 * 105
     assert check(team, later(team, 100, bank=most), 100) == []
     # Plus a junior dev (8 LOC/s) swapped in for an intern (3) all along: the office is full.
+    # Hired and let go between saves, they are counted at full speed (an upper bound).
     most += (8 - 3) * 100
     assert check(team, later(team, 100, bank=most), 100) == []
     assert rejected(team, later(team, 100, bank=most + 10), 100, mentions="loc:")
     # With keyboard-shortcuts (click_team 0.02) each of the 30 clicks/s also writes 2% of
-    # the team's 9 LOC/s.
-    typist = start(staff={"intern": 3}, upgrades=["keyboard-shortcuts"])
+    # the team's 9 LOC/s (in the Garage, so all three have desks).
+    typist = start(staff={"intern": 3}, upgrades=["keyboard-shortcuts"], office=2)
     most = 3 * 3 * 100 + 30 * (4 + 0.02 * 9) * 105
     assert sv.loc_budget(sv.Transition(typist, later(typist, 100), 100, C)) == pytest.approx(most)
     assert check(typist, later(typist, 100, bank=most - 1), 100) == []
@@ -1057,7 +1094,7 @@ def test_catalog_edits_dont_strand_past_app_earnings():
 def test_a_lowered_office_cap_keeps_the_team_but_blocks_hiring():
     s = start(staff={"intern": 3}, cash=10_000)
     smaller = copy.deepcopy(C)
-    smaller["offices"][0]["cap"] = 2
+    smaller["offices"][0]["remote"] = 2
     assert sv.validate_transition(s, later(s), 10, smaller) == []
     hired = later(s, staff={"intern": 4}, cash=10_000 - sv.hire_price(C, C["roles"][0], 3))
     problems = sv.validate_transition(s, hired, 10, smaller)

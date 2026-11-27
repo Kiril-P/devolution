@@ -189,7 +189,7 @@ def test_id_must_match_the_url():
         ("role", {"max": 0}, "max must be a whole number between 1 and 2147483647 or null."),
         ("role", {"extra_slot": 1}, "extra_slot must be true or false."),
         ("role", {"year": 1800}, "year must be a number between 1900 and 2200."),
-        ("office", {"cap": 0}, "cap must be a whole number"),
+        ("office", {"desks": -1}, "desks must be a whole number"),
         ("office", {"cost": -5}, "cost must be a number >= 0."),
         ("upgrade", {"category": "hardware"}, "category must be one of: rnd, training"),
         ("upgrade", {"effect": "tier_mult"}, "effect must be one of: click_add"),
@@ -360,7 +360,7 @@ def test_engine_ids():
         # Every id the game code names is in the default content.
         assert ids <= {i["id"] for i in CONTENT[LIST_KINDS[kind]]}, kind
     assert is_engine_id("achievement", "hello-world")
-    assert is_engine_id("role", "qa-tester") and is_engine_id("role", "singularity")
+    assert is_engine_id("role", "singularity")
     assert not is_engine_id("role", "intern")
     assert not is_engine_id("upgrade", "hello-world")
 

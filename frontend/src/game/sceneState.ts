@@ -2,9 +2,8 @@
 // a v3 save in that shape, so the scene, its props and its characters keep working:
 // offices are stages, roles with art are tiers, upgrades with a prop are upgrades.
 
-import { LAYOUT } from "../scene/layout";
-import type { Content, Save } from "./model";
-import { effects, locPerClick, roleLps } from "./rules";
+import type { Content, Role, Save } from "./model";
+import { deskOrder, deskSplit, effects, locPerClick, roleLps } from "./rules";
 import type { Catalog, GameState, StaffRow } from "./types";
 
 export function sceneCatalog(c: Content): Catalog {
@@ -62,18 +61,24 @@ export function sceneKey(save: Save): string {
 
 export function sceneState(c: Content, save: Save): GameState {
   const e = effects(c, save);
-  const stations = (LAYOUT[save.office] ?? LAYOUT[1]).stations;
-  const staff: StaffRow[] = c.roles
-    .filter((r) => r.art && (save.staff[r.id] ?? 0) > 0)
-    .map((r) => ({
-      tier_id: r.art!,
-      name: r.name,
-      quantity: save.staff[r.id],
-      // A role without a desk in this office joins on the wall TV.
-      supervised: Boolean(stations[r.art!]),
-      loc_per_second: roleLps(c, save, r, e) * save.staff[r.id],
-      wages_per_second: r.salary > 0 ? 1 : 0,
-    }));
+  // People at a desk first, in desk order (they fill the room's spots in that order),
+  // then everyone working from home, who joins on the wall TV.
+  const atDesk = deskSplit(c, save, e);
+  const row = (r: Role, quantity: number, supervised: boolean): StaffRow => ({
+    tier_id: r.art!,
+    name: r.name,
+    quantity,
+    supervised,
+    loc_per_second: roleLps(c, save, r, e) * quantity,
+    wages_per_second: r.salary > 0 ? 1 : 0,
+  });
+  const drawn = deskOrder(c, e).filter((r) => r.art && (save.staff[r.id] ?? 0) > 0);
+  const staff: StaffRow[] = [
+    ...drawn.filter((r) => atDesk[r.id] > 0).map((r) => row(r, atDesk[r.id], true)),
+    ...drawn
+      .filter((r) => save.staff[r.id] > atDesk[r.id])
+      .map((r) => row(r, save.staff[r.id] - atDesk[r.id], false)),
+  ];
   const props = new Set(
     save.upgrades
       .map((id) => c.upgrades.find((u) => u.id === id)?.prop)

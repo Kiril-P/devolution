@@ -3,7 +3,14 @@
 
 import type { GameState, StaffRow } from "../game/types";
 import { asset } from "./assets";
-import { LAYOUT, ROOM_PROP_SIZE, ROOM_PROP_SPOTS, STATION, type RoomProp } from "./layout";
+import {
+  LAYOUT,
+  ROOM_PROP_SIZE,
+  ROOM_PROP_SPOTS,
+  STATION,
+  deskSpots,
+  type RoomProp,
+} from "./layout";
 
 export type Anchor = "desk" | "room" | "tv" | `station:${string}`;
 
@@ -151,13 +158,19 @@ export function purchaseRect(p: Purchase | null, state: GameState) {
   const tv = roomProps(state).find((r) => r.id === "tv");
   const tvRect = tv ? { x: tv.x, y: tv.y, w: tv.art.w, h: tv.art.h } : null;
   if (p.kind === "hire") {
-    const row = state.staff.find((s) => s.tier_id === p.id);
-    const st = layout.stations[p.id];
-    if (row?.supervised && st) {
-      const i = Math.max(0, Math.min(row.quantity, st.slots) - 1);
-      return { x: st.x + i * st.dx, y: st.y, w: STATION.w, h: STATION.h };
+    // The newest hire of that tier: their last desk spot, or the TV if they work remote.
+    const spots = deskSpots(layout);
+    let at = 0;
+    let last: { x: number; y: number } | null = null;
+    for (const s of state.staff) {
+      if (!s.supervised) continue;
+      const shown = Math.max(0, Math.min(s.quantity, spots.length - at));
+      if (s.tier_id === p.id && shown > 0) last = spots[at + shown - 1];
+      at += shown;
     }
-    return tvRect;
+    const remote = state.staff.some((s) => s.tier_id === p.id && !s.supervised && s.quantity > 0);
+    if (last && !remote) return { ...last, w: STATION.w, h: STATION.h };
+    return tvRect ?? (last && { ...last, w: STATION.w, h: STATION.h });
   }
   const a = propArt(p.id);
   if (!a) return null;

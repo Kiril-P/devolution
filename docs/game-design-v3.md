@@ -43,7 +43,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 
 ### 3.1 Roles
 
-Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone upgrades in §7.2 work. Every existing tier sprite and portrait maps to a role. Two new roles (QA Tester, AI Debugger) need art.
+Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone upgrades in §7.2 work. Every existing tier sprite and portrait maps to a role. *(Playtest, #111: QA Tester and AI Debugger were dropped as roles: they wrote no code and never appeared in the room. QA Speed I–III and the AI Debugger R&D upgrade, §7.1, do their job.)*
 
 | Role | Unlocks | Hire $ | Salary $/mo | LOC/s | Bug rate ×| Auto-fix s/bug | Notes |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -51,11 +51,9 @@ Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone
 | Intern | start | 500 | 300 | 2 | 1.8 | 60 | Cheap and sloppy. |
 | Junior Dev | start | 2,000 | 1,500 | 6 | 1.2 | 45 | The backbone of year 1. |
 | Senior Dev | Level 3 | 12,000 | 6,000 | 25 | 0.5 | 25 | Clean code. |
-| QA Tester | QA Automation upgrade | 3,000 | 2,000 | 0 | – | 15 | Only fixes bugs. |
 | Offshore Dev Farm | 2004 | 40,000 | 18,000 | 80 | 1.5 | 40 | Fast, buggy. |
 | Scrum Team | 2008 | 120,000 | 45,000 | 200 | 0.7 | 30 | The first one adds a project slot. |
 | AI Copilot | Jun 2021 | 300,000 | 20,000 | 600 | 1.3 | 20 | |
-| AI Debugger | Jan 2023 | 500,000 | 25,000 | 0 | – | 5 | Only fixes bugs. |
 | Agent Swarm | 2025 | 2M | 80,000 | 2,500 | 1.0 | 10 | |
 | Quantum Farm | 2032 | 10M | 300,000 | 12,000 | 0.3 | 8 | Speculative era starts. |
 | Alien Contractor | 2040 | 60M | 1.5M | 60,000 | 0.2 | 6 | |
@@ -66,19 +64,21 @@ Roles are counted, not individuals (you hire "12 Junior Devs"), so the milestone
 - **Bug rate ×** scales the bug count of projects by the team's LOC-weighted average (§4.1). A team of interns ships buggier apps than a team of seniors.
 - **Auto-fix s/bug** only matters once QA Automation is bought (§4.3).
 
-### 3.2 Offices (headcount cap and project slots)
+### 3.2 Offices (desks, remote seats and project slots)
 
 The five existing stage backgrounds become offices. Moving is an office upgrade (§7.4).
 
-| Office | Cost | Gate | Headcount cap | Project slots |
-|---|---:|---|---:|---:|
-| Basement | – | start | 3 | 1 |
-| Garage | 15,000 | – | 10 | 1 |
-| Coworking Space | 150,000 | 2004 | 30 | 2 |
-| Tech Campus | 3M | 2010 | 120 | 3 |
-| Orbital HQ | 500M | 2035 | ∞ | 4 |
+*(Changed after the playtest, #111.)* Each office has **desks** and **remote seats**. Anyone you hire sits at a free desk and writes at full speed, whatever their role; once the desks are full, new hires work from home at **50%** (`remote_output`) and show on the wall TV. When both are full, you have to move. Desks go to the people who write the most LOC/s per person (ties by role order), so working from home costs as little as possible. The founder takes neither.
 
-The founder does not count against the cap. The old remote/supervised 50% mechanic is dropped; the cap does the same job (you must move to grow) with one less rule to explain.
+| Office | Cost | Gate | Desks | Remote | Project slots |
+|---|---:|---|---:|---:|---:|
+| Basement | – | start | 0 | 3 | 1 |
+| Garage | 8,000 | – | 4 | 8 | 1 |
+| Coworking Space | 80,000 | mid-2001 | 10 | 30 | 2 |
+| Tech Campus | 2M | 2006 | 24 | 120 | 3 |
+| Orbital HQ | 300M | 2035 | 60 | ∞ | 4 |
+
+The basement has no desks on purpose: your first hires dial in, and the garage is the first place people move in. The room draws the desks it has spots for (garage 4, coworking 6, campus 11, orbital 13) and tags the rest "+N".
 
 ## 4. Projects, bugs and QA
 
@@ -114,9 +114,9 @@ Bug *i* of *n* spawns when progress crosses `i / (n + 1)`, with ±5% seeded jitt
 
 **Automatic.** Buying **QA Automation** (R&D, §7.1) lets the team fix bugs in the background:
 
-`auto_fix_interval = fastest auto-fix time among owned roles × 0.95^(QA Testers owned) × QA speed upgrades`, floor 3 s.
+`auto_fix_interval = fastest auto-fix time among owned roles (the founder: 30 s) × QA speed upgrades × AI Debugger`, floor 3 s.
 
-With only Junior Devs that is one bug every 45 s; one QA Tester makes it 14 s; an AI Debugger 5 s. Auto-fix works on the open-bug project with the highest priority first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
+With only Junior Devs that is one bug every 45 s (the founder's 30 s is faster); QA Speed I–III make it shorter, and the AI Debugger upgrade (2023, ×0.4) cuts it by 60%. Auto-fix works on the open-bug project with the highest priority first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
 
 ### 4.4 Shipping with open bugs
 
@@ -339,7 +339,7 @@ Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80
 | 1 | Freelancer | Contracts (Small), Team (Intern, Junior Dev), office upgrades (keyboard, mouse) |
 | 2 | Side Project | **Apps** (Small), the Garage, Dual Monitors, Espresso Machine |
 | 3 | Studio | **R&D** (first genres, topics, platforms, Multiplayer), Medium contracts, Senior Dev |
-| 4 | Indie | Medium apps, QA Automation and QA Tester, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
+| 4 | Indie | Medium apps, QA Automation, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
 | 5 | Agency | **DevOps** (Version Control, Design Patterns, Unit Tests), Version 2.0 sequels, Coworking Space, mobile platforms and most 2007–2010 features (still on their dates) |
 | 6 | Scale-up | Large apps, **Training**, Reverse Proxy, CI/CD, Offshore Dev Farm |
 | 7 | Enterprise | Large contracts, Load Balancer, Tech Campus, Scrum Team |
@@ -366,14 +366,15 @@ Every upgrade is a catalog row with an effect type, so the editor page can rebal
 | Platforms (Mac, Linux, Console, iOS, Android, …) | 5,000–1M | release date | unlock platform |
 | Features (each beyond the starting four) | 2,000–400,000 | release year | unlock feature |
 | Market Research: <genre> | 2,500 | Level 4 (Market) | reveal that genre's synergy row |
-| **QA Automation** | 20,000 | Level 4 | team auto-fixes bugs (§4.3); unlocks QA Tester |
+| **QA Automation** | 20,000 | Level 4 | team auto-fixes bugs (§4.3) |
 | QA speed I / II / III | 50k / 400k / 4M | QA Automation | auto-fix interval ×0.8 each |
+| AI Debugger *(was a role, #111)* | 500k | 2023, QA Automation | auto-fix interval ×0.4 |
 
 Starting unlocks: genres Word Processor, Spreadsheet, Accounting Software, Video Game; topics Finance, Education, Music, Food; platforms Windows, Web; features User Accounts, Search, Export to PDF, Offline Mode.
 
 ### 7.2 Employee milestone training
 
-For every LOC-writing role, owning **4 / 12 / 30 / 60** of it unlocks a one-time training upgrade: **×1.25 / ×1.5 / ×1.5 / ×2** LOC/s for that role. Cost = 10× / 40× / 150× / 600× the role's base hire price. (The ids keep the first thresholds, `train-<role>-10/25/50/100`, so saves keep what they own.) Names per role keep the tone ("Intern: Learns Git", "Junior Dev: Reads the Docs", "Senior Dev: Stops Arguing About Tabs", …). For QA roles the same milestones give −10% auto-fix time instead.
+For every LOC-writing role, owning **4 / 12 / 30 / 60** of it unlocks a one-time training upgrade: **×1.25 / ×1.5 / ×1.5 / ×2** LOC/s for that role. Cost = 10× / 40× / 150× / 600× the role's base hire price. (The ids keep the first thresholds, `train-<role>-10/25/50/100`, so saves keep what they own.) Names per role keep the tone ("Intern: Learns Git", "Junior Dev: Reads the Docs", "Senior Dev: Stops Arguing About Tabs", …).
 
 ### 7.3 DevOps and architecture (global)
 
@@ -401,7 +402,7 @@ For every LOC-writing role, owning **4 / 12 / 30 / 60** of it unlocks a one-time
 | Fiber Internet | 25,000 (2005) | team LOC/s ×1.10 |
 | Ergonomic Chairs | 60,000 | team LOC/s ×1.10 |
 | Ultrawide Setup | 150,000 (2012) | LOC/click ×2, team ×1.05 |
-| Office moves | §3.2 | headcount cap, project slots |
+| Office moves | §3.2 | desks, remote seats, project slots |
 
 The existing prop sprites (mech keyboard, second monitor, standing desk, rack, neon, …) are reused for these; every purchase still changes the room.
 

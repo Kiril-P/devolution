@@ -10,6 +10,11 @@ migration that upserts only the rows that changed or are new (`build_upsert_sql`
 
 Every item is validated with the same rules as the API first, so a bad default fails
 here instead of in the migration. The output is committed and never edited by hand.
+
+Hand-written seed migrations that remove keys or rows (0008_desks_remote.sql) can't be
+generated as upserts. Each names its Python replay in a `-- replay: <name>` line, and
+`seeded_rows` runs it from `REPLAYS`, so later generated migrations still start from the
+right rows.
 """
 
 import json
@@ -132,10 +137,39 @@ def same_as_sql(value, old: str) -> bool:
     return isinstance(value, str) and value == old
 
 
+def replay_desks_remote(out: dict[tuple[str, str], tuple[dict, int]]) -> None:
+    """What 0008_desks_remote.sql's UPDATE and DELETE statements do (its INSERT is read
+    like any other). Offices: `cap` becomes `desks` + `remote`; an office added in the
+    editor keeps its cap as remote seats. Balance: `remote_output` replaces
+    `qa_tester_speedup`. The QA Tester and AI Debugger roles are deleted."""
+    seats = {"basement": (0, 3), "garage": (4, 8), "coworking": (10, 30), "campus": (24, 120),
+             "orbital": (60, 100000)}  # fmt: skip
+    for (kind, row_id), (data, _) in out.items():
+        if kind == "office" and "cap" in data:
+            cap = data.pop("cap")
+            data["desks"], data["remote"] = seats.get(row_id, (0, cap))
+    if ("balance", "default") in out:
+        balance = out[("balance", "default")][0]
+        balance.pop("qa_tester_speedup", None)
+        balance["remote_output"] = 0.5
+    out.pop(("role", "qa-tester"), None)
+    out.pop(("role", "ai-debugger"), None)
+    if ("upgrade", "qa-automation") in out:
+        out[("upgrade", "qa-automation")][0]["description"] = (
+            "The team fixes bugs in the background."
+        )
+
+
+REPLAYS = {"desks_remote": replay_desks_remote}
+REPLAY_LINE = re.compile(r"^-- replay: (\w+)$", re.M)
+
+
 def seeded_rows(sql_files: list[str]) -> dict[tuple[str, str], tuple[dict, int]]:
     """{(kind, id): (data, display_order)} after running these seed migrations in order."""
     out: dict[tuple[str, str], tuple[dict, int]] = {}
     for sql in sql_files:
+        for name in REPLAY_LINE.findall(sql):
+            REPLAYS[name](out)
         for kind, row_id, data, order in INSERT_ROW.findall(sql):
             out[(kind, row_id)] = (json.loads(data.replace("''", "'")), int(order))
         for path, value, kind, row_id, old, missing in MODIFY_VALUE.findall(sql):

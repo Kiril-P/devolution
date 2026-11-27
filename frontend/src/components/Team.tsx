@@ -1,6 +1,6 @@
 import type { Content, Save } from "../game/model";
 import type { Derived } from "../game/rules";
-import { effects, hireBlock, hirePrice, roleLps } from "../game/rules";
+import { deskSplit, effects, hireBlock, hirePrice, roleLps } from "../game/rules";
 import * as art from "../scene/assets";
 import { tip } from "./Tooltip";
 import { Section, money } from "./ui";
@@ -16,6 +16,9 @@ export function Team(props: {
 }) {
   const { content: c, save, derived: d } = props;
   const e = effects(c, save);
+  // Who works in the office and who from home (design §3.2).
+  const atDesk = deskSplit(c, save, e);
+  const remotePct = Math.round(c.balance.remote_output * 100);
   // Everything you can hire or have hired, plus the next one coming.
   const roles = [...c.roles].sort((a, b) => a.order - b.order);
   const shown = roles.filter(
@@ -35,7 +38,16 @@ export function Team(props: {
       title="Team"
       note={
         <>
-          {d.headcount}/{d.cap === 100000 ? "∞" : d.cap} desks · salaries {money(d.salaries)}/mo
+          <span
+            {...tip(
+              "Desks and remote",
+              `People at a desk write at full speed. Past the desks, hires work from home at ${remotePct}%. Move to a bigger office for more desks.`,
+            )}
+          >
+            {d.atDesks}/{d.desks} desks · {d.remote}/{d.remoteSeats >= 100000 ? "∞" : d.remoteSeats}{" "}
+            remote ({remotePct}%)
+          </span>{" "}
+          · salaries {money(d.salaries)}/mo
           {d.autofixSeconds !== null && ` · auto-fix every ${Math.round(d.autofixSeconds)} s`}
         </>
       }
@@ -80,6 +92,11 @@ export function Team(props: {
                     </span>
                   )}
                   <span className="money">{money(r.salary)}/mo</span>
+                  {owned > 0 && (
+                    <span className="muted">
+                      {atDesk[r.id] ?? 0} at desks · {owned - (atDesk[r.id] ?? 0)} remote
+                    </span>
+                  )}
                 </span>
                 {block && !locked && block !== "Already hired." && (
                   <span className="role__why">{block}</span>

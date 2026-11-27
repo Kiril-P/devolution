@@ -8,8 +8,10 @@ import * as T from "./tycoon";
 // LOC/s of one person in a role, from the default content.
 const lps = (id: string) => C.roles.find((r) => r.id === id)!.lps;
 
+// In the Coworking Space (10 desks), so everyone in these tests sits at a desk.
 const team = (staff: Record<string, number>, over: Partial<Save> = {}): Save => ({
   ...T.newGame("g1", 42, C),
+  office: 3,
   staff,
   ...over,
 });
@@ -38,6 +40,17 @@ describe("production", () => {
     expect(p.teamLps).toBeCloseTo(teamLps(C, s));
     expect(intern.share).toBeCloseTo((3 * lps("intern")) / total);
     expect(junior.share).toBeCloseTo((2 * lps("junior-dev")) / total);
+  });
+
+  it("counts people without a desk at remote output, like the engine", () => {
+    // The basement has no desks: everyone works from home.
+    const s = team({ "junior-dev": 2, intern: 3 }, { office: 1 });
+    const p = production(C, s);
+    expect(p.roles.map((r) => r.remote)).toEqual([3, 2]);
+    expect(p.teamLps).toBeCloseTo(
+      (3 * lps("intern") + 2 * lps("junior-dev")) * C.balance.remote_output,
+    );
+    expect(p.teamLps).toBeCloseTo(teamLps(C, s));
   });
 
   it("shows what the strike costs", () => {

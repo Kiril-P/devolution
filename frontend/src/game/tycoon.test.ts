@@ -15,6 +15,8 @@ import {
   RuleError,
   autofixSeconds,
   dateLabel,
+  deskSplit,
+  effects,
   hireBlock,
   hirePrice,
   isAvailable,
@@ -225,8 +227,8 @@ describe("bugs", () => {
     expect(autofixSeconds(C, s)).toBeNull();
     s = { ...s, upgrades: ["qa-automation"], staff: { "junior-dev": 1 } };
     expect(autofixSeconds(C, s)).toBe(30); // the founder is faster than a junior
-    s = { ...s, staff: { "junior-dev": 1, "qa-tester": 1 } };
-    expect(autofixSeconds(C, s)).toBeCloseTo(15 * 0.95);
+    s = { ...s, upgrades: ["qa-automation", "ai-debugger"] };
+    expect(autofixSeconds(C, s)).toBeCloseTo(30 * 0.4);
     s = T.startApp(C, s, spec(), "Typo");
     s = finish(s, s.projects[0].id);
     const open = T.openBugs(s, s.projects[0]);
@@ -266,6 +268,31 @@ describe("team and money", () => {
     expect(s.cash).toBeCloseTo(cash - 2 * 120 - 400, 0);
   });
 
+  it("seats the best coders at desks and the rest work remote at half speed", () => {
+    // The basement has no desks: everyone you hire there works from home.
+    const [i, j] = ["intern", "junior-dev"].map((id) => C.roles.find((r) => r.id === id)!.lps);
+    let s = { ...fresh(), staff: { intern: 1, "junior-dev": 1 } };
+    expect(deskSplit(C, s)).toMatchObject({ intern: 0, "junior-dev": 0 });
+    expect(T.derive(C, s)).toMatchObject({ atDesks: 0, remote: 2, desks: 0, remoteSeats: 3 });
+    expect(T.derive(C, s).teamLps).toBeCloseTo((i + j) * C.balance.remote_output);
+    // The garage has 4 desks: juniors (the better coders) get them before interns.
+    s = { ...s, office: 2, staff: { intern: 3, "junior-dev": 2 } };
+    expect(deskSplit(C, s)).toMatchObject({ "junior-dev": 2, intern: 2 });
+    expect(T.derive(C, s).teamLps).toBeCloseTo(2 * j + 2 * i + i * C.balance.remote_output);
+    // Training changes who is best: 10× interns outrank juniors.
+    const e = { ...effects(C, s), roleMult: { intern: 10 } };
+    expect(deskSplit(C, s, e)).toMatchObject({ intern: 3, "junior-dev": 1 });
+    // Staff in a role catalog deleted take no desk.
+    expect(deskSplit(C, { ...s, staff: { ghost: 4, intern: 1 } }).intern).toBe(1);
+  });
+
+  it("stops hiring when desks and remote seats are both full", () => {
+    let s = { ...fresh(), office: 2, cash: 1e9 };
+    for (let i = 0; i < 12; i++) s = T.hire(C, s, "intern");
+    expect(T.derive(C, s)).toMatchObject({ atDesks: 4, remote: 8 });
+    expect(hireBlock(C, s, C.roles[0])).toMatch(/4 desks, 8 remote/);
+  });
+
   it("strikes when payroll bounces", () => {
     let s = { ...fresh(), cash: 500 };
     s = T.hire(C, s, "intern");
@@ -280,7 +307,7 @@ describe("team and money", () => {
 
   it("gates roles and upgrades by year, level and prerequisites", () => {
     const s = { ...atLevel(10), cash: 1e9 };
-    expect(() => T.hire(C, s, "qa-tester")).toThrow(/QA Automation/);
+    expect(() => T.buyUpgrade(C, s, "ai-debugger")).toThrow(/2023/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
     expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
@@ -304,8 +331,8 @@ describe("team and money", () => {
   });
 
   it("click_team upgrades add a share of the team's LOC/s to every click", () => {
-    const s = { ...fresh(), day: 720, cash: 1e9, staff: { intern: 2, "junior-dev": 1 } };
-    // 2002 (Code Snippets' year). 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
+    const s = { ...fresh(), day: 720, cash: 1e9, office: 2, staff: { intern: 2, "junior-dev": 1 } };
+    // 2002 (Code Snippets' year), in the Garage so all three have desks. 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
     const t = T.buyUpgrade(C, T.buyUpgrade(C, s, "keyboard-shortcuts"), "code-snippets");
     expect(T.derive(C, t).teamLps).toBe(14);
     expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.05 * 14);

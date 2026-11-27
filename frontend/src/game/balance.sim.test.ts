@@ -108,7 +108,7 @@ function play(p: Profile, minutes: number) {
   for (let t = 0; t < minutes * 60; t += 1) {
     s = T.advance(C, s, 1);
     const now = T.derive(C, s);
-    if (now.headcount >= now.cap) {
+    if (now.headcount >= now.desks + now.remoteSeats) {
       const office = C.offices.find((o) => o.number === s.office)!.name;
       fullMinutes[office] = (fullMinutes[office] ?? 0) + 1 / 60;
     }
@@ -171,7 +171,12 @@ function play(p: Profile, minutes: number) {
     const reserve = () => salaries(C, s) * 3;
     const next = nextOffice(C, s);
     const d = T.derive(C, s);
-    if (next && !officeBlock(C, s) && d.headcount >= d.cap && s.cash > next.cost + reserve()) {
+    if (
+      next &&
+      !officeBlock(C, s) &&
+      d.headcount >= d.desks + d.remoteSeats &&
+      s.cash > next.cost + reserve()
+    ) {
       tries(() => T.moveOffice(C, s));
       mark(`office ${next.name}`);
     }
@@ -195,16 +200,10 @@ function play(p: Profile, minutes: number) {
       const price = hirePrice(C, r, s.staff[r.id] ?? 0);
       if (s.cash > price + reserve() + r.salary * 3) tries(() => T.hire(C, s, r.id));
     }
-    if (
-      s.upgrades.includes("qa-automation") &&
-      (s.staff["qa-tester"] ?? 0) < 2 &&
-      s.cash > 10000 + reserve()
-    )
-      tries(() => T.hire(C, s, "qa-tester"));
     if (s.strike) mark("first strike");
     if (Math.floor(yearAt(C, s.day)) > Math.floor(yearAt(C, s.day - 0.5)))
       log.push(
-        `== ${Math.floor(yearAt(C, s.day))}: cash $${Math.round(s.cash)}, level ${levelOf(C, s.xp)}, staff ${T.derive(C, s).headcount}, LOC/s ${Math.round(T.derive(C, s).teamLps)}, income/mo $${Math.round(T.derive(C, s).incomePerMonth)}, apps ${s.apps.length}, contracts ${s.stats.contracts_done}`,
+        `== ${Math.floor(yearAt(C, s.day))}: cash $${Math.round(s.cash)}, level ${levelOf(C, s.xp)}, staff ${T.derive(C, s).headcount} (${T.derive(C, s).remote} remote), LOC/s ${Math.round(T.derive(C, s).teamLps)}, income/mo $${Math.round(T.derive(C, s).incomePerMonth)}, apps ${s.apps.length}, contracts ${s.stats.contracts_done}`,
       );
   }
   for (const [office, m] of Object.entries(fullMinutes))

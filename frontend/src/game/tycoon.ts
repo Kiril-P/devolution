@@ -33,6 +33,7 @@ import {
   byId,
   dateLabel,
   dayOfYear,
+  deskSplit,
   effects,
   fail,
   headcount,
@@ -695,6 +696,8 @@ export function derive(c: Content, save: Save): Derived {
   const level = levelOf(c, save.xp);
   const next = level < c.balance.max_level ? xpFor(c, level + 1) : null;
   const slots = projectSlots(c, save, e);
+  const office = officeOf(c, save);
+  const atDesks = Object.values(deskSplit(c, save, e)).reduce((a, b) => a + b, 0);
   return {
     year: yearAt(c, save.day),
     date: dateLabel(c, save.day),
@@ -705,7 +708,10 @@ export function derive(c: Content, save: Save): Derived {
     teamLps: teamLps(c, save, e),
     salaries: salaries(c, save),
     headcount: headcount(save),
-    cap: officeOf(c, save).cap,
+    desks: office.desks,
+    atDesks,
+    remoteSeats: office.remote,
+    remote: c.roles.reduce((n, r) => n + (save.staff[r.id] ?? 0), 0) - atDesks,
     slots,
     freeSlots: Math.max(0, slots - save.projects.length),
     autofixSeconds: autofixSeconds(c, save, e),

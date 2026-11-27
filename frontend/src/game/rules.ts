@@ -196,6 +196,31 @@ export function roleLps(c: Content, save: Save, role: Role, e = effects(c, save)
   return role.lps * (e.roleMult[role.id] ?? 1) * e.teamMult * strike;
 }
 
+/** Everyone the office holds: people at desks plus people working from home. */
+export const officeCap = (o: Office) => o.desks + o.remote;
+
+/** Roles in the order they get desks: most LOC/s per person first, ties by role order. */
+export function deskOrder(c: Content, e: Effects): Role[] {
+  const perPerson = (r: Role) => r.lps * (e.roleMult[r.id] ?? 1) * e.teamMult;
+  return [...c.roles].sort((a, b) => perPerson(b) - perPerson(a) || a.order - b.order);
+}
+
+/**
+ * How many of each role sit at a desk (design §3.2). Desks go to whoever writes the most
+ * LOC/s per person, ties by role order; everyone else works from home at `remote_output`.
+ * The founder needs no desk. Staff in a role catalog has since deleted take none.
+ */
+export function deskSplit(c: Content, save: Save, e = effects(c, save)): Record<string, number> {
+  let free = officeOf(c, save).desks;
+  const atDesk: Record<string, number> = {};
+  for (const r of deskOrder(c, e)) {
+    const n = Math.min(save.staff[r.id] ?? 0, free);
+    atDesk[r.id] = n;
+    free -= n;
+  }
+  return atDesk;
+}
+
 export function teamLps(
   c: Content,
   save: Save,
@@ -203,7 +228,12 @@ export function teamLps(
   ignoreStrike = false,
 ): number {
   const s = ignoreStrike ? { ...save, strike: false } : save;
-  return c.roles.reduce((sum, r) => sum + (save.staff[r.id] ?? 0) * roleLps(c, s, r, e), 0);
+  const atDesk = deskSplit(c, save, e);
+  return c.roles.reduce((sum, r) => {
+    const n = save.staff[r.id] ?? 0;
+    const people = atDesk[r.id] + (n - atDesk[r.id]) * c.balance.remote_output;
+    return sum + people * roleLps(c, s, r, e);
+  }, 0);
 }
 
 export const salaries = (c: Content, save: Save) =>
@@ -238,8 +268,7 @@ export function autofixSeconds(c: Content, save: Save, e = effects(c, save)): nu
   for (const r of c.roles)
     if ((save.staff[r.id] ?? 0) > 0 && r.fix_seconds != null)
       fastest = Math.min(fastest, r.fix_seconds);
-  const testers = save.staff["qa-tester"] ?? 0;
-  const s = fastest * Math.pow(c.balance.qa_tester_speedup, testers) * e.autofixMult;
+  const s = fastest * e.autofixMult;
   return Math.max(c.balance.autofix_floor, s);
 }
 
@@ -265,8 +294,9 @@ export function hireBlock(c: Content, save: Save, role: Role): string | null {
   }
   const owned = save.staff[role.id] ?? 0;
   if (role.max !== null && owned >= role.max) return "Already hired.";
-  if (headcount(save) >= officeOf(c, save).cap)
-    return `${officeOf(c, save).name} is full. Move to a bigger office.`;
+  const office = officeOf(c, save);
+  if (headcount(save) >= officeCap(office))
+    return `${office.name} is full (${office.desks} desks, ${office.remote} remote). Move to a bigger office.`;
   return null;
 }
 
@@ -327,7 +357,12 @@ export interface Derived {
   teamLps: number;
   salaries: number;
   headcount: number;
-  cap: number;
+  /** Desks in this office, and how many people sit at one. */
+  desks: number;
+  atDesks: number;
+  /** Remote seats in this office, and how many people work from home. */
+  remoteSeats: number;
+  remote: number;
   slots: number;
   freeSlots: number;
   autofixSeconds: number | null;

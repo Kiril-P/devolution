@@ -5,6 +5,7 @@ import importlib.util
 import re
 from pathlib import Path
 
+from app.domain.catalog import definition_problem
 from app.domain.migrations import split_batches
 from tests.fakes import load_fixture
 
@@ -113,3 +114,31 @@ def test_generator_refuses_invalid_content():
         assert "role intern: hire must be" in str(exc)
     else:
         raise AssertionError("expected SystemExit")
+
+
+DESKS = ROOT / "migrations" / "0008_desks_remote.sql"
+
+
+def test_0008_names_every_office_and_inserts_valid_rows():
+    gen = load_generator()
+    sql = DESKS.read_text(encoding="utf-8")
+    for office in load_fixture()["offices"]:
+        assert f"(N'{office['id']}', {office['desks']}, {office['remote']})" in sql
+    assert gen.REPLAY_LINE.findall(sql) == ["desks_remote"]
+    for (kind, _), (data, _) in gen.seeded_rows([sql]).items():
+        assert definition_problem(kind, data) is None
+
+
+def test_0008_keeps_an_editor_office_cap_as_remote_seats():
+    gen = load_generator()
+    content = load_fixture()
+    old = copy.deepcopy(content)
+    for office in old["offices"]:
+        office["cap"] = office.pop("desks") + office.pop("remote")
+    old["offices"].append({**old["offices"][0], "id": "loft", "number": 99, "cap": 7})
+    seed = "".join(gen.insert(*row) + "\n" for row in gen.rows(old))  # not validated: old shape
+    rows = gen.seeded_rows([seed, DESKS.read_text(encoding="utf-8")])
+    assert rows[("office", "loft")][0]["desks"] == 0
+    assert rows[("office", "loft")][0]["remote"] == 7
+    assert "cap" not in rows[("office", "garage")][0]
+    assert ("role", "qa-tester") not in rows

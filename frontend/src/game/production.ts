@@ -5,6 +5,7 @@
 import { rawBugRange } from "./apps";
 import type { Content, Save } from "./model";
 import {
+  deskSplit,
   effects,
   locPerClick,
   rateAt,
@@ -19,7 +20,9 @@ export interface RoleLine {
   id: string;
   name: string;
   count: number;
-  /** LOC/s of one of them right now (upgrades and strike included). */
+  /** How many of them work from home, at `balance.remote_output` (rules.ts `deskSplit`). */
+  remote: number;
+  /** LOC/s of one of them at a desk right now (upgrades and strike included). */
   lpsEach: number;
   /** LOC/s of all of them right now. */
   lps: number;
@@ -95,28 +98,36 @@ export function production(c: Content, save: Save, clicksPerSecond = 0): Product
   const hired = c.roles
     .filter((r) => (save.staff[r.id] ?? 0) > 0)
     .sort((a, b) => a.order - b.order);
+  // People without a desk write at remote_output, as in the engine's teamLps.
+  const atDesk = deskSplit(c, save, e);
+  const people = (id: string) => {
+    const n = save.staff[id] ?? 0;
+    return atDesk[id] + (n - atDesk[id]) * c.balance.remote_output;
+  };
   const lines = hired.map((r) => {
     const count = save.staff[r.id] ?? 0;
     const lpsEach = roleLps(c, save, r, e);
-    const full = count * roleLps(c, calm, r, e);
+    const lps = people(r.id) * lpsEach;
+    const full = people(r.id) * roleLps(c, calm, r, e);
     return {
       id: r.id,
       name: r.name,
       count,
+      remote: count - atDesk[r.id],
       lpsEach,
-      lps: count * lpsEach,
+      lps,
       boost: (e.roleMult[r.id] ?? 1) * e.teamMult,
-      strikeLoss: full - count * lpsEach,
+      strikeLoss: full - lps,
       bugRate: r.bug_rate,
       salaryPerMonth: count * r.salary,
-      valuePerMonth: count * lpsEach * month * rate,
+      valuePerMonth: lps * month * rate,
       bugWeight: count * r.lps * r.bug_rate,
     };
   });
   const teamLps = lines.reduce((s, l) => s + l.lps, 0);
   const strikeLoss = lines.reduce((s, l) => s + l.strikeLoss, 0);
   const teamLpsFull = teamLps + strikeLoss;
-  const baseLps = hired.reduce((s, r) => s + (save.staff[r.id] ?? 0) * r.lps, 0);
+  const baseLps = hired.reduce((s, r) => s + people(r.id) * r.lps, 0);
   const bugWeight = lines.reduce((s, l) => s + l.bugWeight, 0);
   const roles: RoleLine[] = lines.map(({ bugWeight: w, ...l }) => ({
     ...l,

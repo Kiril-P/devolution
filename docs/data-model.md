@@ -42,6 +42,7 @@ erDiagram
 - `0006_balance_pass.sql` upserts the 47 definitions the first balance pass changed or added (4 roles, the Tech Campus, 36 training upgrades, 6 click upgrades): each row is updated if it exists, inserted if not. Other rows are not touched.
 - 0004 and 0006 are generated: `node frontend/scripts/export-content.ts services/catalog/tests/fixtures/content.json`, then `python services/catalog/scripts/gen_seed.py NNNN_description` writes the next migration with only the rows that differ from the earlier seeds.
 - `0007_level_gates.sql` changes the default rows in place with `JSON_MODIFY`: a `level` on every genre, topic, platform, feature and office, `system_levels` and `level_titles` on the balance, and the new levels of roles, upgrades and app sizes (spec §4 "Levels"). A value that differs from its earlier default is left alone. `services/catalog/tests/test_seed.py` replays 0004 and the later migrations and checks the result is the fixture.
+- `0008_desks_remote.sql` (hand-written, #111) changes the seed in place with `JSON_MODIFY`, touching only its own keys: each office's `cap` becomes `desks` + `remote` (an office added in the editor keeps its cap as remote seats), the balance gains `remote_output` and loses `qa_tester_speedup`, the `qa-tester` and `ai-debugger` roles are deleted and an `ai-debugger` R&D upgrade is inserted.
 
 ## progression: `saves`
 

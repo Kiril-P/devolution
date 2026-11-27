@@ -52,7 +52,8 @@ export interface Balance {
   quiz_seconds: number;
   quiz_lock_seconds: number;
   autofix_floor: number;
-  qa_tester_speedup: number;
+  /** Output share of someone with no desk in the office (works from home). */
+  remote_output: number;
   devops_bug_floor: number;
   app_loc_growth: number;
   paid_launch_share: number;
@@ -140,7 +141,10 @@ export interface Office {
   cost: number;
   year: number;
   level: number;
-  cap: number;
+  /** People who work in the office at full output. */
+  desks: number;
+  /** People who can work from home on top of the desks, at `remote_output`. */
+  remote: number;
   slots: number;
 }
 

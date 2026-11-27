@@ -143,3 +143,9 @@
     display: none;
   }
 }
+
+/* Move office while it isn't possible yet: still hoverable for its reason, but quiet. */
+.taskbar__item--off {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

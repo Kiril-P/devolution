@@ -5,7 +5,7 @@ import { useClickEffects, usePurchases } from "./app/effects";
 import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
-import { Coins, Confetti, MovingDay } from "./app/overlays";
+import { Coins, Confetti, Dialog, MovingDay } from "./app/overlays";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { AppWizard } from "./components/AppWizard";
@@ -25,6 +25,7 @@ import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
 import type { AppSpec, UpgradeCategory } from "./game/model";
 import { dateLabel, nextOffice, officeBlock } from "./game/rules";
+import { formatMoney } from "./format";
 import { sceneCatalog, sceneKey, sceneState } from "./game/sceneState";
 import * as T from "./game/tycoon";
 import { useTycoon } from "./game/useTycoon";
@@ -43,6 +44,7 @@ export default function App() {
   const [upgradeTab, setUpgradeTab] = useState<UpgradeCategory>("rnd");
   const [wizardSpec, setWizardSpec] = useState<{ spec: AppSpec; n: number } | null>(null);
   const [quiz, setQuiz] = useState<string | null>(null);
+  const [confirmMove, setConfirmMove] = useState(false);
   const quizCount = useRef(0);
   const cashRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -138,7 +140,14 @@ export default function App() {
   const step = nextStep(content, save, derived);
   const stageName = office?.name ?? "";
   const next = nextOffice(content, save);
-  const canBuild = Boolean(next && !officeBlock(content, save) && save.cash >= next.cost);
+  const move = next
+    ? {
+        cost: next.cost,
+        block:
+          officeBlock(content, save) ??
+          (save.cash < next.cost ? `${next.name} costs ${formatMoney(next.cost)}.` : null),
+      }
+    : null;
   const quizProject = quiz ? save.projects.find((p) => p.id === quiz) : undefined;
   const badges: Partial<Record<Tab, number>> = { jobs: save.offers.length };
 
@@ -391,8 +400,8 @@ export default function App() {
         <Taskbar
           tab={tab === "projects" ? null : tab}
           onTab={selectTab}
-          canBuild={canBuild}
-          onBuild={() => openUpgrades("office")}
+          move={move}
+          onMove={() => setConfirmMove(true)}
           stage={save.office}
           stageName={stageName}
           badges={badges}
@@ -436,6 +445,33 @@ export default function App() {
             if (act((c, s) => T.answerBug(c, s, id, right))) audio.play(right ? "coin" : "bounce");
           }}
         />
+      )}
+
+      {confirmMove && next && (
+        <Dialog
+          title={`Move to ${next.name}?`}
+          kicker="Moving day"
+          onClose={() => setConfirmMove(false)}
+        >
+          <p className="away__note">
+            It costs {formatMoney(next.cost)}. A bigger office fits more staff and projects.
+          </p>
+          <div className="dialog__actions">
+            <button type="button" className="btn" onClick={() => setConfirmMove(false)} autoFocus>
+              Not yet
+            </button>
+            <button
+              type="button"
+              className="btn btn--go"
+              onClick={() => {
+                setConfirmMove(false);
+                act((c, s) => T.moveOffice(c, s));
+              }}
+            >
+              Move for {formatMoney(next.cost)}
+            </button>
+          </div>
+        </Dialog>
       )}
 
       {transition && (

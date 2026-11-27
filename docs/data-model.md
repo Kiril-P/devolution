@@ -1,88 +1,55 @@
 # Data Model
 
-> **TODO(B, C):** this is the *target* model from `docs/spec.md` §7 (spec rev 2). Update it so it matches the real migration files once they're merged. The assignment grades whether this file matches the migrations.
+Matches the migration files (spec rev 3, `docs/spec.md` §7). Two databases, one per service. **catalog** holds every definition the game uses; **progression** holds one row per saved game. There's no foreign key between them: a save refers to definitions by id (`"genre:social-media"`, `"qa-automation"`), and progression reads the definitions from catalog over HTTP (`GET /content`) when it checks a save.
 
-Two databases, one per service. **catalog** holds definitions (what can exist); **progression** holds games (what one player has). There's no foreign key between them: `owned_tiers.tier_id`, `owned_upgrades.upgrade_id` and `games.stage` refer to catalog **by value**, and the owned rows store a copy of the numbers they need (snapshot policy, spec §4.7).
+Both services keep their item JSON whole in one `NVARCHAR(MAX)` column with an `ISJSON` check. The shapes are defined in `frontend/src/game/model.ts`; catalog's `definition_problem` and progression's `validate_transition` check them in Python before anything is stored.
 
 ```mermaid
 erDiagram
-    %% progression DB
-    GAMES ||--o{ OWNED_TIERS : employs
-    GAMES ||--o{ OWNED_UPGRADES : owns
-    GAMES ||--o| STUDIOS : "plays contracts"
-    GAMES {
-        uniqueidentifier id PK
-        tinyint stage "1-5, catalog stage number by value"
-        float loc
-        float cash
-        float total_loc_earned
-        float total_cash_earned
-        datetime2 last_settled_at
-        datetime2 created_at
-    }
-    OWNED_TIERS {
-        uniqueidentifier game_id PK, FK
-        nvarchar tier_id PK "catalog id, by value"
-        nvarchar name "snapshot"
-        int quantity
-        float lps "snapshot"
-        float wage "snapshot"
-        tinyint home_stage "snapshot"
-        float global_mult "snapshot"
-        datetime2 updated_at
-    }
-    OWNED_UPGRADES {
-        uniqueidentifier game_id PK, FK
-        nvarchar upgrade_id PK "catalog id, by value"
-        nvarchar name "snapshot"
-        nvarchar effect "snapshot"
-        nvarchar target_tier "snapshot, NULL = all"
-        float value "snapshot"
-        datetime2 purchased_at
-    }
-    STUDIOS {
-        uniqueidentifier game_id PK, FK
-        nvarchar state "JSON (ISJSON check), the contracts studio"
-        datetime2 updated_at
-    }
     %% catalog DB
-    STAGES {
-        tinyint number PK "1-5"
-        nvarchar name
-        nvarchar description
-        float cost
-        datetime2 updated_at
-    }
-    TIERS {
-        nvarchar id PK
-        nvarchar name
-        nvarchar description
-        int display_order
-        tinyint unlock_stage
-        tinyint home_stage
-        float base_cost
-        float cost_growth
-        float lps
-        float wage
-        float global_mult
-        int max_quantity "NULL = unlimited"
+    DEFINITIONS {
+        nvarchar20 kind PK "balance, role, office, upgrade, genre, topic, platform, feature, contract, rival, event, challenge, achievement"
+        nvarchar40 id PK "^[a-z0-9-]{2,40}$; the balance row is 'default'"
+        nvarcharmax data "the item as JSON (ISJSON = 1)"
+        int display_order "the item's order field, else its index x 10"
         datetime2 created_at
         datetime2 updated_at
     }
-    UPGRADES {
-        nvarchar id PK
-        nvarchar name
-        nvarchar description
-        nvarchar category "hardware | management | tech"
-        tinyint required_stage
-        float cost_loc
-        nvarchar effect "click_add | click_mult | tier_mult | billing_mult | wage_mult | remote_add"
-        nvarchar target_tier "NULL = all tiers"
-        float value
-        int display_order
+    %% progression DB
+    SAVES {
+        nvarchar36 id PK "uuid4, picked by the server"
+        int revision "starts at 1, +1 per accepted PUT"
+        nvarcharmax data "the Save as JSON (ISJSON = 1)"
         datetime2 created_at
-        datetime2 updated_at
+        datetime2 updated_at "elapsed time for the next check is measured from here"
     }
 ```
 
-Both databases also have `schema_migrations(version INT PK, applied_at DATETIME2)`, which the migration runner maintains.
+## catalog: `definitions`
+
+| Column | Type | Constraint |
+|---|---|---|
+| `kind` | NVARCHAR(20) | `ck_definitions_kind`: one of the 13 kinds |
+| `id` | NVARCHAR(40) | `ck_definitions_id`: at least 2 characters, only `a-z`, `0-9` and `-` |
+| `data` | NVARCHAR(MAX) | `ck_definitions_data`: `ISJSON(data) = 1` |
+| `display_order` | INT | default 0 |
+| `created_at`, `updated_at` | DATETIME2 | default `SYSUTCDATETIME()` |
+| | | `pk_definitions` PRIMARY KEY (`kind`, `id`); `ck_definitions_balance`: `kind <> 'balance' OR id = 'default'` |
+
+- `0003_v3_definitions.sql` drops the Release 1 tables (`upgrades`, `tiers`, `stages`) and creates `definitions`.
+- `0004_v3_seed.sql` inserts the 249 default rows. It is generated: `node frontend/scripts/export-content.ts services/catalog/tests/fixtures/content.json` then `python services/catalog/scripts/gen_seed.py`.
+
+## progression: `saves`
+
+| Column | Type | Constraint |
+|---|---|---|
+| `id` | NVARCHAR(36) | `pk_saves` |
+| `revision` | INT | `ck_saves_revision`: `>= 1` |
+| `data` | NVARCHAR(MAX) | `ck_saves_data`: `ISJSON(data) = 1` |
+| `created_at`, `updated_at` | DATETIME2 | defaults `df_saves_created_at`, `df_saves_updated_at` |
+
+- `0003_v3_saves.sql` drops the Release 1/2 tables (`studios`, `owned_upgrades`, `owned_tiers`, `games`, children first) and creates `saves`. Games from before v3 are not carried over.
+
+## What a save holds
+
+One JSON object (`Save` in `model.ts`): the seed, the in-game `day`, `cash`, the LOC `bank`, `xp`, the `office`, `staff` counts by role, owned `upgrades`, R&D `unlocked` keys, `researched` genres and `known_pairs`, the contract `offers` on the board, `projects` in progress (each with its LOC, bug counts and either a contract or an app spec), published `apps` (with the numbers fixed at launch and the revenue earned so far), `achievements`, payroll state (`paid_month`, `strike`), `news` headlines and lifetime `stats`.

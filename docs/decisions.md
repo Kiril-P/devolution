@@ -33,7 +33,7 @@
 ## ADR-5: Monitoring and failure isolation
 
 - **Context:** The assignment needs request logs, a dashboard (count, errors, latency), one SLO, and graceful partial failure.
-- **Decision:** JSON request lines on stdout → Container Apps Log Analytics → KQL queries in `monitoring/`, plus an Azure Workbook. SLO: 99% of `GET /games/{game_id}` under 500 ms over 7 days, measured on the `route` field. 2 s timeout on progression → catalog. Errors use a fixed JSON shape, and no stack traces reach the client.
+- **Decision:** JSON request lines on stdout → Container Apps Log Analytics → KQL queries in `monitoring/`, plus an Azure Workbook. SLO: 99% of `GET /saves/{save_id}` (was `GET /games/{game_id}` before ADR-9) under 500 ms over 7 days, measured on the `route` field. 2 s timeout on progression → catalog. Errors use a fixed JSON shape, and no stack traces reach the client.
 - **Alternatives:** Application Insights would be another Azure service, which is not allowed.
 - **Consequences:** Cold starts (about 30–60 s while the DB resumes) will show up in the SLO. We report them honestly and explain them at the review.
 

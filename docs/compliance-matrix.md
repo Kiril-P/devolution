@@ -14,7 +14,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §2 | Every change via PR approved by another member; no direct push | Branch protection: 1 approval, required checks, no bypass | A | pending |
 | GA §3a | Static UI on Azure Static Web Apps | `frontend/` → SWA `<prefix>-ui` | D/A | pending |
 | GA §3a | One entity with full CRUD | Catalog `upgrades` + editor page | C/E | pending |
-| GA §3a | One feature beyond CRUD | Idle-economy calculation (billing, wages, supervision, quiet quitting, exact offline progress) + purchase checks across services | B | pending |
+| GA §3a | One feature beyond CRUD | Server-side save validation (`services/progression/app/domain/saves.py`): every save is checked against the game rules (prices, gates, time, LOC and cash bounds) using definitions fetched from catalog | B | pending |
 | GA §3a | Python FastAPI backend, static frontend | spec §2 | B/C/D | pending |
 | GA §3a | Exactly two services, own container + own DB, HTTP between them | spec §1 | B/C | pending |
 | GA §3a | CORS restricted to UI origin, in code | `CORS_ORIGINS` env + FastAPI CORSMiddleware (AG step 5: **not** ingress CORS) | B/C | pending |
@@ -41,7 +41,7 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test: `infrastructure/smoke/smoke-test.sh`, CD step after the health gate (#18); the rest only if there's time | A/F | implemented (smoke test; not yet run on Azure) |
 | GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` (table `ContainerAppConsoleLogs_CL`) | F | implemented (not yet run against a workspace) |
 | GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh` | F | implemented (not yet created in Azure) |
-| GA §6 | One SLO + measuring query | 99% of `GET /games/{game_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | implemented |
+| GA §6 | One SLO + measuring query | 99% of `GET /saves/{save_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | implemented |
 | GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6 (2 s timeout, 503 `catalog_unavailable`), UI banners | B/E | pending |
 | GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented |
 | GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) |

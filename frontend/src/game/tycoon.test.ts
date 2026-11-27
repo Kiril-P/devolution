@@ -211,9 +211,20 @@ describe("team and money", () => {
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
     expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
-    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/10 Interns/);
+    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
     const t = T.buyUpgrade(C, s, "mech-keyboard");
     expect(T.derive(C, t).locPerClick).toBe(6);
+  });
+
+  it("click_team upgrades add a share of the team's LOC/s to every click", () => {
+    const s = { ...fresh(), day: 720, cash: 1e9, staff: { intern: 2, "junior-dev": 1 } };
+    // 2002 (Code Snippets' year). 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
+    const t = T.buyUpgrade(C, T.buyUpgrade(C, s, "keyboard-shortcuts"), "code-snippets");
+    expect(T.derive(C, t).teamLps).toBe(14);
+    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.05 * 14);
+    // No projects yet, so the code goes to the bank.
+    expect(t.projects).toHaveLength(0);
+    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.05 * 14));
   });
 
   it("moves office and unlocks R&D", () => {

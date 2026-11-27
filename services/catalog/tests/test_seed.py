@@ -1,4 +1,4 @@
-"""The committed seed migration matches the fixture and the generator."""
+"""The committed seed migrations end at the fixture, and the generator writes them."""
 
 import copy
 import importlib.util
@@ -23,14 +23,17 @@ ROI = ROOT / "migrations" / "0005_app_roi.sql"
 OLD_ROI = {"small": 0.8, "medium": 1, "large": 1.3}
 
 
-def test_0004_and_0005_give_the_fixture():
-    """0004 is merged and never changes (AGENTS.md); later default changes are new
-    migrations. 0004 is the fixture with the old app ROI, and 0005 sets the current one."""
+def test_seed_migrations_end_at_the_fixture():
+    # 0004 inserts the first defaults; each later seed migration changes what changed.
+    gen = load_generator()
+    want = {(k, i): (d, o) for k, i, d, o in gen.rows(load_fixture())}
+    assert gen.seeded_rows(gen.seed_files()) == want, (
+        "The defaults changed: run scripts/gen_seed.py NNNN_description (the next number)."
+    )
+
+
+def test_0005_only_changes_the_old_roi_defaults():
     content = load_fixture()
-    old = copy.deepcopy(content)
-    for size, roi in OLD_ROI.items():
-        old["balance"]["apps"][size]["roi"] = roi
-    assert SEED.read_text(encoding="utf-8") == load_generator().build_sql(old)
     sql = ROI.read_text(encoding="utf-8")
     sets = dict(re.findall(r"'\$\.apps\.(\w+)\.roi', ([\d.]+)\)", sql))
     guards = dict(re.findall(r"'\$\.apps\.(\w+)\.roi'\) = N'([\d.]+)'", sql))
@@ -40,11 +43,54 @@ def test_0004_and_0005_give_the_fixture():
     assert {k: float(v) for k, v in guards.items()} == OLD_ROI
 
 
-def test_seed_has_one_insert_per_definition_and_one_batch_per_kind():
+def test_guarded_change_keeps_an_edited_value():
+    gen = load_generator()
     content = load_fixture()
-    count = 1 + sum(len(v) for k, v in content.items() if k != "balance")
+    old = copy.deepcopy(content)
+    for size, roi in OLD_ROI.items():
+        old["balance"]["apps"][size]["roi"] = roi
+    old["balance"]["apps"]["small"]["roi"] = 2.5  # a designer's edit
+    rows = gen.seeded_rows([gen.build_sql(old), ROI.read_text(encoding="utf-8")])
+    apps = rows[("balance", "default")][0]["apps"]
+    assert apps["small"]["roi"] == 2.5
+    assert apps["medium"]["roi"] == content["balance"]["apps"]["medium"]["roi"]
+
+
+def test_upsert_writes_only_changed_and_new_rows():
+    gen = load_generator()
+    content = load_fixture()
+    before = {(k, i): (d, o) for k, i, d, o in gen.rows(content)}
+    content["roles"][0] = {**content["roles"][0], "lps": 99}
+    content["roles"].append({**content["roles"][1], "id": "new-role", "order": 999})
+    sql = gen.build_upsert_sql(before, content)
+    assert sql.count("IF EXISTS") == 2
+    after = gen.seeded_rows([sql])
+    assert after[("role", "intern")][0]["lps"] == 99
+    assert after[("role", "new-role")][1] == 999
+    assert len(split_batches(sql)) == 1
+
+
+def test_upsert_refuses_no_change_and_removed_rows():
+    gen = load_generator()
+    content = load_fixture()
+    before = {(k, i): (d, o) for k, i, d, o in gen.rows(content)}
+    for change, message in [
+        (lambda c: None, "nothing changed"),
+        (lambda c: c["roles"].pop(), "rows removed"),
+    ]:
+        changed = load_fixture()
+        change(changed)
+        try:
+            gen.build_upsert_sql(before, changed)
+        except SystemExit as exc:
+            assert message in str(exc)
+        else:
+            raise AssertionError("expected SystemExit")
+
+
+def test_seed_has_one_insert_per_definition_and_one_batch_per_kind():
     sql = SEED.read_text(encoding="utf-8")
-    assert sql.count("INSERT INTO definitions") == count
+    assert sql.count("INSERT INTO definitions") == len(load_generator().seeded_rows([sql]))
     assert len(split_batches(sql)) == 13
 
 

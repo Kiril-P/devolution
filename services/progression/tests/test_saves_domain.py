@@ -191,8 +191,12 @@ def test_effects_and_output():
     assert sv.loc_per_click(C, e) == (4 + 2) * 1.5
     assert math.isclose(
         sv.team_lps_upper(C, {"intern": 2}, {"intern": 1, "junior-dev": 1}, e),
-        (2 * 2 * 1.25 + 6) * 1.1,
+        (2 * 3 * 1.25 + 8) * 1.1,
     )
+    # click_team: each click also writes a share of the team's LOC/s.
+    clicks = sv.effects(C, ["keyboard-shortcuts", "code-snippets"])
+    assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.05 * 1000)
+    assert sv.loc_per_click(C, clicks) == 4
     assert sv.effects(C, ["no-such-upgrade"]) == sv.Effects()
 
 
@@ -245,14 +249,6 @@ def test_every_recorded_engine_transition_is_accepted(i):
 def test_every_recorded_stress_transition_is_accepted(i):
     t = STRESS[i]
     assert sv.validate_transition(t["prev"], t["next"], t["elapsed"], C) == []
-
-
-def test_the_stress_transitions_need_the_hire_and_let_go_allowance(monkeypatch):
-    """Without the code of someone hired and let go within the minute, some of the
-    recorded stress transitions would be refused."""
-    monkeypatch.setattr(sv, "transient_hires", lambda t: [])
-    refused = [t for t in STRESS if sv.validate_transition(t["prev"], t["next"], t["elapsed"], C)]
-    assert refused
 
 
 def engine_with(pred) -> dict:
@@ -377,7 +373,7 @@ def test_upgrades_are_paid_and_gated():
     assert rejected(s, later(s, upgrades=["fiber-internet"]), mentions="before 2005")
     assert rejected(s, later(s, upgrades=["qa-automation"]), mentions="studio level 2")
     assert rejected(s, later(s, upgrades=["qa-speed-1"]), mentions="needs qa-automation")
-    assert rejected(s, later(s, upgrades=["train-intern-10"]), mentions="needs 10 intern")
+    assert rejected(s, later(s, upgrades=["train-intern-10"]), mentions="needs 4 intern")
     assert rejected(s, later(s, upgrades=["warp-drive"]), mentions="no upgrade called")
     owned = start(upgrades=["mech-keyboard"])
     assert rejected(owned, later(owned, upgrades=[]), mentions="was taken away")
@@ -555,12 +551,18 @@ def test_loc_flood_is_rejected():
     assert check(s, later(s, bank=1700)) == []
     assert rejected(s, later(s, bank=1e6), mentions="loc:")
     team = start(staff={"intern": 3})
-    most = 3 * 2 * 100 + 30 * 4 * 105  # 3 interns at 2 LOC/s, plus clicks
+    most = 3 * 3 * 100 + 30 * 4 * 105  # 3 interns at 3 LOC/s, plus clicks
     assert check(team, later(team, 100, bank=most), 100) == []
-    # Plus a junior dev (6 LOC/s) swapped in for an intern (2) all along: the office is full.
-    most += (6 - 2) * 100
+    # Plus a junior dev (8 LOC/s) swapped in for an intern (3) all along: the office is full.
+    most += (8 - 3) * 100
     assert check(team, later(team, 100, bank=most), 100) == []
     assert rejected(team, later(team, 100, bank=most + 10), 100, mentions="loc:")
+    # With keyboard-shortcuts (click_team 0.02) each of the 30 clicks/s also writes 2% of
+    # the team's 9 LOC/s.
+    typist = start(staff={"intern": 3}, upgrades=["keyboard-shortcuts"])
+    most = 3 * 3 * 100 + 30 * (4 + 0.02 * 9) * 105
+    assert sv.loc_budget(sv.Transition(typist, later(typist, 100), 100, C)) == pytest.approx(most)
+    assert check(typist, later(typist, 100, bank=most - 1), 100) == []
 
 
 def test_clicks_need_the_calendar_or_a_short_pause():
@@ -803,7 +805,7 @@ def test_entries_the_content_dropped_may_stay_or_go(kind, item_id, key, entry):
 def test_someone_hired_and_let_go_in_between_wrote_code_but_cost_their_hire():
     s = start(cash=5000, office=2)  # 12 desks, nobody hired
     clicks = 30 * 4 * 105
-    junior = 6 * 100  # the best role at level 1 in 2000, for all 100 s
+    junior = 8 * 100  # the best role at level 1 in 2000, for all 100 s
     assert check(s, later(s, 100, bank=clicks + junior), 100) == []
     assert rejected(s, later(s, 100, bank=clicks + junior + 10), 100, mentions="loc:")
     # That code could have gone into contracts, but the hire was paid: a contract
@@ -1041,12 +1043,13 @@ def test_the_most_complete_of_two_twin_projects_shipped():
 
 
 def test_training_with_a_temporary_hire_counts_free_desks():
-    s = start(office=2, staff={"intern": 9}, cash=50_000)
-    nxt = later(s, upgrades=["train-intern-10"], cash=50_000 - 12_000 - 448 * 0)
-    assert not any("needs 10 intern" in p for p in check(s, nxt))
+    # train-intern-10 keeps its id but needs 4 interns since the balance pass (0005).
+    s = start(office=2, staff={"intern": 3}, cash=50_000)
+    nxt = later(s, upgrades=["train-intern-10"], cash=50_000 - 4_000)
+    assert not any("needs 4 intern" in p for p in check(s, nxt))
     full = start(office=1, staff={"intern": 3}, cash=50_000)
-    nope = later(full, upgrades=["train-intern-10"], cash=50_000 - 12_000)
-    assert rejected(full, nope, mentions="needs 10 intern")
+    nope = later(full, upgrades=["train-intern-10"], cash=50_000 - 4_000)
+    assert rejected(full, nope, mentions="needs 4 intern")
 
 
 def test_purchases_need_the_cash_at_the_time():

@@ -113,6 +113,20 @@ function ProjectCard(
         <span className="proj__name" title={p.name}>
           {p.name}
         </span>
+        {!focused && (
+          <button
+            type="button"
+            className="proj__x"
+            aria-label={`Send your clicks to ${p.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onFocus(p.id);
+            }}
+            {...tip("Focus", "Your clicks go to this project.")}
+          >
+            ⌖
+          </button>
+        )}
         <button
           type="button"
           className="proj__x"

@@ -56,7 +56,17 @@ export function AppWizard(props: {
 }) {
   const { content: c, save, derived: d } = props;
   const [step, setStep] = useState(0);
-  const [spec, setSpec] = useState<AppSpec>(() => props.initial ?? emptySpec(c, save));
+  // A sequel starts from the original's spec, minus platforms that have been retired since.
+  const [spec, setSpec] = useState<AppSpec>(() => {
+    if (!props.initial) return emptySpec(c, save);
+    const now = yearAt(c, save.day);
+    const live = (id: string) => {
+      const p = c.platforms.find((x) => x.id === id);
+      return Boolean(p) && (p!.until === null || now < p!.until);
+    };
+    const platforms = props.initial.platforms.filter(live);
+    return { ...props.initial, platforms };
+  });
   const [name, setName] = useState(() =>
     props.initial?.sequel_of ? sequelName(save, props.initial.sequel_of) : "",
   );

@@ -57,7 +57,10 @@ export default function Editor({ client }: { client?: CatalogClient }) {
     setNotice(null);
   }
 
+  // While a write is in flight the selection stays put, so its result lands on the item
+  // it was for.
   function switchKind(next: Kind) {
+    if (busy) return;
     setKind(next);
     setItems(null);
     setSelection(null);
@@ -65,12 +68,14 @@ export default function Editor({ client }: { client?: CatalogClient }) {
   }
 
   function select(item: Item) {
+    if (busy) return;
     setSelection({ mode: "edit", key: itemKey(kind, item) });
     setDraft(pretty(item));
     reset();
   }
 
   function startNew() {
+    if (busy) return;
     setSelection({ mode: "new" });
     setDraft(pretty(template(items ?? [])));
     reset();
@@ -207,7 +212,7 @@ export default function Editor({ client }: { client?: CatalogClient }) {
       <div className="editor__body">
         <div className="editor__list" aria-label={plural}>
           {!isBalance && (
-            <button type="button" className="btn" onClick={startNew} disabled={!items}>
+            <button type="button" className="btn" onClick={startNew} disabled={!items || busy}>
               + New {singular}
             </button>
           )}
@@ -222,6 +227,7 @@ export default function Editor({ client }: { client?: CatalogClient }) {
                     type="button"
                     className={active ? "is-active" : ""}
                     onClick={() => select(item)}
+                    disabled={busy}
                   >
                     <span>{itemLabel(kind, item)}</span>
                     {!isBalance && <span className="muted">{key}</span>}

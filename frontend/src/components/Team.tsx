@@ -25,6 +25,11 @@ export function Team(props: {
       hireBlock(c, save, r)?.includes("full"),
   );
   const next = roles.find((r) => !shown.includes(r) && r.id !== "mike");
+  // Staff in a role that was since deleted from catalog still take desks: show them so
+  // they can be let go.
+  const gone = Object.entries(save.staff).filter(
+    ([id, n]) => n > 0 && !c.roles.some((r) => r.id === id),
+  );
   return (
     <Section
       title="Team"
@@ -105,6 +110,29 @@ export function Team(props: {
             </li>
           );
         })}
+        {gone.map(([id, owned]) => (
+          <li key={id} className="role">
+            <span className="role__pic" aria-hidden="true">
+              {id.slice(0, 2)}
+            </span>
+            <div className="role__main">
+              <span className="role__name">
+                {id} <span className="muted">×{owned}</span>
+              </span>
+              <span className="muted role__desc">This role no longer exists.</span>
+            </div>
+            <div className="role__buttons">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => props.onFire(id)}
+                aria-label={`Let one ${id} go`}
+              >
+                −
+              </button>
+            </div>
+          </li>
+        ))}
       </ul>
     </Section>
   );

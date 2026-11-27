@@ -4,7 +4,7 @@
 
 import { LAYOUT } from "../scene/layout";
 import type { Content, Save } from "./model";
-import { roleLps, effects } from "./rules";
+import { effects, locPerClick, roleLps } from "./rules";
 import type { Catalog, GameState, StaffRow } from "./types";
 
 export function sceneCatalog(c: Content): Catalog {
@@ -86,7 +86,7 @@ export function sceneState(c: Content, save: Save): GameState {
     cash: save.cash,
     total_loc_earned: save.stats.loc_written,
     total_cash_earned: save.stats.earned,
-    loc_per_click: 0,
+    loc_per_click: locPerClick(c, save, e),
     loc_per_second: 0,
     cash_per_second: 0,
     billing_rate: 0,

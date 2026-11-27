@@ -940,8 +940,9 @@ def test_publishing_counts_exactly_one_app_and_at_most_one_clean_ship():
 def test_xp_for_an_app_follows_its_review():
     s, nxt = publish_transition()
     assert sv.app_xp(C, "small", 5) == 50
-    assert check(s, {**nxt, "xp": 51}) == []  # 1 XP of float slack
-    assert rejected(s, {**nxt, "xp": 60}, mentions="xp: grew")
+    assert check(s, {**nxt, "xp": 50}) == []
+    # XP is whole numbers: no slack, so a save can't gain a point per write.
+    assert rejected(s, {**nxt, "xp": 51}, mentions="xp: grew")
 
 
 def test_fixed_bugs_stay_fixed_and_within_the_bugs():
@@ -987,3 +988,84 @@ def test_an_upgrade_that_lowers_output_counts_only_once_owned():
     owned = start(upgrades=["mech-keyboard"])
     problems = sv.validate_transition(owned, later(owned, bank=30 * 4 * 15), 10, c)
     assert any(p.startswith("loc:") for p in problems), problems
+
+
+# ---------------------------------------------------------------- review round (PR #99)
+
+
+def test_catalog_edits_dont_strand_past_app_earnings():
+    """An app's past earnings stay legal when catalog later removes what helped them."""
+    app = published("a3", 0, 10_000, earned=9_000, lifespan_days=10_000)
+    s = start(serial=4, apps=[app], day=100)
+    nxt = later(s, apps=[app])
+    stingy = copy.deepcopy(C)
+    stingy["events"] = []
+    stingy["rivals"] = []
+    assert sv.validate_transition(s, nxt, 10, stingy) == []
+    grabby = later(s, apps=[{**app, "earned": 9_000 + 5_000}])
+    grabby["cash"] += 5_000
+    assert any("since the last save" in p for p in sv.validate_transition(s, grabby, 10, stingy))
+
+
+def test_a_lowered_office_cap_keeps_the_team_but_blocks_hiring():
+    s = start(staff={"intern": 3}, cash=10_000)
+    smaller = copy.deepcopy(C)
+    smaller["offices"][0]["cap"] = 2
+    assert sv.validate_transition(s, later(s), 10, smaller) == []
+    hired = later(s, staff={"intern": 4}, cash=10_000 - sv.hire_price(C, C["roles"][0], 3))
+    problems = sv.validate_transition(s, hired, 10, smaller)
+    assert any("don't fit" in p for p in problems), problems
+
+
+def test_absurd_office_and_staff_numbers_are_refused_early():
+    s = start()
+    assert rejected(s, later(s, office=10**9), mentions="save.office")
+    assert rejected(s, later(s, staff={"intern": 10**9}), mentions="save.staff.intern")
+
+
+def test_the_most_complete_of_two_twin_projects_shipped():
+    twin_empty = app_project("p2", 2625, done=0)
+    twin_done = app_project("p3", 2625, done=2625)
+    s = start(serial=4, projects=[twin_empty, twin_done], focus="p3")
+    day = s["day"] + 5
+    app = published("a4", day, legit_lifetime(day))
+    nxt = later(s, serial=5, projects=[], focus=None, apps=[app], researched=["word-processor"])
+    nxt["cash"] += app["earned"]
+    nxt["xp"] = 50
+    nxt["known_pairs"] = ["word-processor:finance"]
+    nxt["stats"].update(apps_shipped=1, best_review=5, earned=app["earned"])
+    nxt["achievements"] = ["shipped-it"]
+    assert check(s, nxt) == []
+
+
+def test_training_with_a_temporary_hire_counts_free_desks():
+    s = start(office=2, staff={"intern": 9}, cash=50_000)
+    nxt = later(s, upgrades=["train-intern-10"], cash=50_000 - 12_000 - 448 * 0)
+    assert not any("needs 10 intern" in p for p in check(s, nxt))
+    full = start(office=1, staff={"intern": 3}, cash=50_000)
+    nope = later(full, upgrades=["train-intern-10"], cash=50_000 - 12_000)
+    assert rejected(full, nope, mentions="needs 10 intern")
+
+
+def test_purchases_need_the_cash_at_the_time():
+    s = start(cash=2_000)
+    # Three juniors (1,500 + 1,680 + 1,882) on $2,000, ending deep in the red.
+    nxt = later(s, staff={"junior-dev": 3}, cash=2_000 - 1500 - 1680 - 1882)
+    assert rejected(s, nxt, mentions="had at most")
+
+
+def test_an_offer_has_one_owner():
+    o = offer()
+    s = start(serial=3, offers=[o])
+    twice = later(s, serial=5, offers=[], projects=[contract("p3", o), contract("p4", o)])
+    assert rejected(s, twice, mentions="more than one project")
+    both = later(s, serial=4, offers=[o], projects=[contract("p3", o)])
+    assert rejected(s, both, mentions="still on the board")
+
+
+def test_the_calendar_cant_outrun_the_games_age():
+    s = start(day=100)
+    nxt = later(s, seconds=10)
+    assert sv.validate_transition(s, nxt, 10, C, lifetime_seconds=10_000) == []
+    problems = sv.validate_transition(s, nxt, 10, C, lifetime_seconds=60)
+    assert any("old" in p for p in problems), problems

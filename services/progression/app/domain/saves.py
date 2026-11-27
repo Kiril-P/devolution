@@ -207,12 +207,13 @@ def _find(items: list, item_id: str) -> dict | None:
 
 
 def app_loc(c: dict, spec: dict, day: float, platform_cap: float = math.inf) -> int:
-    """An app's total LOC (apps.ts `appLoc`): its base, plus every platform after the
-    first (each at most `platform_cap`), plus every feature."""
-    platforms = 0.0
-    for pid in spec["platforms"][1:]:
+    """An app's total LOC (apps.ts `appLoc`): its base, plus every platform but the
+    priciest (each at most `platform_cap`), plus every feature."""
+    extras = []
+    for pid in spec["platforms"]:
         p = _find(c["platforms"], pid)
-        platforms += min(platform_cap, p["loc"] if p else 0.35)
+        extras.append(min(platform_cap, p["loc"] if p else 0.35))
+    platforms = sum(extras) - max(extras) if len(extras) > 1 else 0.0
     features = 0.0
     for fid in spec["features"]:
         f = _find(c["features"], fid)
@@ -583,8 +584,10 @@ def shape_problems(save) -> list[str]:
         problems.append(f"save.version must be {VERSION}")
     problems += _field_problems(save["stats"], dict.fromkeys(STATS_KEYS, NUM), "save.stats")
     for role, n in save["staff"].items():
-        if not _is(n, INT) or n < 0:
-            problems.append(f"save.staff.{role} must be a whole number >= 0")
+        if not _is(n, INT) or not 0 <= n <= MAX_STAFF:
+            problems.append(f"save.staff.{role} must be a whole number from 0 to {MAX_STAFF}")
+    if _is(save["office"], INT) and not 1 <= save["office"] <= MAX_OFFICE:
+        problems.append(f"save.office must be from 1 to {MAX_OFFICE}")
     for i, offer in enumerate(save["offers"]):
         problems += _offer_shape(offer, f"save.offers[{i}]")
     for i, p in enumerate(save["projects"]):
@@ -610,6 +613,9 @@ def shape_problems(save) -> list[str]:
 
 # The tutorial contract of a new game (tycoon.ts `makeOffer(..., tutorial = true)`).
 TUTORIAL_LOC = 200
+# Far beyond any real game, low enough that prices (1.12^n) and loops stay cheap.
+MAX_STAFF = 100_000
+MAX_OFFICE = 1_000
 
 
 def _serial(item_id: str, letter: str) -> int | None:
@@ -630,9 +636,13 @@ class Transition:
     """A stored save (`prev`), the save the browser sent (`next`), the real seconds
     between them and the content, plus lookups every check needs."""
 
-    def __init__(self, prev: dict, nxt: dict, elapsed: float, c: dict) -> None:
+    def __init__(
+        self, prev: dict, nxt: dict, elapsed: float, c: dict, lifetime: float | None = None
+    ) -> None:
         self.prev, self.next, self.c = prev, nxt, c
         self.elapsed = max(0.0, elapsed)
+        # Real seconds since the game was created, when the caller knows them.
+        self.lifetime = None if lifetime is None else max(self.elapsed, lifetime)
         self.year = year_at(c, nxt["day"])
         self.prev_year = year_at(c, prev["day"])
         self.sim_seconds = max(0.0, nxt["day"] - prev["day"]) * c["balance"]["seconds_per_day"]
@@ -685,9 +695,10 @@ class Transition:
         free = list(gone_app_projects)
         origins = {}
         for app in self.new_apps:
-            match = next(
-                (p for p in free if p["name"] == app["name"] and p["app"] == app["spec"]), None
-            )
+            same = [p for p in free if p["name"] == app["name"] and p["app"] == app["spec"]]
+            # Twins (same name and spec): the one furthest along shipped, the other was
+            # dropped. Each project ships at most once.
+            match = max(same, key=lambda p: p["done"] - p["loc"], default=None)
             if match:
                 free.remove(match)
             origins[app["id"]] = match
@@ -733,9 +744,16 @@ def check_day(t: Transition) -> list[str]:
     gone = t.next["day"] - t.prev["day"]
     if gone < 0:
         return [f"day: went back from {t.prev['day']:.2f} to {t.next['day']:.2f}"]
-    most = t.elapsed / t.c["balance"]["seconds_per_day"] * DAY_PACE + DAY_SLACK
+    spd = t.c["balance"]["seconds_per_day"]
+    most = t.elapsed / spd * DAY_PACE + DAY_SLACK
     if gone > most:
         return [f"day: {gone:.2f} days passed, but {t.elapsed:.0f} s allow at most {most:.2f}"]
+    # The slack above is per save; over the whole game the calendar still can't run
+    # ahead of real time, however often the browser saves.
+    if t.lifetime is not None:
+        ever = t.lifetime / spd * DAY_PACE + DAY_SLACK
+        if t.next["day"] > ever:
+            return [f"day: {t.next['day']:.2f}, but the game is {t.lifetime:.0f} s old"]
     return []
 
 
@@ -781,9 +799,19 @@ def check_upgrades(t: Transition) -> list[str]:
             problems.append(f"upgrades: {uid} needs {u['requires']}")
         if u["role_count"] is not None and u["target"]:
             owned = max(t.prev["staff"].get(u["target"], 0), t.next["staff"].get(u["target"], 0))
-            if owned < u["role_count"]:
+            # People hired, used for the threshold and let go before the next save don't
+            # show in either save: allow as many as the office had free desks.
+            if owned + _free_desks(t) < u["role_count"]:
                 problems.append(f"upgrades: {uid} needs {u['role_count']} {u['target']}")
     return problems
+
+
+def _free_desks(t: Transition) -> int:
+    office = office_of(t.c, max(t.prev["office"], t.next["office"]))
+    if office is None:
+        return 0
+    heads = min(sum(t.prev["staff"].values()), sum(t.next["staff"].values()))
+    return max(0, office["cap"] - heads)
 
 
 def _unlock_def(t: Transition, key: str) -> dict | None:
@@ -868,7 +896,7 @@ def max_project_bugs(t: Transition) -> int:
             mult *= u["value"] if uid in t.prev["upgrades"] else max(1, u["value"])
     mult = max(b["devops_bug_floor"], mult)
     team = max([1, *(r["bug_rate"] for r in t.c["roles"])])
-    most = max(js_round(tier["bugs"][1] * mult) for tier in b["contracts"].values())
+    most = max(js_round(tier["bugs"][1] * team * mult) for tier in b["contracts"].values())
     feature_bugs = sorted((max(0, f["bugs"]) for f in t.c["features"]), reverse=True)
     for size in b["apps"].values():
         extra = size["platform_bugs"] * max(0, len(t.c["platforms"]) - 1)
@@ -931,6 +959,8 @@ def check_office(t: Transition) -> list[str]:
     before, after = t.prev["office"], t.next["office"]
     if after < before:
         return ["office: can't move to a smaller office"]
+    if after > before and office_of(t.c, after) is None:
+        return [f"office: there is no office {after}"]
     problems = []
     for number in range(before + 1, after + 1):
         o = office_of(t.c, number)
@@ -980,7 +1010,9 @@ def check_staff(t: Transition) -> list[str]:
             problems.append(f"staff: at most {role['max']} {rid}")
     office = office_of(t.c, t.next["office"])
     headcount = sum(t.next["staff"].values())
-    if office is not None and headcount > office["cap"]:
+    # Only hiring past the cap counts: if catalog lowered it, the team already there stays.
+    grew = headcount > sum(t.prev["staff"].values())
+    if office is not None and headcount > office["cap"] and grew:
         problems.append(f"staff: {headcount} people don't fit in {office['id']} ({office['cap']})")
     return problems
 
@@ -1025,8 +1057,20 @@ OFFER_FIXED = ("tier", "loc", "payout", "bugs")
 
 
 def check_offers(t: Transition) -> list[str]:
-    """Offers on the board keep their terms; new ones pay at most the going rate."""
+    """Offers on the board keep their terms; new ones pay at most the going rate. Each
+    offer is on the board or in one project, never both or twice."""
     problems = []
+    taken = [p["contract"]["offer"]["id"] for p in t.next["projects"] if p["kind"] == "contract"]
+    board = {o["id"] for o in t.next["offers"]}
+    for oid in sorted(set(taken)):
+        if taken.count(oid) > 1:
+            problems.append(f"projects: offer {oid} is in more than one project")
+        if oid in board:
+            problems.append(f"offers: {oid} was accepted but is still on the board")
+    for p in t.gone_contracts:
+        oid = p["contract"]["offer"]["id"]
+        if oid in board or oid in taken:
+            problems.append(f"offers: {oid} was delivered but is still around")
     for offer in t.next["offers"]:
         before = t.prev_offers.get(offer["id"])
         if before is None:
@@ -1192,8 +1236,8 @@ def _new_app_problems(t: Transition, app: dict) -> list[str]:
     if t.app_origins[app["id"]] is None:
         # Started and published between the saves: its spec wasn't checked yet.
         problems += spec_problems(t, spec, where)
-    else:
-        problems += _unknown_picks(t, spec, where)
+    # Otherwise its project's spec was checked when it started; a pick catalog deleted
+    # since just counts for nothing (no reach, no fit), as in the engine.
     if problems:
         return problems
     problems += _new_app_quality(t, app, where)
@@ -1228,9 +1272,22 @@ def check_apps(t: Transition) -> list[str]:
     if problems:
         return problems
     for app in t.next["apps"]:
-        most = earned_upper(t.c, app, t.next["day"]) * (1 + REL) + ABS
-        if app["earned"] > most:
-            problems.append(f"apps: {app['id']} earned {app['earned']:.0f}, at most {most:.0f}")
+        before = t.prev_apps.get(app["id"])
+        if before is None:
+            most = earned_upper(t.c, app, t.next["day"]) * (1 + REL) + ABS
+            if app["earned"] > most:
+                problems.append(f"apps: {app['id']} earned {app['earned']:.0f}, at most {most:.0f}")
+            continue
+        # Only what it earned since `prev` is checked, against today's content: an
+        # event or rival catalog deleted later can't make past earnings illegal. The
+        # ceiling only grows with the day, so its growth bounds the new income.
+        grew = app["earned"] - before["earned"]
+        most = earned_upper(t.c, app, t.next["day"]) - earned_upper(t.c, app, t.prev["day"])
+        most = max(0.0, most) * (1 + REL) + _slack(app["earned"])
+        if grew > most:
+            problems.append(
+                f"apps: {app['id']} earned {grew:.0f} since the last save, at most {most:.0f}"
+            )
     return problems
 
 
@@ -1422,11 +1479,18 @@ def check_cash(t: Transition) -> list[str]:
         if aid in t.next["achievements"] and aid not in t.prev["achievements"]
     )
     most = t.prev["cash"] - paid + apps + contracts + bonus
-    if t.next["cash"] > most + _slack(t.prev["cash"], paid, apps, contracts):
+    slack = _slack(t.prev["cash"], paid, apps, contracts)
+    if t.next["cash"] > most + slack:
         return [
             f"cash: {t.next['cash']:.0f} is more than {most:.0f} (had {t.prev['cash']:.0f}, "
             f"spent {paid:.0f}, apps {apps:.0f}, contracts at most {contracts:.0f})"
         ]
+    # Every purchase needs the cash at the time (only salaries can push cash below 0),
+    # so purchases can't cost more than the cash there was plus everything that came in.
+    bought = spend(t)
+    could = t.prev["cash"] + apps + contracts + bonus
+    if bought > could + slack:
+        return [f"cash: bought {bought:.0f} worth, but had at most {could:.0f} to spend"]
     return []
 
 
@@ -1463,7 +1527,8 @@ def check_xp(t: Transition) -> list[str]:
     if grew < 0:
         return ["xp: went down"]
     apps = sum(app_xp(t.c, a["spec"]["size"], a["review"]) for a in t.new_apps)
-    most = contract_xp_upper(t) + apps + ABS
+    # XP comes in whole numbers, so no slack: a save that delivered nothing gains none.
+    most = contract_xp_upper(t) + apps + 1e-9
     if grew > most:
         return [f"xp: grew by {grew:.0f}, at most {most:.0f}"]
     return []
@@ -1490,12 +1555,16 @@ CHECKS = (
 )
 
 
-def validate_transition(prev: dict, nxt: dict, elapsed_seconds: float, c: dict) -> list[str]:
-    """Why `nxt` can't follow `prev` after `elapsed_seconds` real seconds; [] = accept."""
+def validate_transition(
+    prev: dict, nxt: dict, elapsed_seconds: float, c: dict, lifetime_seconds: float | None = None
+) -> list[str]:
+    """Why `nxt` can't follow `prev` after `elapsed_seconds` real seconds; [] = accept.
+    `lifetime_seconds`, the real seconds since the game was created, caps the calendar
+    over the whole game."""
     problems = shape_problems(nxt)
     if problems:
         return problems
-    t = Transition(prev, nxt, elapsed_seconds, c)
+    t = Transition(prev, nxt, elapsed_seconds, c, lifetime_seconds)
     for check in CHECKS:
         problems += check(t)
     return problems

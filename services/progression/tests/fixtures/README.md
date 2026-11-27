@@ -125,14 +125,14 @@ console.log(`wrote ${rows.length} quotes to ${out}`);
 
 Apply this patch to a copy of `record-transitions.ts` (as `frontend/scripts/record-stress.ts`),
 bundle it like the original and run `node /tmp/stress.mjs <out.json> 99 180` (seed, minutes).
-It keeps every transition; the fixture is transitions 1, 2, 5, 8, 48, 56 and 58. Other seeds
+It keeps every transition; the fixture is transitions 1, 2, 5, 8, 49, 57 and 59. Other seeds
 and longer runs must be accepted too (seeds 1, 7, 99 and 12345 for 180 minutes were: 724
 transitions, 99 hire-and-let-go cycles each).
 
 ```diff
 --- a/frontend/scripts/record-transitions.ts
 +++ b/frontend/scripts/record-stress.ts
-@@ -99,22 +99,48 @@
+@@ -100,22 +100,48 @@
            : C.features)
        if (!unlockBlock(C, s, kind, d.id) && s.cash > d.cost * 3 + reserve)
          s = tries(s, (x) => T.unlock(C, x, kind, d.id));
@@ -185,9 +185,9 @@ transitions, 99 hire-and-let-go cycles each).
        transitions.push({ prev: strip(prev), next: strip(s), elapsed: 60 });
      prev = s;
    }
-@@ -132,4 +158,4 @@
-     1,
-   ) + "\n",
+@@ -129,4 +155,4 @@
+     transitions,
+   }),
  );
 -console.log(`wrote ${transitions.length} transitions to ${out}`);
 +console.log(`transient hires ${TRANSIENT}; wrote ${transitions.length} transitions to ${out}`);

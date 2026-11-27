@@ -4,7 +4,8 @@ import type { Step } from "../app/steps";
 import { quote } from "../game/apps";
 import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
-import { PRIORITIES, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
+import { DEFAULT_PRIORITY, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
+import { PrioritySwitch } from "./PrioritySwitch";
 import { tip } from "./Tooltip";
 import { Empty, Meter, gameAndRealTime, loc, locProgress, money, nameOf, realTime } from "./ui";
 
@@ -81,15 +82,12 @@ export function Projects(props: Props) {
   );
 }
 
-const PRIORITY_TIP =
-  "Your clicks and the team's code are split between projects by priority. High gets three times what Low gets; Pause gets none.";
-
 function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: number }) {
   const { c, save, p } = props;
   const open = openBugs(save, p);
   const done = isComplete(p);
   const share = shareOf(save, p);
-  const level = p.priority ?? 2;
+  const level = p.priority ?? DEFAULT_PRIORITY;
   const locked = save.day < p.locked_until;
   const left = p.loc - p.done;
   const eta = props.lps > 0 ? left / props.lps : Infinity;
@@ -130,21 +128,12 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
         <span className="loc">{locProgress(p.done, p.loc)}</span>
       </p>
       {!done && (
-        <label className="proj__prio" {...tip("Priority", PRIORITY_TIP)}>
-          <span>Priority</span>
-          <input
-            type="range"
-            min={0}
-            max={PRIORITIES.length - 1}
-            step={1}
-            value={level}
-            aria-valuetext={PRIORITIES[level]}
-            onChange={(e) => props.onPriority(p.id, Number(e.currentTarget.value))}
-          />
-          <span className="proj__prio-val">
-            {PRIORITIES[level]} · {Math.round(share * 100)}%
-          </span>
-        </label>
+        <PrioritySwitch
+          name={p.name}
+          level={level}
+          share={share}
+          onChange={(l) => props.onPriority(p.id, l)}
+        />
       )}
       <p className="proj__line muted">
         {done

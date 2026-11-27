@@ -5,7 +5,8 @@
 import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "../format";
 import type { Content, Save } from "../game/model";
-import { levelOf } from "../game/rules";
+import { unlocksAt } from "../game/levels";
+import { levelOf, levelTitle } from "../game/rules";
 import { xpForApp } from "../game/tycoon";
 
 export interface Flash {
@@ -17,14 +18,11 @@ export interface Flash {
 
 const SHOW_MS = 4500;
 
-export const LEVEL_UNLOCKS: Record<number, string> = {
-  2: "Medium apps and QA Automation.",
-  3: "Medium contracts and Senior Devs.",
-  4: "Market research.",
-  5: "Sequels (Version 2.0).",
-  6: "Large apps.",
-  7: "Large contracts.",
-};
+/** The level-up line: "Level 3 · Studio: opens R&D in Upgrades, Medium contracts". */
+export function levelUpLine(c: Content, level: number): string {
+  const opens = unlocksAt(c, level).slice(0, 2).join("; ");
+  return `Level ${level} · ${levelTitle(c, level)}${opens ? `: ${opens}` : ""}.`;
+}
 
 /** What changed between two saves that deserves a card, most important first. */
 export function flashFor(c: Content, prev: Save, next: Save): Omit<Flash, "id"> | null {
@@ -46,7 +44,8 @@ export function flashFor(c: Content, prev: Save, next: Save): Omit<Flash, "id"> 
               ? "Reviewers hit the bugs."
               : "Reviewers aren't convinced.",
         lump > 0 ? `Launch week: ${formatMoney(lump)}.` : "Income grows over the next weeks.",
-        `+${xpForApp(c, a.spec.size, a.review)} XP${lvNext > lvPrev ? ` · level ${lvNext}!` : ""}`,
+        `+${xpForApp(c, a.spec.size, a.review)} XP`,
+        ...(lvNext > lvPrev ? [levelUpLine(c, lvNext)] : []),
       ],
     };
   }
@@ -57,15 +56,16 @@ export function flashFor(c: Content, prev: Save, next: Save): Omit<Flash, "id"> 
       title: "Delivered",
       lines: [
         paid?.text ?? "The client paid.",
-        `+${Math.max(0, next.xp - prev.xp)} XP${lvNext > lvPrev ? ` · level ${lvNext}!` : ""}`,
+        `+${Math.max(0, next.xp - prev.xp)} XP`,
+        ...(lvNext > lvPrev ? [levelUpLine(c, lvNext)] : []),
       ],
     };
   }
   if (lvNext > lvPrev)
     return {
       tone: "great",
-      title: `Studio level ${lvNext}`,
-      lines: [LEVEL_UNLOCKS[lvNext] ?? "R&D gets 3% cheaper."],
+      title: `Studio level ${lvNext} · ${levelTitle(c, lvNext)}`,
+      lines: unlocksAt(c, lvNext).slice(0, 3),
     };
   if (newAch.length) {
     const a = c.achievements.find((x) => x.id === newAch[0]);

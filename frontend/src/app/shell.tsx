@@ -108,10 +108,19 @@ export function Taskbar(props: {
   stageName: string;
   /** Small badges on tabs, e.g. open bugs or new offers. */
   badges?: Partial<Record<Tab, number>>;
+  /** Windows the studio level hasn't opened yet, with their level (app/unlocks.ts). */
+  locked?: Partial<Record<Tab, number>>;
+  /** Open windows not used yet: marked NEW. */
+  fresh?: Tab[];
   children: ReactNode;
 }) {
   const clock = useClock();
-  const tabs = TABS.filter((t) => MAIN_TABS.includes(t.id));
+  const locked = props.locked ?? {};
+  // Only the next window to open shows (greyed, with its level); later ones stay hidden.
+  const nextLevel = Math.min(...Object.values(locked));
+  const tabs = TABS.filter(
+    (t) => MAIN_TABS.includes(t.id) && (locked[t.id] ?? nextLevel) <= nextLevel,
+  );
   return (
     <nav className="taskbar" aria-label="Windows">
       <span className="taskbar__logo" aria-hidden="true">
@@ -119,21 +128,37 @@ export function Taskbar(props: {
         DEVOLUTION
       </span>
       <span className="taskbar__items">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={`taskbar__item taskbar__item--${t.id}${props.tab === t.id ? " taskbar__item--on" : ""}`}
-            aria-pressed={props.tab === t.id}
-            onClick={() => props.onTab(props.tab === t.id ? null : t.id)}
-          >
-            <Icon name={TAB_ICONS[t.id]} />
-            {t.label}
-            {props.badges?.[t.id] ? (
-              <span className="taskbar__badge">{props.badges[t.id]}</span>
-            ) : null}
-          </button>
-        ))}
+        {tabs.map((t) =>
+          locked[t.id] ? (
+            <button
+              key={t.id}
+              type="button"
+              className={`taskbar__item taskbar__item--${t.id} taskbar__item--locked`}
+              disabled
+              title={`Opens at studio level ${locked[t.id]}`}
+            >
+              <Icon name={TAB_ICONS[t.id]} />
+              {t.label}
+              <span className="taskbar__lock">LV {locked[t.id]}</span>
+            </button>
+          ) : (
+            <button
+              key={t.id}
+              type="button"
+              className={`taskbar__item taskbar__item--${t.id}${props.tab === t.id ? " taskbar__item--on" : ""}`}
+              aria-pressed={props.tab === t.id}
+              onClick={() => props.onTab(props.tab === t.id ? null : t.id)}
+            >
+              <Icon name={TAB_ICONS[t.id]} />
+              {t.label}
+              {props.badges?.[t.id] ? (
+                <span className="taskbar__badge">{props.badges[t.id]}</span>
+              ) : props.fresh?.includes(t.id) ? (
+                <span className="taskbar__badge taskbar__badge--new">NEW</span>
+              ) : null}
+            </button>
+          ),
+        )}
         {props.move && (
           <button
             type="button"

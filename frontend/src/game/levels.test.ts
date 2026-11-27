@@ -14,7 +14,8 @@ const step = (s: Save) => nextStep(C, s, T.derive(C, s));
 describe("level roadmap", () => {
   it("lists every level with its title, XP and what it opens", () => {
     const steps = levelRoadmap(C);
-    expect(steps).toHaveLength(10);
+    // Up to the highest level a role, upgrade or office needs (the Singularity).
+    expect(steps).toHaveLength(19);
     expect(steps.map((s) => s.title).slice(0, 3)).toEqual(["Freelancer", "Side Project", "Studio"]);
     expect(steps[1].xp).toBe(xpFor(C, 2));
     expect(steps[0].unlocks).toEqual([]);
@@ -22,8 +23,10 @@ describe("level roadmap", () => {
     expect(unlocksAt(C, 2).join(" ")).toMatch(/The Garage/);
     expect(unlocksAt(C, 3).join(" ")).toMatch(/R&D in Upgrades.*Medium contracts.*Senior Dev/);
     expect(unlocksAt(C, 4).join(" ")).toMatch(/Market.*Medium apps/);
-    // Real history keeps its date next to the level.
-    expect(unlocksAt(C, 5).join(" ")).toMatch(/iOS \(Jul 2008\)/);
+    // No dates: the level is the only gate.
+    expect(unlocksAt(C, 5).join(" ")).toMatch(/iOS,/);
+    expect(unlocksAt(C, 5).join(" ")).not.toMatch(/\d{4}\)/);
+    expect(unlocksAt(C, 16).join(" ")).toMatch(/Orbital/);
     expect(unlocksAt(C, 8).join(" ")).toMatch(/3% cheaper/);
   });
 

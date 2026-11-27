@@ -118,12 +118,14 @@ export function unlockables(c: Content, kind: UnlockKind) {
         : c.features;
 }
 
-/** Owned (bought or free from the start) and, for platforms, still on sale this year. */
+/**
+ * Owned (bought or free from the start) and, for platforms, not discontinued yet. The
+ * release `year` is no gate: the studio level and the price are (docs/game-design-v3.md §6.8).
+ */
 export function isAvailable(c: Content, save: Save, kind: UnlockKind, id: string): boolean {
   const def = unlockables(c, kind).find((d) => d.id === id);
   if (!def) return false;
   const year = yearAt(c, save.day);
-  if (year < def.year) return false;
   if (kind === "platform") {
     const until = c.platforms.find((p) => p.id === id)?.until;
     if (until != null && year >= until) return false;
@@ -278,7 +280,6 @@ export function autofixSeconds(c: Content, save: Save, e = effects(c, save)): nu
 export function hireBlock(c: Content, save: Save, role: Role): string | null {
   const low = levelBlock(c, save, role.level);
   if (low) return low;
-  if (yearAt(c, save.day) < role.year) return `Available from ${monthLabel(c, role.year)}.`;
   if (role.requires) {
     const [kind, id] = role.requires.includes(":")
       ? role.requires.split(":")
@@ -307,7 +308,6 @@ export function upgradeBlock(c: Content, save: Save, u: Upgrade): string | null 
   const level = Math.max(u.level, system ? systemLevel(c, system) : 1);
   const low = levelBlock(c, save, level);
   if (low) return low;
-  if (yearAt(c, save.day) < u.year) return `Available from ${monthLabel(c, u.year)}.`;
   if (u.requires && !save.upgrades.includes(u.requires))
     return `Needs ${c.upgrades.find((x) => x.id === u.requires)?.name ?? u.requires}.`;
   if (u.role_count !== null && u.target && (save.staff[u.target] ?? 0) < u.role_count) {
@@ -328,7 +328,6 @@ export function unlockBlock(c: Content, save: Save, kind: UnlockKind, id: string
   const low = levelBlock(c, save, Math.max(def.level ?? 1, systemLevel(c, "rnd")));
   if (low) return low;
   const year = yearAt(c, save.day);
-  if (year < def.year) return `Available from ${monthLabel(c, def.year)}.`;
   if (kind === "platform") {
     const until = c.platforms.find((p) => p.id === id)?.until;
     if (until != null && year >= until) return "Discontinued.";
@@ -339,10 +338,7 @@ export function unlockBlock(c: Content, save: Save, kind: UnlockKind, id: string
 export function officeBlock(c: Content, save: Save): string | null {
   const next = nextOffice(c, save);
   if (!next) return "This is the last office.";
-  const low = levelBlock(c, save, next.level);
-  if (low) return low;
-  if (yearAt(c, save.day) < next.year) return `Available from ${monthLabel(c, next.year)}.`;
-  return null;
+  return levelBlock(c, save, next.level);
 }
 
 // ---------------------------------------------------------------- derived view

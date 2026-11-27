@@ -103,14 +103,33 @@ def build_sql(content: dict) -> str:
     return "".join(parts)
 
 
-# A hand-written guarded change to one value (0005_app_roi.sql): JSON_MODIFY on one row,
-# only while that value still has its old default.
+# A guarded change to one value (0005_app_roi.sql, 0007_level_gates.sql): JSON_MODIFY on
+# one row or on every row of a kind, optionally only while the value still has its old
+# default (`= N'old'`) or is missing (`IS NULL`).
 MODIFY_VALUE = re.compile(
-    r"SET data = JSON_MODIFY\(data, '\$\.([\w.]+)', (-?[\d.]+)\).*?"
-    r"WHERE kind = N'([^']*)' AND id = N'([^']*)' "
-    r"AND JSON_VALUE\(data, '\$\.\1'\) = N'(-?[\d.]+)';",
-    re.S,
+    r"UPDATE definitions\nSET data = JSON_MODIFY\(data, '\$\.([\w.]+)', (.+?)\), "
+    r"updated_at = SYSUTCDATETIME\(\)\nWHERE kind = N'(\w+)'(?: AND id = N'([\w-]+)')?"
+    r"(?: AND JSON_VALUE\(data, '[$.\w]+'\) (?:= N'([^']*)'|(IS NULL)))?;"
 )
+
+
+def sql_value(text: str):
+    """A JSON_MODIFY value: a number, N'text' or JSON_QUERY(N'json')."""
+    if text.startswith("JSON_QUERY(N'"):
+        return json.loads(text[len("JSON_QUERY(N'") : -2].replace("''", "'"))
+    if text.startswith("N'"):
+        return text[2:-1].replace("''", "'")
+    return json.loads(text)
+
+
+def same_as_sql(value, old: str) -> bool:
+    """JSON_VALUE(...) = N'old' for a JSON value: numbers compare as numbers."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return value == float(old)
+        except ValueError:
+            return False
+    return isinstance(value, str) and value == old
 
 
 def seeded_rows(sql_files: list[str]) -> dict[tuple[str, str], tuple[dict, int]]:
@@ -119,15 +138,19 @@ def seeded_rows(sql_files: list[str]) -> dict[tuple[str, str], tuple[dict, int]]
     for sql in sql_files:
         for kind, row_id, data, order in INSERT_ROW.findall(sql):
             out[(kind, row_id)] = (json.loads(data.replace("''", "'")), int(order))
-        for path, value, kind, row_id, old in MODIFY_VALUE.findall(sql):
-            if (kind, row_id) not in out:
-                continue
+        for path, value, kind, row_id, old, missing in MODIFY_VALUE.findall(sql):
             *parents, key = path.split(".")
-            node = out[(kind, row_id)][0]
-            for name in parents:
-                node = node[name]
-            if node.get(key) == float(old):
-                node[key] = float(value)
+            for (k, i), (data, _) in out.items():
+                if k != kind or (row_id and i != row_id):
+                    continue
+                node = data
+                for name in parents:
+                    node = node[name]
+                if missing and node.get(key) is not None:
+                    continue
+                if old and not same_as_sql(node.get(key), old):
+                    continue
+                node[key] = sql_value(value)
     return out
 
 

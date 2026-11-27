@@ -33,6 +33,11 @@ SPEC = {
 }
 
 
+def xp(level: int) -> int:
+    """The XP of a studio at this level."""
+    return sv.xp_for(C, level)
+
+
 def start(**changes) -> dict:
     s = sv.new_save(SID, 7, C)
     s.update(changes)
@@ -381,8 +386,10 @@ def test_upgrades_are_paid_and_gated():
     s = start(cash=100000)
     assert check(s, later(s, cash=100000 - 300, upgrades=["mech-keyboard"])) == []
     assert rejected(s, later(s, upgrades=["mech-keyboard"]), mentions="cash:")
-    assert rejected(s, later(s, upgrades=["fiber-internet"]), mentions="before 2005")
-    assert rejected(s, later(s, upgrades=["qa-automation"]), mentions="studio level 2")
+    assert rejected(s, later(s, upgrades=["fiber-internet"]), mentions="studio level 4")
+    assert rejected(s, later(s, upgrades=["qa-automation"]), mentions="studio level 4")
+    s = start(cash=100000, xp=xp(6))
+    assert rejected(s, later(s, upgrades=["ultrawide"]), mentions="before 2012")
     assert rejected(s, later(s, upgrades=["qa-speed-1"]), mentions="needs qa-automation")
     assert rejected(s, later(s, upgrades=["train-intern-10"]), mentions="needs 4 intern")
     assert rejected(s, later(s, upgrades=["warp-drive"]), mentions="no upgrade called")
@@ -400,20 +407,38 @@ def test_rnd_upgrades_cost_less_at_high_levels():
     assert rejected(s, later(s, cash=100000 - price + 50, upgrades=["qa-automation"]))
 
 
+def test_whole_categories_open_at_their_system_level():
+    # Design Patterns has no level of its own above DevOps': DevOps opens at level 5.
+    s = start(cash=100000, xp=xp(4))
+    nxt = later(s, cash=100000 - 12000, upgrades=["design-patterns"])
+    assert rejected(s, nxt, mentions="design-patterns needs studio level 5")
+    s5 = start(cash=100000, xp=xp(5))
+    assert check(s5, later(s5, cash=100000 - 12000, upgrades=["design-patterns"])) == []
+    old = copy.deepcopy(C)
+    del old["balance"]["system_levels"]  # content from before levels: everything open
+    assert sv.system_level(old, "devops") == 1
+    assert sv.system_level(C, None) == 1
+
+
 def test_training_needs_the_team_at_some_point():
-    s = start(cash=1e6, staff={"intern": 10}, office=2)
+    s = start(cash=1e6, staff={"intern": 10}, office=2, xp=xp(6))
     assert check(s, later(s, cash=1e6 - 12000, upgrades=["train-intern-10"])) == []
 
 
 def test_unlocks_are_paid_and_gated():
-    s = start(cash=100000)
+    low = start(cash=100000)
+    nxt = later(low, cash=100000 - 5000, unlocked=["platform:mac"])
+    assert rejected(low, nxt, mentions="platform:mac needs studio level 3")
+    nxt = later(low, cash=100000 - 50000, unlocked=["platform:android"], day=10 * 360)
+    assert rejected(low, nxt, mentions="platform:android needs studio level 5")
+    s = start(cash=100000, xp=xp(5))
     assert check(s, later(s, cash=100000 - 5000, unlocked=["platform:mac"])) == []
     assert rejected(s, later(s, unlocked=["platform:mac"]), mentions="cash:")
     assert rejected(s, later(s, unlocked=["platform:ios"]), mentions="before 2008.5")
     assert rejected(s, later(s, unlocked=["platform:windows"]), mentions="free from the start")
     assert rejected(s, later(s, unlocked=["platform:psp"]), mentions="nothing called")
     assert rejected(s, later(s, unlocked=["gadget:x"]), mentions="nothing called")
-    late = start(cash=1e6, day=19 * 360)
+    late = start(cash=1e6, day=19 * 360, xp=xp(5))
     nxt = later(late, cash=1e6 - 20000, unlocked=["platform:windows-phone"])
     assert rejected(late, nxt, mentions="discontinued")
 
@@ -428,7 +453,9 @@ def test_research_is_paid_and_needs_level_4():
 
 
 def test_moving_office_is_paid_and_gated():
-    s = start(cash=100000)
+    low = start(cash=100000)
+    assert rejected(low, later(low, cash=100000 - 8000, office=2), mentions="studio level 2")
+    s = start(cash=100000, xp=xp(5))
     assert check(s, later(s, cash=100000 - 8000, office=2)) == []
     assert rejected(s, later(s, office=2), mentions="cash:")
     assert rejected(s, later(s, cash=100000 - 88000, office=3), mentions="before 2001.5")
@@ -596,7 +623,12 @@ def test_project_progress_counts_as_written_code():
 
 
 def test_starting_an_app():
-    s = start(serial=2)
+    assert rejected(
+        start(serial=2),
+        later(start(serial=2), serial=3, projects=[app_project("p2", 10)]),
+        mentions="small apps need studio level 2",
+    )
+    s = start(serial=2, xp=xp(2))
     loc = sv.js_round(sv.base_loc(C, "small", 0) * 1.05)
     assert check(s, later(s, serial=3, projects=[app_project("p2", loc)])) == []
     small = later(s, serial=3, projects=[app_project("p2", 10)])

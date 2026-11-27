@@ -41,6 +41,7 @@ import {
   levelOf,
   locPerClick,
   monthIndex,
+  systemBlock,
   nextOffice,
   officeBlock,
   officeOf,
@@ -489,7 +490,8 @@ export function researchPrice(c: Content, save: Save): number {
 
 export function research(c: Content, save: Save, genreId: string): Save {
   const g = byId(c.genres, genreId, "genre");
-  if (levelOf(c, save.xp) < 4) fail("cannot_research", "Market research needs studio level 4.");
+  const low = systemBlock(c, save, "market");
+  if (low) fail("cannot_research", `Market research: ${low.toLowerCase()}`);
   if (save.researched.includes(genreId)) fail("cannot_research", "Already researched.");
   const price = researchPrice(c, save);
   if (save.cash < price) fail("not_enough_cash", `Research costs ${money(price)}.`);

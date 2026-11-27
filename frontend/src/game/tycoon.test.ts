@@ -27,6 +27,10 @@ import {
 import * as T from "./tycoon";
 
 const fresh = () => T.newGame("g1", 42, C);
+/** A new game at this studio level. */
+const atLevel = (level: number): Save => ({ ...fresh(), xp: xpFor(C, level) });
+/** Apps open at level 2. */
+const appMaker = () => atLevel(C.balance.apps.small.level);
 const days = (s: Save, d: number) => T.advance(C, s, d * C.balance.seconds_per_day);
 const spec = (over: Partial<AppSpec> = {}): AppSpec => ({
   size: "small",
@@ -197,7 +201,7 @@ describe("contracts", () => {
 
 describe("bugs", () => {
   it("spawn as progress grows, all before 100%", () => {
-    let s = days(fresh(), 0.5);
+    let s = days(appMaker(), 0.5);
     s = T.startApp(C, s, spec(), "Typo");
     const p = s.projects[0];
     expect(T.spawnedBugs(s, p)).toBe(0);
@@ -206,7 +210,7 @@ describe("bugs", () => {
   });
 
   it("lock out manual fixes after a wrong answer", () => {
-    let s = days(fresh(), 0.5);
+    let s = days(appMaker(), 0.5);
     s = T.startApp(C, s, spec(), "Typo");
     s = finish(s, s.projects[0].id);
     const id = s.projects[0].id;
@@ -217,7 +221,7 @@ describe("bugs", () => {
   });
 
   it("are fixed automatically after QA Automation", () => {
-    let s = fresh();
+    let s = appMaker();
     expect(autofixSeconds(C, s)).toBeNull();
     s = { ...s, upgrades: ["qa-automation"], staff: { "junior-dev": 1 } };
     expect(autofixSeconds(C, s)).toBe(30); // the founder is faster than a junior
@@ -275,14 +279,28 @@ describe("team and money", () => {
   });
 
   it("gates roles and upgrades by year, level and prerequisites", () => {
-    const s = { ...fresh(), cash: 1e9 };
+    const s = { ...atLevel(10), cash: 1e9 };
     expect(() => T.hire(C, s, "qa-tester")).toThrow(/QA Automation/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
-    expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
     expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
-    const t = T.buyUpgrade(C, s, "mech-keyboard");
+    const t = T.buyUpgrade(C, { ...fresh(), cash: 1e9 }, "mech-keyboard");
     expect(T.derive(C, t).locPerClick).toBe(6);
+  });
+
+  it("gates by studio level first, then by date", () => {
+    const s = { ...fresh(), cash: 1e9 };
+    expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
+    expect(() => T.hire(C, s, "dev-farm")).toThrow(/level 6/);
+    // A whole category opens at its system level, even for an item of a lower level.
+    expect(() => T.buyUpgrade(C, s, "version-control")).toThrow(/level 5/);
+    expect(() => T.buyUpgrade(C, { ...atLevel(5), cash: 1e9 }, "unit-tests")).not.toThrow(); // no date any more
+    expect(() => T.unlock(C, s, "topic", "travel")).toThrow(/level 3/);
+    expect(() => T.unlock(C, atLevel(3), "platform", "ios")).toThrow(/level 5/);
+    expect(() => T.unlock(C, { ...atLevel(5), cash: 1e9 }, "platform", "ios")).toThrow(/2008/);
+    expect(() => T.moveOffice(C, s)).toThrow(/level 2/);
+    expect(() => T.research(C, atLevel(3), "spreadsheet")).toThrow(/level 4/);
+    expect(specProblem(C, s, spec())).toMatch(/level 2/);
   });
 
   it("click_team upgrades add a share of the team's LOC/s to every click", () => {
@@ -297,7 +315,7 @@ describe("team and money", () => {
   });
 
   it("moves office and unlocks R&D", () => {
-    let s = { ...fresh(), cash: 1e9 };
+    let s = { ...atLevel(5), cash: 1e9 };
     s = T.moveOffice(C, s);
     expect(s.office).toBe(2);
     expect(() => T.moveOffice(C, s)).toThrow(/2001/);
@@ -313,7 +331,7 @@ describe("team and money", () => {
   });
 
   it("un-pauses when you fix a bug", () => {
-    let s = days(fresh(), 0.5);
+    let s = days(appMaker(), 0.5);
     s = T.startApp(C, s, spec(), "Typo");
     s = finish(s, s.projects[0].id);
     s = T.setPaused(C, s, true);
@@ -327,7 +345,7 @@ describe("team and money", () => {
   });
 
   it("banks LOC when no project needs it", () => {
-    let s = T.writeCode(C, fresh(), 10);
+    let s = T.writeCode(C, appMaker(), 10);
     expect(s.bank).toBe(40);
     s = days(s, 0.5);
     s = T.startApp(C, s, spec(), "Typo");
@@ -339,9 +357,9 @@ describe("team and money", () => {
 
 describe("apps", () => {
   it("checks the spec", () => {
-    const s = fresh();
+    const s = appMaker();
     expect(specProblem(C, s, spec())).toBeNull();
-    expect(specProblem(C, s, spec({ size: "medium" }))).toMatch(/level 2/);
+    expect(specProblem(C, s, spec({ size: "medium" }))).toMatch(/level 4/);
     expect(specProblem(C, s, spec({ genre: "social-media" }))).toMatch(/genre/);
     expect(specProblem(C, s, spec({ platforms: [] }))).toMatch(/platform/);
     expect(specProblem(C, s, spec({ features: ["search", "export-pdf", "offline-mode"] }))).toMatch(
@@ -373,7 +391,7 @@ describe("apps", () => {
   });
 
   it("publishes, earns over its lifespan and sunsets", () => {
-    let s = days(fresh(), 0.5);
+    let s = days(appMaker(), 0.5);
     s = T.startApp(C, s, spec({ model: "subscription" }), "Quill");
     const id = s.projects[0].id;
     s = finish(s, id);
@@ -394,7 +412,7 @@ describe("apps", () => {
   });
 
   it("pays a launch lump for paid apps", () => {
-    let s = days(fresh(), 0.5);
+    let s = days(appMaker(), 0.5);
     s = T.startApp(C, s, spec(), "Quill");
     s = finish(s, s.projects[0].id);
     const before = s.cash;
@@ -462,7 +480,7 @@ describe("market", () => {
   });
 
   it("headlines rivals already on the market when you publish", () => {
-    let s = { ...fresh(), day: 360 * 4.3, unlocked: ["genre:social-media"] };
+    let s = { ...appMaker(), day: 360 * 4.3, unlocked: ["genre:social-media"] };
     s = days(s, 1); // Facelog (Feb 2004) is announced before the app exists
     s = T.startApp(C, s, spec({ genre: "social-media", topic: "education" }), "Campus");
     s = finish(s, s.projects[0].id);
@@ -605,7 +623,7 @@ describe("apps after review", () => {
   });
 
   it("only gives Giant Slayer for apps still on sale", () => {
-    let s = days(fresh(), 0.5);
+    let s = days(appMaker(), 0.5);
     s = T.startApp(C, s, spec(), "Quill");
     const id = s.projects[0].id;
     s = finish(s, id);

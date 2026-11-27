@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { LOCAL_KEY } from "./game/api";
 import { DEFAULT_CONTENT } from "./game/content";
+import { xpFor } from "./game/rules";
 import { newGame } from "./game/tycoon";
 import { installFakeStorage } from "./test/storage";
 
@@ -112,7 +113,9 @@ describe("App", () => {
   it("moves office from the taskbar after a confirm, and not before it is affordable", async () => {
     const office2 = DEFAULT_CONTENT.offices.find((o) => o.number === 2)!;
     const day = (office2.year - DEFAULT_CONTENT.balance.start_year) * 360 + 1;
-    const s = { ...newGame("move", 1, DEFAULT_CONTENT), cash: office2.cost - 1, day };
+    // The studio is at the office's level, so only the money is missing.
+    const xp = xpFor(DEFAULT_CONTENT, office2.level ?? 1);
+    const s = { ...newGame("move", 1, DEFAULT_CONTENT), cash: office2.cost - 1, day, xp };
     localStorage.setItem(LOCAL_KEY, JSON.stringify(s));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<App />);

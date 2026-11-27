@@ -1,32 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { stateWith } from "../test/states";
-import { LAYOUT, STATION } from "./layout";
+import { LAYOUT, STATION, deskSpots } from "./layout";
 import { seating, tvLayout } from "./model";
 import { propArt } from "./props";
 
 const tv = propArt("tv")!;
 
 describe("seating", () => {
-  it("puts supervised staff in their row's slots, in draw order", () => {
-    // Stage 3: juniors have desks (home 3), interns too (home 2).
+  it("seats anyone at a desk in the stage's spots, in order, whatever their tier", () => {
+    // Stage 3: the junior row comes first in layout.json, then the intern row.
     const { seats } = seating(stateWith(3, { intern: 2, "junior-dev": 1 }));
     expect(seats.map((s) => `${s.tier}:${s.i}`)).toEqual(["intern:0", "intern:1", "junior-dev:0"]);
     expect(seats.map((s) => s.n)).toEqual([0, 1, 2]);
-    const row = LAYOUT[3].stations.intern;
-    expect(seats[1]).toMatchObject({ x: row.x + row.dx, y: row.y, cy: row.y - 8 });
+    const spots = deskSpots(LAYOUT[3]);
+    expect(seats[1]).toMatchObject({ x: spots[1].x, y: spots[1].y, cy: spots[1].y - 8 });
+    expect(seats[2]).toMatchObject({ x: spots[2].x, y: spots[2].y });
   });
 
-  it("leaves remote staff out, and tags a full row with +N", () => {
+  it("leaves remote staff out, and tags +N when the office has more desks than spots", () => {
     const { seats, overflow } = seating(stateWith(2, { intern: 6, "junior-dev": 3 }));
-    expect(seats.every((s) => s.tier === "intern")).toBe(true); // juniors are remote in stage 2
-    const row = LAYOUT[2].stations.intern;
-    expect(seats).toHaveLength(row.slots);
+    expect(seats.every((s) => s.tier === "intern")).toBe(true); // juniors are remote here
+    const spots = deskSpots(LAYOUT[2]);
+    expect(seats).toHaveLength(spots.length);
+    const last = spots[spots.length - 1];
     expect(overflow).toEqual([
       {
-        tier: "intern",
-        extra: 6 - row.slots,
-        x: row.x + (row.slots - 1) * row.dx + STATION.w - 14,
-        y: row.y + STATION.h - 10,
+        tier: "desks",
+        extra: 6 - spots.length,
+        x: last.x + STATION.w - 14,
+        y: last.y + STATION.h - 10,
       },
     ]);
   });

@@ -208,7 +208,8 @@ function OfficeCard(props: Props) {
             Move to {next.name}
             <span className="muted">
               {" "}
-              · {next.cap >= 100000 ? "unlimited" : next.cap} desks · {next.slots} project slots
+              · {next.desks} desks · {next.remote >= 100000 ? "unlimited" : next.remote} remote ·{" "}
+              {next.slots} project slots
             </span>
           </span>
           <span className="muted buyrow__note">

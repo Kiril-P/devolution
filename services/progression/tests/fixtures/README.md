@@ -137,7 +137,7 @@ transitions, 99 hire-and-let-go cycles each).
        if (!unlockBlock(C, s, kind, d.id) && s.cash > d.cost * 3 + reserve)
          s = tries(s, (x) => T.unlock(C, x, kind, d.id));
 -  for (const r of C.roles.filter((r) => r.lps > 0 && !hireBlock(C, s, r)))
-+  for (const r of C.roles.filter((r) => r.lps > 0 && !hireBlock(C, s, r) && Object.values(s.staff).reduce((x, y) => x + y, 0) < C.offices.find((o) => o.number === s.office)!.cap - 3))
++  for (const r of C.roles.filter((r) => r.lps > 0 && !hireBlock(C, s, r) && Object.values(s.staff).reduce((x, y) => x + y, 0) < C.offices.find((o) => o.number === s.office)!.desks + C.offices.find((o) => o.number === s.office)!.remote - 3))
      if (s.cash > hirePrice(C, r, s.staff[r.id] ?? 0) + reserve + r.salary * 3)
        s = tries(s, (x) => T.hire(C, x, r.id));
 +  // Stress: hire and let go within the minute, fire across paydays, cancel, pause.

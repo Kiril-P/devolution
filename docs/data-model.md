@@ -38,6 +38,7 @@ erDiagram
 
 - `0003_v3_definitions.sql` drops the Release 1 tables (`upgrades`, `tiers`, `stages`) and creates `definitions`.
 - `0004_v3_seed.sql` inserts the 249 default rows. It is generated: `node frontend/scripts/export-content.ts services/catalog/tests/fixtures/content.json` then `python services/catalog/scripts/gen_seed.py`.
+- `0007_desks_remote.sql` (hand-written, #111) changes the seed in place with `JSON_MODIFY`, touching only its own keys: each office's `cap` becomes `desks` + `remote` (an office added in the editor keeps its cap as remote seats), the balance gains `remote_output` and loses `qa_tester_speedup`, the `qa-tester` and `ai-debugger` roles are deleted and an `ai-debugger` R&D upgrade is inserted. 0005 and 0006 are reserved by open PRs.
 
 ## progression: `saves`
 

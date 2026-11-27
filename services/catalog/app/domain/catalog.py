@@ -57,14 +57,14 @@ MONTH_KEYS = frozenset(str(month) for month in range(1, 13))
 
 # Ids the game code uses by name, so deleting them breaks every game: tycoon.ts
 # `checkAchievements` and progression's saves.py `ACHIEVEMENT_GATES` award these
-# achievements, rules.ts/apps.ts read `zero-bugs` and `killer-app`, rules.ts
-# `autofixSeconds` counts `qa-tester`s and `the-last-commit` needs a `singularity`.
+# achievements, rules.ts/apps.ts read `zero-bugs` and `killer-app`, and
+# `the-last-commit` needs a `singularity`.
 ENGINE_IDS = {
     "achievement": frozenset({
         "hello-world", "shipped-it", "killer-app", "recurring-revenue", "ad-empire",
         "zero-bugs", "bug-hunter", "giant-slayer", "survived-crash", "the-last-commit",
     }),
-    "role": frozenset({"qa-tester", "singularity"}),
+    "role": frozenset({"singularity"}),
 }  # fmt: skip
 
 # The engine loops once per bug (tycoon.ts `spawnedBugs`, and the autofix loop calls it
@@ -419,7 +419,7 @@ BALANCE = obj({
     "quiz_seconds": positive(),
     "quiz_lock_seconds": num(0),
     "autofix_floor": num(0.1, 3600),  # seconds per automatic fix: caps that loop
-    "qa_tester_speedup": share(),
+    "remote_output": share(),  # output of someone working from home (no desk)
     "devops_bug_floor": share(),
     "app_loc_growth": positive(),
     "paid_launch_share": share(),
@@ -488,7 +488,8 @@ OFFICE = obj(
         "description": DESCRIPTION,
         "cost": num(0),
         "year": year(),
-        "cap": integer(1),
+        "desks": integer(0),
+        "remote": integer(0),
         "slots": integer(1),
     }
 )

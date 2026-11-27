@@ -6,6 +6,8 @@
 Every item is validated with the same rules as the API first, so a bad default fails
 here instead of in the migration. The output is committed; once 0004 is merged, change
 definitions through the API (or a new migration), not by re-running this.
+0004 is merged: running this now would rewrite it. Later changes are hand-written
+migrations (0007_desks_remote.sql), checked against the fixture by tests/test_seed.py.
 """
 
 import json

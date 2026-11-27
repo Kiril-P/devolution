@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { LOCAL_KEY } from "./game/api";
 import { DEFAULT_CONTENT } from "./game/content";
+import { xpFor } from "./game/rules";
 import { newGame } from "./game/tycoon";
 import { installFakeStorage } from "./test/storage";
 
@@ -86,7 +87,7 @@ describe("App", () => {
       vi.advanceTimersByTime(2500);
     });
     expect(save().staff.intern).toBe(1);
-    for (const name of [/^new app$/i, /^apps$/i, /^upgrades$/i, /^market$/i, /^contracts$/i]) {
+    for (const name of [/^new app$/i, /^my apps$/i, /^upgrades$/i, /^market$/i, /^contracts$/i]) {
       fireEvent.click(screen.getAllByRole("button", { name })[0]);
     }
     for (const name of ["News", "Stats", "Settings"])
@@ -101,6 +102,34 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByText("$12,345")).toBeTruthy();
     expect(screen.getAllByText(/2001/).length).toBeGreaterThan(0);
+  });
+
+  it("moves office from the taskbar after a confirm, and not before it is affordable", async () => {
+    const office2 = DEFAULT_CONTENT.offices.find((o) => o.number === 2)!;
+    const day = (office2.year - DEFAULT_CONTENT.balance.start_year) * 360 + 1;
+    // The studio is at the office's level, so only the money is missing.
+    const xp = xpFor(DEFAULT_CONTENT, office2.level ?? 1);
+    const s = { ...newGame("move", 1, DEFAULT_CONTENT), cash: office2.cost - 1, day, xp };
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(s));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<App />);
+    const button = await screen.findByRole("button", { name: /^move office/i });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(button);
+    expect(screen.queryByText(`Move to ${office2.name}?`)).toBeNull();
+    cleanup();
+
+    localStorage.setItem(LOCAL_KEY, JSON.stringify({ ...s, cash: office2.cost + 1000 }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /^move office/i }));
+    expect(screen.getByText(`Move to ${office2.name}?`)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^move for/i }));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(save().office).toBe(2);
   });
 
   it("pauses with P", async () => {

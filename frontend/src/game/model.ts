@@ -12,6 +12,7 @@ export type GameSystem = "rnd" | "market" | "devops" | "training" | "sequels";
 export type UpgradeEffect =
   | "click_add"
   | "click_mult"
+  | "click_team"
   | "role_mult"
   | "team_mult"
   | "bug_mult"

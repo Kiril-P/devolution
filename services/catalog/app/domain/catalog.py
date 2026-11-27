@@ -50,8 +50,8 @@ MODELS = ("paid", "subscription", "ads")
 CATEGORIES = ("rnd", "training", "devops", "office")
 SYSTEMS = ("rnd", "market", "devops", "training", "sequels")  # model.ts GameSystem
 EFFECTS = (
-    "click_add", "click_mult", "role_mult", "team_mult", "bug_mult", "revenue_mult",
-    "lifespan_mult", "autofix_unlock", "autofix_mult", "slot_add", "platform_loc",
+    "click_add", "click_mult", "click_team", "role_mult", "team_mult", "bug_mult",
+    "revenue_mult", "lifespan_mult", "autofix_unlock", "autofix_mult", "slot_add", "platform_loc",
 )  # fmt: skip
 CHALLENGE_KINDS = ("fix", "safe", "output")
 MONTH_KEYS = frozenset(str(month) for month in range(1, 13))

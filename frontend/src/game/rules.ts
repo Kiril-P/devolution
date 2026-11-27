@@ -136,6 +136,8 @@ export function isAvailable(c: Content, save: Save, kind: UnlockKind, id: string
 export interface Effects {
   clickAdd: number;
   clickMult: number;
+  /** Each click also writes this many seconds of the team's LOC/s. */
+  clickTeam: number;
   teamMult: number;
   roleMult: Record<string, number>;
   bugMult: number;
@@ -151,6 +153,7 @@ export function effects(c: Content, save: Save): Effects {
   const e: Effects = {
     clickAdd: 0,
     clickMult: 1,
+    clickTeam: 0,
     teamMult: 1,
     roleMult: {},
     bugMult: 1,
@@ -166,6 +169,7 @@ export function effects(c: Content, save: Save): Effects {
     if (!u) continue;
     if (u.effect === "click_add") e.clickAdd += u.value;
     else if (u.effect === "click_mult") e.clickMult *= u.value;
+    else if (u.effect === "click_team") e.clickTeam += u.value;
     else if (u.effect === "team_mult") e.teamMult *= u.value;
     else if (u.effect === "role_mult" && u.target)
       e.roleMult[u.target] = (e.roleMult[u.target] ?? 1) * u.value;
@@ -182,8 +186,9 @@ export function effects(c: Content, save: Save): Effects {
   return e;
 }
 
+/** Base click × click multipliers, plus `clickTeam` seconds of the team's output (strike included). */
 export const locPerClick = (c: Content, save: Save, e = effects(c, save)) =>
-  (c.balance.click_loc + e.clickAdd) * e.clickMult;
+  (c.balance.click_loc + e.clickAdd) * e.clickMult + e.clickTeam * teamLps(c, save, e);
 
 /** One unit of this role's LOC/s right now (strike included). */
 export function roleLps(c: Content, save: Save, role: Role, e = effects(c, save)): number {

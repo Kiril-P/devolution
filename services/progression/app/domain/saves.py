@@ -150,6 +150,8 @@ def rnd_price(c: dict, cost: float, level: int) -> int:
 class Effects:
     click_add: float = 0
     click_mult: float = 1
+    # Seconds of the team's LOC/s each click also writes (rules.ts `clickTeam`).
+    click_team: float = 0
     team_mult: float = 1
     revenue_mult: float = 1
     lifespan_mult: float = 1
@@ -170,11 +172,13 @@ def effects(c: dict, upgrades: list[str], only_helping: frozenset = frozenset())
             continue
         kind, value = u["effect"], u["value"]
         if uid in only_helping and kind != "platform_loc":
-            value = max(0, value) if kind == "click_add" else max(1, value)
+            value = max(0, value) if kind in ("click_add", "click_team") else max(1, value)
         if kind == "click_add":
             e.click_add += value
         elif kind == "click_mult":
             e.click_mult *= value
+        elif kind == "click_team":
+            e.click_team += value
         elif kind == "team_mult":
             e.team_mult *= value
         elif kind == "revenue_mult":
@@ -188,8 +192,9 @@ def effects(c: dict, upgrades: list[str], only_helping: frozenset = frozenset())
     return e
 
 
-def loc_per_click(c: dict, e: Effects) -> float:
-    return (c["balance"]["click_loc"] + e.click_add) * e.click_mult
+def loc_per_click(c: dict, e: Effects, team_lps: float = 0.0) -> float:
+    """rules.ts `locPerClick`: the base click plus `click_team` seconds of `team_lps`."""
+    return (c["balance"]["click_loc"] + e.click_add) * e.click_mult + e.click_team * team_lps
 
 
 def team_lps_upper(c: dict, staff_a: dict, staff_b: dict, e: Effects) -> float:
@@ -284,18 +289,22 @@ def contracts_mult_upper(c: dict, y0: float, y1: float) -> float:
     return m
 
 
+# Appeal a feature adds, by fit (apps.ts `FIT`).
+FIT = {"great": 0.12, "good": 0.06, "neutral": 0.0, "bad": -0.08}
+
+
 def feature_fit(c: dict, fid: str, genre: str, topic: str) -> float:
     """One feature's appeal for this genre and topic (apps.ts `featureFit`)."""
     f = _find(c["features"], fid)
     if f is None:
         return 0
     if genre in f["great"] or topic in f["great_topics"]:
-        return 0.08
+        return FIT["great"]
     if genre in f["bad"]:
-        return -0.08
+        return FIT["bad"]
     if f["good"] == "all" or genre in f["good"]:
-        return 0.04
-    return 0
+        return FIT["good"]
+    return FIT["neutral"]
 
 
 def model_fit(c: dict, spec: dict, year: float) -> float:
@@ -1317,10 +1326,10 @@ def check_apps(t: Transition) -> list[str]:
 def loc_budget(t: Transition) -> float:
     """The most LOC the team (the bigger of the two saves' teams) and the founder's
     clicks could write in this interval."""
-    team = team_lps_upper(t.c, t.prev["staff"], t.next["staff"], t.effects) * t.sim_seconds
+    lps = team_lps_upper(t.c, t.prev["staff"], t.next["staff"], t.effects)
     real_seconds = min(t.elapsed, t.sim_seconds + PAUSED_CLICK_SECONDS) + CLOCK_SLACK_SECONDS
-    clicks = CLICKS_PER_SECOND * loc_per_click(t.c, t.effects) * real_seconds
-    return team + clicks
+    clicks = CLICKS_PER_SECOND * loc_per_click(t.c, t.effects, lps) * real_seconds
+    return lps * t.sim_seconds + clicks
 
 
 def transient_hires(t: Transition) -> list[tuple[float, float]]:

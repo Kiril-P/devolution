@@ -166,6 +166,25 @@ describe("bugs", () => {
   });
 });
 
+describe("sequels", () => {
+  // Playtest: "a sequel didn't work the first time". Not reproduced; this pins down that
+  // the first sequel of a fresh hit starts and ships with nothing else changed.
+  it("start and ship on the first try at level 5", () => {
+    let s = { ...days(fresh(), 0.5), xp: xpFor(C, 5), cash: 1e5 };
+    s = T.startApp(C, s, spec(), "Typo");
+    s = T.ship(C, finish(s, s.projects[0].id), s.projects[0].id);
+    const orig = s.apps[0];
+    s = T.startApp(C, s, { ...orig.spec, sequel_of: orig.id }, "Typo 2");
+    const p = s.projects.find((x) => x.app?.sequel_of === orig.id)!;
+    expect(p.name).toBe("Typo 2");
+    s = finish(s, p.id);
+    s = { ...s, projects: s.projects.map((x) => (x.id === p.id ? { ...x, fixed: x.bugs } : x)) };
+    s = T.ship(C, s, p.id);
+    expect(s.apps.map((a) => a.name)).toEqual(["Typo", "Typo 2"]);
+    expect(s.apps[1].spec.sequel_of).toBe(orig.id);
+  });
+});
+
 describe("team and money", () => {
   it("hires within the office cap and pays salaries monthly", () => {
     let s = { ...fresh(), cash: 1e6 };
@@ -195,7 +214,7 @@ describe("team and money", () => {
     expect(() => T.hire(C, s, "qa-tester")).toThrow(/QA Automation/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
-    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/10 Interns/);
+    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
     const t = T.buyUpgrade(C, { ...fresh(), cash: 1e9 }, "mech-keyboard");
     expect(T.derive(C, t).locPerClick).toBe(6);
   });
@@ -213,6 +232,17 @@ describe("team and money", () => {
     expect(() => T.moveOffice(C, s)).toThrow(/level 2/);
     expect(() => T.research(C, atLevel(3), "spreadsheet")).toThrow(/level 4/);
     expect(specProblem(C, s, spec())).toMatch(/level 2/);
+  });
+
+  it("click_team upgrades add a share of the team's LOC/s to every click", () => {
+    const s = { ...fresh(), day: 720, cash: 1e9, staff: { intern: 2, "junior-dev": 1 } };
+    // 2002 (Code Snippets' year). 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
+    const t = T.buyUpgrade(C, T.buyUpgrade(C, s, "keyboard-shortcuts"), "code-snippets");
+    expect(T.derive(C, t).teamLps).toBe(14);
+    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.05 * 14);
+    // No projects yet, so the code goes to the bank.
+    expect(t.projects).toHaveLength(0);
+    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.05 * 14));
   });
 
   it("moves office and unlocks R&D", () => {

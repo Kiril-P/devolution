@@ -88,12 +88,13 @@ The design and its reasoning are in `docs/game-design-v3.md`. The rules are code
 
 **Fixed rules** (the rest is data in catalog):
 - **Time:** 1 in-game day = `seconds_per_day` real seconds (2). Months have 30 days, years 360. Day 0 is 1 January 2000. The calendar only moves while the tab is open, visible and not paused. Each tick simulates at most 1 s; `advance()` steps half a day at a time.
-- **LOC:** clicks add `loc_per_click` to the focused project; the team's LOC/s is split evenly over unfinished projects. With nothing to fill, LOC goes to the bank, which the player can pour into a project.
+- **LOC:** clicks add `loc_per_click` to the focused project: `(click_loc + click_add) × click_mult + click_team × team LOC/s` (`click_team` upgrades make each click also write a share of a second of the team's output, so clicking keeps up all game); the team's LOC/s is split evenly over unfinished projects. With nothing to fill, LOC goes to the bank, which the player can pour into a project.
 - **Money:** contracts pay on delivery (×0.7 late, −15% per open bug down to 25%); apps pay continuously (paid apps also take 25% of their lifetime revenue at launch). Salaries are charged when the month index passes `paid_month`. Cash below $0 with staff = strike (team output ×0.25).
 - **Bugs:** bug *i* of *n* appears when progress passes `(i ± jitter)/(n+1)`. A right quiz answer fixes one (every third in a row fixes a bonus one); a wrong one locks that project's quiz for 10 s. QA Automation fixes one bug every `autofixSeconds()`.
 - **Randomness** is always `hash(seed, …)` of the save's seed, never `Math.random()`, so a save always plays out the same way.
 - **Levels:** the studio level (`levelOf(xp)`) is the main gate. Every role, office, upgrade and R&D unlock (genre, topic, platform, feature) has a `level`; whole categories open at `balance.system_levels` (`rnd`, `market` for the Market and research, `devops`, `training`, `sequels`), apps at `balance.apps.small.level`, and the gate of an item is the higher of its own level and its category's. A `year` gate stays only on real history. Content without these fields (older catalog rows, cached copies) counts as level 1. The unlock table is in `docs/game-design-v3.md` §6.8.
-- **Balance:** `SIM=1 npx vitest run src/game/balance.sim.test.ts` plays three bot profiles and prints the pacing.
+- **Balance:** `SIM=1 npx vitest run src/game/balance.sim.test.ts` plays three bot profiles and prints the pacing. `src/game/appsVsContracts.test.ts` (always on) keeps an app's lifetime revenue per LOC within range of a same-tier contract's pay: a plain app 0.75-1.5×, one with fitting features above that, the best designed one 2.5-8×.
+- **Features and must-haves:** a feature adds `FIT` appeal (Great +12%, Good +6%, neutral 0, Bad −8%; `apps.ts`, mirrored in `saves.py`). A must-have (`expected_from`) costs `missing_expected` per missing one from that year; the market panel lists it once the feature is released, at most 2 years ahead, for every app or a genre the player owns (`market.ts` `mustHaves`).
 
 **How progression checks a save** (`validate_transition(prev, next, elapsed_seconds, content)`, every rule its own function with a test):
 - **Shape and identity:** types, finite numbers, version 3, same id and seed, `serial` never goes down.
@@ -142,7 +143,7 @@ Kinds: `balance`, `role`, `office`, `upgrade`, `genre`, `topic`, `platform`, `fe
 
 ## 7. Data model (`docs/data-model.md` must match the real migrations)
 
-**catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql` (generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py`); later default changes are new migrations of guarded `JSON_MODIFY` updates (e.g. `0006_level_gates.sql`).
+**catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql`; later seed migrations (`0006_balance_pass.sql`, …) upsert only the definitions whose defaults changed. All are generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py NNNN_description`, and a test checks that the seed migrations together end at `content.ts`. `0007_level_gates.sql` is the exception: guarded `JSON_MODIFY` updates that only change a value while it still has its earlier default.
 
 **progression DB:** `saves(id NVARCHAR(36) PK, revision INT ≥ 1, data NVARCHAR(MAX) JSON, created_at, updated_at)`.
 
@@ -154,7 +155,7 @@ Migrations 0003 in both services drop the Release 1/2 tables; old games are not 
 
 **Pages:** the game (`/`) and the editor (`/editor`: pick a kind, edit an item as JSON, save with the admin key kept in `sessionStorage`).
 
-**Game screen** (desktop): the 480×270 room fills the window. The header holds the date (click or P to pause), cash with net income per month, the LOC bank with LOC/s and LOC per click, and the studio level. **PROJECTS.EXE** on the left lists contracts and apps in progress (progress, bugs to click, deadline, Use bank, Deliver/Publish; shipping with open bugs asks first and says what it costs). One tab window on the right: Contracts, New App (five-step wizard with a live summary), Apps (portfolio with status, income, breakdown and Sequel), Team, Upgrades (R&D / Training / DevOps / Office), Market (trends, rivals, must-have features), plus News, Stats and Settings in the tray. The newest headline runs above the taskbar. Below 900 px everything stacks under the room with tabs. The room is drawn from the save by `game/sceneState.ts`: offices are stages, roles with art are tiers (a role without a desk in the current office joins the wall TV), upgrades with a `prop` show in the room.
+**Game screen** (desktop): the 480×270 room fills the window. The header holds the date (click or P to pause), cash with app income and wages per month shown separately (contract payouts come once, on delivery, so they are in neither), the LOC bank with LOC/s and LOC per click, and the studio level. **PROJECTS.EXE** on the left lists contracts and apps in progress (progress with exact LOC left, bugs to click, deadline in calendar and real time, Use bank, Deliver/Publish; shipping with open bugs asks first and says what it costs). One tab window on the right: Contracts, New App (five-step wizard with a live summary), Apps (portfolio with status, income, breakdown and Sequel), Team, Upgrades (R&D / Training / DevOps / Office), Market (trends, rivals, must-have features), plus News, Stats and Settings in the tray. The newest headline runs above the taskbar. Below 900 px everything stacks under the room with tabs. The room is drawn from the save by `game/sceneState.ts`: offices are stages, roles with art are tiers (a role without a desk in the current office joins the wall TV), upgrades with a `prop` show in the room.
 
 Number format: whole numbers below 1 000, then `1.2K, 3.5M, 8.7B, 1.1T, 4.2Qa, 9.9Qi` (truncated, never rounded up).
 
@@ -187,6 +188,6 @@ Art that isn't ready yet uses a labelled placeholder box of the right size, so c
 
 ## 10. Later
 
-- **Balance:** the numbers in `content.ts` come from a first bot pass (§4); late game (2025-2050) needs a human playtest.
+- **Balance:** the numbers in `content.ts` come from a bot pass and a first playtest (`docs/game-design-v3.md`, end); late game (2025-2050) needs a human playtest. Known gap: the Tech Campus (150 people) is full from about 2008 until Orbital HQ opens in 2035.
 - **Art:** QA Tester and AI Debugger have no sprites yet (they show as initials); offices only have desk rows for some roles, the rest join the wall TV.
 - **The Big Exit** (prestige) is not designed for v3 yet.

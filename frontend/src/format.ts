@@ -66,3 +66,19 @@ export function formatDuration(seconds: number): string {
   const ss = String(s % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 }
+
+/**
+ * The header's per-month money: app income and wages, each labelled. Not a net: contract
+ * payouts come once, on delivery, so "apps − wages" can be negative while cash goes up.
+ */
+export function monthlyFlows(
+  appsPerMonth: number,
+  wagesPerMonth: number,
+): { label: "apps" | "wages"; text: string; tone: "good" | "bad" }[] {
+  const flows: { label: "apps" | "wages"; text: string; tone: "good" | "bad" }[] = [];
+  if (appsPerMonth >= 1)
+    flows.push({ label: "apps", text: `+${formatMoney(appsPerMonth)}/mo apps`, tone: "good" });
+  if (wagesPerMonth >= 1)
+    flows.push({ label: "wages", text: `−${formatMoney(wagesPerMonth)}/mo wages`, tone: "bad" });
+  return flows;
+}

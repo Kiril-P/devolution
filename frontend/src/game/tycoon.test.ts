@@ -1,0 +1,384 @@
+import { describe, expect, it } from "vitest";
+import { appStatus, curveShare, quote, specProblem } from "./apps";
+import { DEFAULT_CONTENT as C } from "./content";
+import { competition, curveAt, isSaturated, pointsAt, trending } from "./market";
+import type { AppSpec, Save } from "./model";
+import {
+  RuleError,
+  autofixSeconds,
+  dateLabel,
+  hireBlock,
+  hirePrice,
+  isAvailable,
+  levelOf,
+  rateAt,
+  xpFor,
+  yearAt,
+} from "./rules";
+import * as T from "./tycoon";
+
+const fresh = () => T.newGame("g1", 42, C);
+const days = (s: Save, d: number) => T.advance(C, s, d * C.balance.seconds_per_day);
+const spec = (over: Partial<AppSpec> = {}): AppSpec => ({
+  size: "small",
+  genre: "word-processor",
+  topic: "education",
+  platforms: ["windows"],
+  features: [],
+  model: "paid",
+  sequel_of: null,
+  ...over,
+});
+
+function finish(s: Save, id: string): Save {
+  const p = s.projects.find((x) => x.id === id)!;
+  let out = { ...s, bank: s.bank + p.loc };
+  out = T.pourBank(C, out, id);
+  return out;
+}
+
+describe("calendar and prices", () => {
+  it("starts on 1 Jan 2000 and runs 2 s per day", () => {
+    expect(dateLabel(C, 0)).toBe("1 Jan 2000");
+    expect(dateLabel(C, 45)).toBe("16 Feb 2000");
+    expect(yearAt(C, 360)).toBe(2001);
+    const s = days(fresh(), 30);
+    expect(dateLabel(C, s.day)).toBe("1 Feb 2000");
+  });
+
+  it("inflates the LOC rate and hire prices", () => {
+    expect(rateAt(C, 0)).toBe(2.5);
+    expect(rateAt(C, 360 * 15)).toBeCloseTo(2.5 * 1.07 ** 15);
+    const intern = C.roles[0];
+    expect(hirePrice(C, intern, 0)).toBe(400);
+    expect(hirePrice(C, intern, 1)).toBe(448);
+  });
+
+  it("levels up on the xp curve", () => {
+    expect(xpFor(C, 2)).toBe(40);
+    expect(levelOf(C, 0)).toBe(1);
+    expect(levelOf(C, 40)).toBe(2);
+    expect(levelOf(C, 1e9)).toBe(C.balance.max_level);
+  });
+});
+
+describe("contracts", () => {
+  it("offers the scripted bakery job first, then fills the board", () => {
+    let s = days(fresh(), 0.5);
+    expect(s.offers[0].template).toBe("bakery-landing");
+    s = days(s, 5);
+    expect(s.offers.length).toBe(C.balance.board_size);
+    expect(s.offers.filter((o) => o.template === "bakery-landing")).toHaveLength(1);
+  });
+
+  it("is accepted, coded, debugged and paid", () => {
+    let s = days(fresh(), 0.5);
+    const offer = s.offers[0];
+    s = T.acceptOffer(C, s, offer.id);
+    const p = s.projects[0];
+    expect(s.focus).toBe(p.id);
+    expect(() => T.ship(C, s, p.id)).toThrow(RuleError);
+    s = T.writeCode(C, s, Math.ceil(offer.loc / C.balance.click_loc));
+    expect(T.isComplete(s.projects[0])).toBe(true);
+    expect(T.openBugs(s, s.projects[0])).toBe(s.projects[0].bugs);
+    s = T.answerBug(C, s, p.id, true);
+    expect(T.openBugs(s, s.projects[0])).toBe(0);
+    const cash = s.cash;
+    s = T.ship(C, s, p.id);
+    expect(s.cash).toBe(cash + offer.payout);
+    expect(s.xp).toBe(C.balance.contracts.small.xp);
+    expect(s.achievements).toContain("hello-world");
+  });
+
+  it("pays less for open bugs and late delivery", () => {
+    let s = days(fresh(), 0.5);
+    const offer = s.offers[0];
+    s = T.acceptOffer(C, s, offer.id);
+    s = finish(s, s.projects[0].id);
+    const p = s.projects[0];
+    expect(T.contractPayout(C, s, p)).toBe(Math.round(offer.payout * 0.85));
+    s = { ...s, day: p.contract!.deadline_day + 1 };
+    expect(T.contractPayout(C, s, s.projects[0])).toBe(Math.round(offer.payout * 0.85 * 0.7));
+  });
+
+  it("sizes offers to the studio's output", () => {
+    const s = days(fresh(), 0.5);
+    const big = { ...s, staff: { "senior-dev": 3 } };
+    const a = T.makeOffer(C, s, 99);
+    const b = T.makeOffer(C, big, 99);
+    expect(b.loc).toBeGreaterThan(a.loc);
+    expect(b.payout / b.loc).toBeCloseTo(a.payout / a.loc, 2);
+  });
+
+  it("needs a free slot", () => {
+    let s = days(fresh(), 5);
+    s = T.acceptOffer(C, s, s.offers[0].id);
+    expect(() => T.acceptOffer(C, s, s.offers[0].id)).toThrow(/slot/);
+  });
+});
+
+describe("bugs", () => {
+  it("spawn as progress grows, all before 100%", () => {
+    let s = days(fresh(), 0.5);
+    s = T.startApp(C, s, spec(), "Typo");
+    const p = s.projects[0];
+    expect(T.spawnedBugs(s, p)).toBe(0);
+    const almost = { ...p, done: p.loc * 0.999 };
+    expect(T.spawnedBugs(s, almost)).toBe(p.bugs);
+  });
+
+  it("lock out manual fixes after a wrong answer", () => {
+    let s = days(fresh(), 0.5);
+    s = T.startApp(C, s, spec(), "Typo");
+    s = finish(s, s.projects[0].id);
+    const id = s.projects[0].id;
+    s = T.answerBug(C, s, id, false);
+    expect(() => T.answerBug(C, s, id, true)).toThrow(/recovering/);
+    s = days(s, 6);
+    expect(() => T.answerBug(C, s, id, true)).not.toThrow();
+  });
+
+  it("are fixed automatically after QA Automation", () => {
+    let s = fresh();
+    expect(autofixSeconds(C, s)).toBeNull();
+    s = { ...s, upgrades: ["qa-automation"], staff: { "junior-dev": 1 } };
+    expect(autofixSeconds(C, s)).toBe(30); // the founder is faster than a junior
+    s = { ...s, staff: { "junior-dev": 1, "qa-tester": 1 } };
+    expect(autofixSeconds(C, s)).toBeCloseTo(15 * 0.95);
+    s = T.startApp(C, s, spec(), "Typo");
+    s = finish(s, s.projects[0].id);
+    const open = T.openBugs(s, s.projects[0]);
+    s = T.advance(C, s, 15);
+    expect(T.openBugs(s, s.projects[0])).toBe(open - 1);
+  });
+});
+
+describe("team and money", () => {
+  it("hires within the office cap and pays salaries monthly", () => {
+    let s = { ...fresh(), cash: 1e6 };
+    s = T.hire(C, s, "intern");
+    s = T.hire(C, s, "intern");
+    s = T.hire(C, s, "junior-dev");
+    expect(hireBlock(C, s, C.roles[0])).toMatch(/full/);
+    const cash = s.cash;
+    s = days(s, 30);
+    expect(s.cash).toBeCloseTo(cash - 2 * 120 - 400, 0);
+  });
+
+  it("strikes when payroll bounces", () => {
+    let s = { ...fresh(), cash: 500 };
+    s = T.hire(C, s, "intern");
+    s = { ...s, cash: 50 };
+    s = days(s, 31);
+    expect(s.strike).toBe(true);
+    expect(s.news[0].text).toMatch(/strike/);
+    s = { ...s, cash: 1000 };
+    s = days(s, 1);
+    expect(s.strike).toBe(false);
+  });
+
+  it("gates roles and upgrades by year, level and prerequisites", () => {
+    const s = { ...fresh(), cash: 1e9 };
+    expect(() => T.hire(C, s, "qa-tester")).toThrow(/QA Automation/);
+    expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
+    expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
+    expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
+    expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/10 Interns/);
+    const t = T.buyUpgrade(C, s, "mech-keyboard");
+    expect(T.derive(C, t).locPerClick).toBe(6);
+  });
+
+  it("moves office and unlocks R&D", () => {
+    let s = { ...fresh(), cash: 1e9 };
+    s = T.moveOffice(C, s);
+    expect(s.office).toBe(2);
+    expect(() => T.moveOffice(C, s)).toThrow(/2001/);
+    expect(isAvailable(C, s, "topic", "travel")).toBe(false);
+    s = T.unlock(C, s, "topic", "travel");
+    expect(isAvailable(C, s, "topic", "travel")).toBe(true);
+    expect(() => T.unlock(C, s, "platform", "ios")).toThrow(/2008/);
+  });
+
+  it("lets go of staff whose role left the catalog", () => {
+    const s = { ...fresh(), staff: { ghost: 2 } };
+    expect(T.fire(C, s, "ghost").staff.ghost).toBe(1);
+  });
+
+  it("un-pauses when you fix a bug", () => {
+    let s = days(fresh(), 0.5);
+    s = T.startApp(C, s, spec(), "Typo");
+    s = finish(s, s.projects[0].id);
+    s = T.setPaused(C, s, true);
+    expect(T.answerBug(C, s, s.projects[0].id, false).paused).toBe(false);
+  });
+
+  it("un-pauses when you write code", () => {
+    const s = T.setPaused(C, fresh(), true);
+    expect(T.advance(C, s, 10).day).toBe(0);
+    expect(T.writeCode(C, s, 1).paused).toBe(false);
+  });
+
+  it("banks LOC when no project needs it", () => {
+    let s = T.writeCode(C, fresh(), 10);
+    expect(s.bank).toBe(40);
+    s = days(s, 0.5);
+    s = T.startApp(C, s, spec(), "Typo");
+    s = T.pourBank(C, s, s.projects[0].id);
+    expect(s.bank).toBe(0);
+    expect(s.projects[0].done).toBe(40);
+  });
+});
+
+describe("apps", () => {
+  it("checks the spec", () => {
+    const s = fresh();
+    expect(specProblem(C, s, spec())).toBeNull();
+    expect(specProblem(C, s, spec({ size: "medium" }))).toMatch(/level 2/);
+    expect(specProblem(C, s, spec({ genre: "social-media" }))).toMatch(/genre/);
+    expect(specProblem(C, s, spec({ platforms: [] }))).toMatch(/platform/);
+    expect(specProblem(C, s, spec({ features: ["search", "export-pdf", "offline-mode"] }))).toMatch(
+      /2 features/,
+    );
+    expect(specProblem(C, s, spec({ genre: "word-processor", platforms: ["console"] }))).toMatch(
+      /platform/,
+    );
+  });
+
+  it("rewards synergy, fitting features and the right model", () => {
+    const s = fresh();
+    const good = quote(C, s, spec({ features: ["search", "export-pdf"] }));
+    const bad = quote(C, s, spec({ genre: "accounting", topic: "music", model: "ads" }));
+    expect(good.appeal).toBeGreaterThan(bad.appeal * 2);
+    expect(good.review).toBeGreaterThan(bad.review);
+    expect(good.loc).toBeGreaterThan(quote(C, s, spec()).loc);
+  });
+
+  it("charges for extra platforms and open bugs", () => {
+    const s = fresh();
+    const one = quote(C, s, spec());
+    const two = quote(C, s, spec({ platforms: ["windows", "web"] }));
+    expect(two.loc).toBe(Math.round(one.loc * 1.35));
+    expect(two.reach).toBeCloseTo(1.4);
+    const buggy = quote(C, s, spec(), 3);
+    expect(buggy.appeal).toBeCloseTo(one.appeal * 0.88 ** 3);
+    expect(buggy.review).toBeLessThan(one.review);
+  });
+
+  it("publishes, earns over its lifespan and sunsets", () => {
+    let s = days(fresh(), 0.5);
+    s = T.startApp(C, s, spec({ model: "subscription" }), "Quill");
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, id, true);
+    expect(T.openBugs(s, s.projects[0])).toBe(0);
+    s = T.ship(C, s, id);
+    const app = s.apps[0];
+    expect(app.review).toBeGreaterThan(1);
+    expect(s.known_pairs).toContain("word-processor:education");
+    expect(s.researched).toContain("word-processor");
+    const cash = s.cash;
+    s = days(s, app.lifespan_days + 30);
+    const earned = s.apps[0].earned;
+    expect(earned).toBeGreaterThan(app.lifetime * 0.5);
+    expect(earned).toBeLessThan(app.lifetime * 1.6);
+    expect(appStatus(s.apps[0], s.day)).toBe("sunset");
+    expect(s.cash).toBeGreaterThan(cash);
+  });
+
+  it("pays a launch lump for paid apps", () => {
+    let s = days(fresh(), 0.5);
+    s = T.startApp(C, s, spec(), "Quill");
+    s = finish(s, s.projects[0].id);
+    const before = s.cash;
+    s = T.ship(C, s, s.projects[0].id);
+    expect(s.cash - before).toBeCloseTo(s.apps[0].lifetime * C.balance.paid_launch_share);
+  });
+
+  it("revenue curves add up to 1", () => {
+    for (const m of ["paid", "subscription", "ads"] as const) {
+      expect(curveShare(m, 0)).toBe(0);
+      expect(curveShare(m, 1)).toBe(1);
+      expect(curveShare(m, 0.999)).toBeCloseTo(1, 2);
+      let prev = 0;
+      for (let u = 0.05; u <= 1; u += 0.05) {
+        const v = curveShare(m, u);
+        expect(v).toBeGreaterThanOrEqual(prev);
+        prev = v;
+      }
+    }
+    expect(curveShare("paid", 0.15)).toBeGreaterThan(curveShare("subscription", 0.15));
+  });
+});
+
+describe("market", () => {
+  it("interpolates curves and reach", () => {
+    expect(curveAt([1, 2, 3, 4, 5, 6], 2002.5)).toBeCloseTo(1.5);
+    expect(curveAt([1, 2, 3, 4, 5, 6], 2040)).toBe(6);
+    expect(
+      pointsAt(
+        [
+          [2008, 0.2],
+          [2010, 0.6],
+        ],
+        2007,
+      ),
+    ).toBe(0);
+    expect(
+      pointsAt(
+        [
+          [2008, 0.2],
+          [2010, 0.6],
+        ],
+        2009,
+      ),
+    ).toBeCloseTo(0.4);
+  });
+
+  it("lets a better app win against a rival", () => {
+    expect(competition(C, "social-media", "education", 9.5, 2004, 2004.5)).toBeGreaterThan(1);
+    expect(competition(C, "social-media", "education", 5, 2004, 2004.5)).toBeLessThan(0.6);
+    expect(competition(C, "social-media", "education", 5, 2003.5, 2003.5)).toBe(1); // none launched yet
+    expect(competition(C, "social-media", "music", 5, 2004, 2004.5)).toBeGreaterThan(
+      competition(C, "social-media", "education", 5, 2004, 2004.5),
+    );
+  });
+
+  it("names two trending genres and spots saturation", () => {
+    const s = fresh();
+    const t = trending(C, s);
+    expect(t.genres).toHaveLength(2);
+    expect(t.topics).toHaveLength(2);
+    const later = { ...s, day: 360 * 4.3 };
+    expect(isSaturated(C, later, "social-media")).toBe(false);
+    expect(isSaturated(C, { ...s, day: 360 * 6.5 }, "social-media")).toBe(false);
+  });
+
+  it("headlines rivals already on the market when you publish", () => {
+    let s = { ...fresh(), day: 360 * 4.3, unlocked: ["genre:social-media"] };
+    s = days(s, 1); // Facelog (Feb 2004) is announced before the app exists
+    s = T.startApp(C, s, spec({ genre: "social-media", topic: "education" }), "Campus");
+    s = finish(s, s.projects[0].id);
+    s = T.ship(C, s, s.projects[0].id);
+    expect(s.apps[0].rivals_seen).toContain("facelog");
+    expect(s.news.some((n) => n.text.includes("Facelog"))).toBe(true);
+  });
+
+  it("announces rivals on their launch date", () => {
+    let s = { ...fresh(), day: 360 * 4 + 25 };
+    s = days(s, 10);
+    expect(s.news.some((n) => n.text.startsWith("Facelog launched"))).toBe(true);
+  });
+});
+
+describe("determinism", () => {
+  it("gives the same game for the same seed and actions", () => {
+    const run = () => {
+      let s = fresh();
+      s = days(s, 40);
+      s = T.acceptOffer(C, s, s.offers[1].id);
+      s = T.writeCode(C, s, 50);
+      return days(s, 20);
+    };
+    expect(run()).toEqual(run());
+  });
+});

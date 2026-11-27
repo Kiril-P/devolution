@@ -5,9 +5,8 @@ import { quote } from "../game/apps";
 import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { PRIORITIES, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
-import { formatNumber } from "../format";
 import { tip } from "./Tooltip";
-import { Empty, Meter, gameTime, loc, money, nameOf, realTime } from "./ui";
+import { Empty, Meter, gameAndRealTime, loc, locProgress, money, nameOf, realTime } from "./ui";
 
 interface Props {
   content: Content;
@@ -128,9 +127,7 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
       <p className="proj__sub muted">{subtitle}</p>
       <Meter value={p.done} max={p.loc} label={`${p.name} progress`} />
       <p className="proj__line">
-        <span className="loc">
-          {formatNumber(p.done)} / {loc(p.loc)}
-        </span>
+        <span className="loc">{locProgress(p.done, p.loc)}</span>
       </p>
       {!done && (
         <label className="proj__prio" {...tip("Priority", PRIORITY_TIP)}>
@@ -188,7 +185,9 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
         <p className="proj__line">
           <span className="money">{money(contractPayout(c, save, p))}</span>
           <span className={late ? "bad" : "muted"}>
-            {late ? "Late: pays 70%" : `Due in ${gameTime(c, contract.deadline_day - save.day)}`}
+            {late
+              ? "Late: pays 70%"
+              : `Due in ${gameAndRealTime(c, contract.deadline_day - save.day)}`}
           </span>
         </p>
       )}

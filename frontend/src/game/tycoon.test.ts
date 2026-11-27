@@ -231,6 +231,25 @@ describe("bugs", () => {
   });
 });
 
+describe("sequels", () => {
+  // Playtest: "a sequel didn't work the first time". Not reproduced; this pins down that
+  // the first sequel of a fresh hit starts and ships with nothing else changed.
+  it("start and ship on the first try at level 5", () => {
+    let s = { ...days(fresh(), 0.5), xp: xpFor(C, 5), cash: 1e5 };
+    s = T.startApp(C, s, spec(), "Typo");
+    s = T.ship(C, finish(s, s.projects[0].id), s.projects[0].id);
+    const orig = s.apps[0];
+    s = T.startApp(C, s, { ...orig.spec, sequel_of: orig.id }, "Typo 2");
+    const p = s.projects.find((x) => x.app?.sequel_of === orig.id)!;
+    expect(p.name).toBe("Typo 2");
+    s = finish(s, p.id);
+    s = { ...s, projects: s.projects.map((x) => (x.id === p.id ? { ...x, fixed: x.bugs } : x)) };
+    s = T.ship(C, s, p.id);
+    expect(s.apps.map((a) => a.name)).toEqual(["Typo", "Typo 2"]);
+    expect(s.apps[1].spec.sequel_of).toBe(orig.id);
+  });
+});
+
 describe("team and money", () => {
   it("hires within the office cap and pays salaries monthly", () => {
     let s = { ...fresh(), cash: 1e6 };

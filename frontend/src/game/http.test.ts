@@ -94,6 +94,21 @@ describe("HttpTycoonApi", () => {
 });
 
 describe("HttpTycoonApi saving", () => {
+  it("says so when a save is too big for the server, and keeps it locally", async () => {
+    const save = newGame("g1", 5, C);
+    const fetcher = vi.fn(async (_url: string, init: RequestInit = {}) =>
+      init.method === "PUT"
+        ? json(413, { error: "payload_too_large", message: "big" })
+        : json(201, { id: "g1", revision: 1, save }),
+    );
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    await api.load(C);
+    const r = await api.persist({ ...save, cash: 9 });
+    expect(r).toMatchObject({ ok: false, reason: "offline" });
+    if (!r.ok) expect(r.message).toMatch(/too big/);
+    expect(api.backup(C)?.cash).toBe(9);
+  });
+
   it("treats a 409 for its own earlier save as a catch-up, not another tab", async () => {
     const start = newGame("g1", 5, C);
     const hidden = { ...start, day: 3, cash: 2100 };

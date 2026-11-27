@@ -94,11 +94,15 @@ export class HttpTycoonApi implements TycoonApi {
       // No revision known (a backup from an older build): learn it first.
       if (this.revision === 0) await this.learnRevision(save.id);
       return await this.put(save, true);
-    } catch {
+    } catch (e) {
+      // Too big for the server (a huge portfolio): it stays in this browser's backup.
+      const tooBig = e instanceof HttpError && e.status === 413;
       return {
         ok: false,
         reason: "offline",
-        message: "Can't reach the server. Saving locally for now.",
+        message: tooBig
+          ? "This save is too big for the server. It's kept in this browser."
+          : "Can't reach the server. Saving locally for now.",
       };
     }
   }

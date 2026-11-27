@@ -123,42 +123,47 @@ export function Taskbar(props: {
   );
   return (
     <nav className="taskbar" aria-label="Windows">
-      <span className="taskbar__logo" aria-hidden="true">
-        <Icon name="cat" />
-        DEVOLUTION
+      <span className="taskbar__side taskbar__side--left">
+        <span className="taskbar__logo" aria-hidden="true">
+          <Icon name="cat" />
+          DEVOLUTION
+        </span>
+        <span className="taskbar__items">
+          {tabs.map((t) =>
+            locked[t.id] ? (
+              <button
+                key={t.id}
+                type="button"
+                className={`taskbar__item taskbar__item--${t.id} taskbar__item--locked`}
+                disabled
+                title={`Opens at studio level ${locked[t.id]}`}
+              >
+                <Icon name={TAB_ICONS[t.id]} />
+                {t.label}
+                <span className="taskbar__lock">LV {locked[t.id]}</span>
+              </button>
+            ) : (
+              <button
+                key={t.id}
+                type="button"
+                className={`taskbar__item taskbar__item--${t.id}${props.tab === t.id ? " taskbar__item--on" : ""}`}
+                aria-pressed={props.tab === t.id}
+                onClick={() => props.onTab(props.tab === t.id ? null : t.id)}
+              >
+                <Icon name={TAB_ICONS[t.id]} />
+                {t.label}
+                {props.badges?.[t.id] ? (
+                  <span className="taskbar__badge">{props.badges[t.id]}</span>
+                ) : props.fresh?.includes(t.id) ? (
+                  <span className="taskbar__badge taskbar__badge--new">NEW</span>
+                ) : null}
+              </button>
+            ),
+          )}
+        </span>
       </span>
-      <span className="taskbar__items">
-        {tabs.map((t) =>
-          locked[t.id] ? (
-            <button
-              key={t.id}
-              type="button"
-              className={`taskbar__item taskbar__item--${t.id} taskbar__item--locked`}
-              disabled
-              title={`Opens at studio level ${locked[t.id]}`}
-            >
-              <Icon name={TAB_ICONS[t.id]} />
-              {t.label}
-              <span className="taskbar__lock">LV {locked[t.id]}</span>
-            </button>
-          ) : (
-            <button
-              key={t.id}
-              type="button"
-              className={`taskbar__item taskbar__item--${t.id}${props.tab === t.id ? " taskbar__item--on" : ""}`}
-              aria-pressed={props.tab === t.id}
-              onClick={() => props.onTab(props.tab === t.id ? null : t.id)}
-            >
-              <Icon name={TAB_ICONS[t.id]} />
-              {t.label}
-              {props.badges?.[t.id] ? (
-                <span className="taskbar__badge">{props.badges[t.id]}</span>
-              ) : props.fresh?.includes(t.id) ? (
-                <span className="taskbar__badge taskbar__badge--new">NEW</span>
-              ) : null}
-            </button>
-          ),
-        )}
+      <span className="taskbar__key">{props.children}</span>
+      <span className="taskbar__side">
         {props.move && (
           <button
             type="button"
@@ -168,29 +173,31 @@ export function Taskbar(props: {
             onClick={() => !props.move?.block && props.onMove()}
           >
             <Icon name={`stage-${Math.min(5, props.stage + 1)}`} />
-            Move office · {formatMoney(props.move.cost)}
+            <span className="taskbar__move">
+              Move office
+              <span className="taskbar__cost">{formatMoney(props.move.cost)}</span>
+            </span>
           </button>
         )}
-      </span>
-      <span className="taskbar__key">{props.children}</span>
-      <span className="taskbar__tray" title={props.stageName}>
-        {TRAY_TABS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={`taskbar__mute${props.tab === id ? " taskbar__mute--on" : ""}`}
-            onClick={() => props.onTab(props.tab === id ? null : id)}
-            aria-pressed={props.tab === id}
-            aria-label={TABS.find((t) => t.id === id)!.label}
-            title={TABS.find((t) => t.id === id)!.label}
-          >
-            <Icon name={TAB_ICONS[id]} />
-          </button>
-        ))}
-        <Icon name={`stage-${props.stage}`} />
-        <span className="taskbar__where">{props.stageName}</span>
-        <time className="taskbar__clock">{clock}</time>
-        <MuteButton />
+        <span className="taskbar__tray" title={props.stageName}>
+          {TRAY_TABS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`taskbar__mute${props.tab === id ? " taskbar__mute--on" : ""}`}
+              onClick={() => props.onTab(props.tab === id ? null : id)}
+              aria-pressed={props.tab === id}
+              aria-label={TABS.find((t) => t.id === id)!.label}
+              title={TABS.find((t) => t.id === id)!.label}
+            >
+              <Icon name={TAB_ICONS[id]} />
+            </button>
+          ))}
+          <Icon name={`stage-${props.stage}`} />
+          <span className="taskbar__where">{props.stageName}</span>
+          <time className="taskbar__clock">{clock}</time>
+          <MuteButton />
+        </span>
       </span>
     </nav>
   );

@@ -255,6 +255,15 @@ def test_market_curves():
     assert all(0 < s < 1 for s in shares)
 
 
+def test_feature_code_pays_back():
+    assert sv.code_value(C, {**SPEC, "features": []}) == 1
+    loc = next(f["loc"] for f in C["features"] if f["id"] == "user-accounts")
+    spec = {**SPEC, "features": ["user-accounts", "no-such-feature"]}
+    assert sv.feature_loc(C, spec) == loc
+    assert sv.code_value(C, spec) == pytest.approx(1 + sv.FEATURE_PAYBACK * loc)
+    assert sv.FEATURE_PAYBACK > 1
+
+
 def test_feature_and_model_fit():
     assert sv.feature_fit(C, "no-such-feature", "spreadsheet", "finance") == 0
     assert sv.feature_fit(C, "export-pdf", "spreadsheet", "finance") == 0.12

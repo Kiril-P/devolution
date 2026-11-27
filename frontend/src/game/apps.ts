@@ -51,12 +51,23 @@ export function appLoc(c: Content, save: Save, spec: AppSpec, day = save.day): n
     Math.min(cap, c.platforms.find((p) => p.id === id)?.loc ?? 0.35),
   );
   const platforms = extras.length > 1 ? extras.reduce((s, x) => s + x, 0) - Math.max(...extras) : 0;
-  const features = spec.features.reduce(
-    (s, id) => s + (c.features.find((f) => f.id === id)?.loc ?? 0),
-    0,
-  );
-  return Math.round(baseLoc(c, spec.size, day) * (1 + platforms + features));
+  return Math.round(baseLoc(c, spec.size, day) * (1 + platforms + featureLoc(c, spec.features)));
 }
+
+/**
+ * What a line of feature code earns, as a multiple of a line of the base app. Above 1, so
+ * every feature pays back more than the code it adds even when it doesn't fit the genre;
+ * fit (`FIT`) comes on top. Mirrored in saves.py.
+ */
+export const FEATURE_PAYBACK = 1.25;
+
+/** The features' code as a share of the base app (0.06 = +6% code). */
+export const featureLoc = (c: Content, features: string[]) =>
+  features.reduce((s, id) => s + (c.features.find((f) => f.id === id)?.loc ?? 0), 0);
+
+/** Lifetime revenue from the code itself: 1 for the base app, plus what the features add. */
+export const codeValue = (c: Content, features: string[]) =>
+  1 + FEATURE_PAYBACK * featureLoc(c, features);
 
 /** Bugs before the team and DevOps multipliers, as a [low, high] range. */
 export function rawBugRange(c: Content, spec: AppSpec): [number, number] {
@@ -169,6 +180,8 @@ export interface Quote {
   /** Sales multiplier from rivals and your own apps in the same genre, at launch. */
   competition: number;
   loc: number;
+  /** Lifetime multiplier from the features' code (`codeValue`): 1 with no features. */
+  code: number;
   bugRange: [number, number];
   breakdown: Breakdown;
   appeal: number;
@@ -228,8 +241,15 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
     studio;
   const review = reviewOf(c, appeal, openBugs);
   const sz = b.apps[spec.size];
+  const code = codeValue(c, spec.features);
   const lifetime =
-    baseLoc(c, spec.size, day) * rateAt(c, day) * sz.roi * appeal * breakdown.reach * e.revenueMult;
+    baseLoc(c, spec.size, day) *
+    code *
+    rateAt(c, day) *
+    sz.roi *
+    appeal *
+    breakdown.reach *
+    e.revenueMult;
   const stretch =
     (1 + 0.25 * Math.min(1, Math.max(0, (review - 5) / 5))) *
     Math.max(0.5, 1 - b.bug_lifespan * openBugs) *
@@ -240,6 +260,7 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
       competition(c, spec.genre, spec.topic, review, year, year) *
       cannibalization(c, save, { id: null, spec, review, launch_day: day }, day),
     loc: appLoc(c, save, spec, day),
+    code,
     bugRange: rawBugRange(c, spec).map((n) =>
       Math.max(1, Math.round(n * bugMultiplier(c, save))),
     ) as [number, number],

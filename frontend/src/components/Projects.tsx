@@ -4,7 +4,7 @@ import type { Step } from "../app/steps";
 import { quote } from "../game/apps";
 import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
-import { contractPayout, isComplete, openBugs } from "../game/tycoon";
+import { PRIORITIES, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
 import { tip } from "./Tooltip";
 import { Empty, Meter, gameAndRealTime, loc, locProgress, money, nameOf, realTime } from "./ui";
 
@@ -12,7 +12,7 @@ interface Props {
   content: Content;
   save: Save;
   derived: Derived;
-  onFocus(id: string): void;
+  onPriority(id: string, level: number): void;
   onBank(id: string): void;
   onFight(id: string): void;
   onShip(id: string, el: HTMLElement | null): void;
@@ -27,7 +27,6 @@ export function Projects(props: Props) {
   const { content: c, save, derived: d } = props;
   const [confirm, setConfirm] = useState<{ id: string; el: HTMLElement | null } | null>(null);
   const shipping = confirm ? save.projects.find((p) => p.id === confirm.id) : undefined;
-  const active = save.projects.filter((p) => !isComplete(p)).length;
 
   return (
     <div className="projects">
@@ -46,8 +45,7 @@ export function Projects(props: Props) {
           {...props}
           c={c}
           p={p}
-          lps={active > 0 && !isComplete(p) ? d.teamLps / active : 0}
-          clickLoc={d.locPerClick}
+          lps={d.teamLps * shareOf(save, p)}
           onShip={(id, el) => {
             if (openBugs(save, p) > 0) setConfirm({ id, el });
             else props.onShip(id, el);
@@ -60,10 +58,10 @@ export function Projects(props: Props) {
             {d.freeSlots} free slot{d.freeSlots > 1 ? "s" : ""}
           </span>
           <button type="button" className="btn" onClick={() => props.onOpen("jobs")}>
-            Contracts
+            + Take a contract
           </button>
           <button type="button" className="btn" onClick={() => props.onOpen("apps")}>
-            New app
+            + Design an app
           </button>
         </div>
       )}
@@ -83,13 +81,15 @@ export function Projects(props: Props) {
   );
 }
 
-function ProjectCard(
-  props: Props & { c: Content; save: Save; p: Project; lps: number; clickLoc: number },
-) {
+const PRIORITY_TIP =
+  "Your clicks and the team's code are split between projects by priority. High gets three times what Low gets; Pause gets none.";
+
+function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: number }) {
   const { c, save, p } = props;
   const open = openBugs(save, p);
   const done = isComplete(p);
-  const focused = save.focus === p.id;
+  const share = shareOf(save, p);
+  const level = p.priority ?? 2;
   const locked = save.day < p.locked_until;
   const left = p.loc - p.done;
   const eta = props.lps > 0 ? left / props.lps : Infinity;
@@ -103,8 +103,7 @@ function ProjectCard(
 
   return (
     <article
-      className={`proj${focused ? " proj--focus" : ""}${done ? " proj--done" : ""}`}
-      onClick={() => !focused && props.onFocus(p.id)}
+      className={`proj${done ? " proj--done" : ""}${level === 0 && !done ? " proj--paused" : ""}`}
       data-project={p.id}
     >
       <header className="proj__head">
@@ -112,32 +111,17 @@ function ProjectCard(
         <span className="proj__name" title={p.name}>
           {p.name}
         </span>
-        {!focused && (
-          <button
-            type="button"
-            className="proj__x"
-            aria-label={`Send your clicks to ${p.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onFocus(p.id);
-            }}
-            {...tip("Focus", "Your clicks go to this project.")}
-          >
-            ⌖
-          </button>
-        )}
         <button
           type="button"
-          className="proj__x"
-          aria-label={`Cancel ${p.name}`}
-          onClick={(e) => {
-            e.stopPropagation();
+          className="proj__drop"
+          aria-label={`Drop ${p.name}`}
+          onClick={() => {
             if (window.confirm(`Drop "${p.name}"? The code written so far is lost.`))
               props.onCancel(p.id);
           }}
           {...tip("Drop project", "The code written so far is lost.")}
         >
-          ×
+          Drop ✕
         </button>
       </header>
       <p className="proj__sub muted">{subtitle}</p>
@@ -145,10 +129,31 @@ function ProjectCard(
       <p className="proj__line">
         <span className="loc">{locProgress(p.done, p.loc)}</span>
       </p>
+      {!done && (
+        <label className="proj__prio" {...tip("Priority", PRIORITY_TIP)}>
+          <span>Priority</span>
+          <input
+            type="range"
+            min={0}
+            max={PRIORITIES.length - 1}
+            step={1}
+            value={level}
+            aria-valuetext={PRIORITIES[level]}
+            onChange={(e) => props.onPriority(p.id, Number(e.currentTarget.value))}
+          />
+          <span className="proj__prio-val">
+            {PRIORITIES[level]} · {Math.round(share * 100)}%
+          </span>
+        </label>
+      )}
       <p className="proj__line muted">
         {done
           ? "Code complete"
-          : `${eta < Infinity ? `≈ ${realTime(eta)} left` : "No coders yet"}${focused ? " · gets your clicks" : ""}`}
+          : level === 0
+            ? "Paused: gets no code"
+            : eta < Infinity
+              ? `≈ ${realTime(eta)} left`
+              : "No coders yet: click to write code"}
       </p>
 
       <div className="proj__bugs">
@@ -158,10 +163,7 @@ function ProjectCard(
               type="button"
               className="btn proj__fix"
               disabled={locked}
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onFight(p.id);
-              }}
+              onClick={() => props.onFight(p.id)}
               {...tip(
                 "Fix a bug",
                 "Answer a quick code question to squash one bug.",
@@ -195,26 +197,20 @@ function ProjectCard(
           <button
             type="button"
             className="btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onBank(p.id);
-            }}
+            onClick={() => props.onBank(p.id)}
             {...tip(
               "Use the LOC bank",
               `Pour up to ${loc(Math.min(save.bank, left))} into this project.`,
             )}
           >
-            Use bank
+            Use bank ({loc(Math.min(save.bank, left))})
           </button>
         )}
         {done && (
           <button
             type="button"
             className={`btn proj__ship${open === 0 ? " btn--go" : ""}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              props.onShip(p.id, e.currentTarget);
-            }}
+            onClick={(e) => props.onShip(p.id, e.currentTarget)}
           >
             {p.kind === "contract" ? "Deliver" : "Publish"}
             {open > 0 ? ` (${open} 🐞)` : ""}

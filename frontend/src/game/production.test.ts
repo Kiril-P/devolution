@@ -127,6 +127,7 @@ describe("production", () => {
         fixed: 1,
         start_day: 0,
         locked_until: 0,
+        priority: 2,
         contract: null,
         app,
       },

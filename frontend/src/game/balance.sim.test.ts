@@ -2,7 +2,7 @@
 // (docs/game-design-v3.md §11). Skipped unless SIM=1: `SIM=1 npx vitest run balance.sim`.
 
 import { describe, expect, it } from "vitest";
-import { FEATURE_PAYBACK, MODELS, featureFit, quote, specProblem } from "./apps";
+import { MODELS, featureFit, featurePayback, quote, specProblem } from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
 import { platformReach } from "./market";
 import { hash } from "./rng";
@@ -61,7 +61,7 @@ function bestSpec(s: Save, size: Tier): AppSpec | null {
         // Revenue per extra line beyond the base: fit plus the code's own payback.
         .map((f) => ({
           id: f.id,
-          gain: featureFit(C, f.id, g.id, t.id) + (FEATURE_PAYBACK - 1) * f.loc,
+          gain: featureFit(C, f.id, g.id, t.id) + featurePayback(C, f.id, g.id, t.id) - f.loc,
         }))
         .filter((f) => f.gain > 0)
         .sort((a, b) => b.gain - a.gain)

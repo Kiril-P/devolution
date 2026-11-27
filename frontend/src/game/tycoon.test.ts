@@ -413,6 +413,16 @@ describe("apps", () => {
     expect(plain.code).toBe(1);
   });
 
+  it("gives a Bad-fit feature's code no payback", () => {
+    const s = appMaker();
+    // Export to PDF is a Bad fit for a video game.
+    expect(fitOf(C, "export-pdf", "video-game", "education")).toBe("bad");
+    const game = (features: string[]) =>
+      quote(C, s, spec({ genre: "video-game", features, platforms: ["windows"] }));
+    expect(game(["export-pdf"]).code).toBe(1);
+    expect(game(["export-pdf"]).lifetime).toBeLessThan(game([]).lifetime);
+  });
+
   it("rewards synergy, fitting features and the right model", () => {
     const s = fresh();
     const good = quote(C, s, spec({ features: ["search", "export-pdf"] }));

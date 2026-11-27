@@ -4,7 +4,7 @@
 // own quote(); no randomness beyond the content's.
 
 import { describe, expect, it } from "vitest";
-import { FEATURE_PAYBACK, MODELS, SIZES, featureFit, quote, specProblem } from "./apps";
+import { MODELS, SIZES, featureFit, featurePayback, quote, specProblem } from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
 import { eventMults, mustHaves } from "./market";
 import type { AppSpec, Genre, Save, Tier } from "./model";
@@ -67,7 +67,7 @@ function survey(year: number, size: Tier) {
           .filter((f) => isAvailable(C, s, "feature", f.id))
           .map((f) => ({
             id: f.id,
-            gain: featureFit(C, f.id, g.id, t.id) + (FEATURE_PAYBACK - 1) * f.loc,
+            gain: featureFit(C, f.id, g.id, t.id) + featurePayback(C, f.id, g.id, t.id) - f.loc,
           }))
           .filter((f) => f.gain > 0)
           .sort((a, b) => b.gain - a.gain)
@@ -99,7 +99,7 @@ describe("apps against contracts, per LOC of work", () => {
         expect(r.labelled).toBeGreaterThan(r.plain);
         expect(r.labelled).toBeGreaterThan(0.95);
         // …and a well-designed app clearly beats it, without making contracts pointless.
-        // Features pay back their code (FEATURE_PAYBACK), so a full large app on a trend
+        // Features that aren't a Bad fit pay back their code (FEATURE_PAYBACK), so a full large app on a trend
         // tops out near 10x.
         expect(r.best).toBeGreaterThan(2.5);
         expect(r.best).toBeLessThan(12);

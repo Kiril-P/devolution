@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   MODELS,
   FEATURE_PAYBACK,
+  featurePayback,
   FIT,
   SIZES,
   fitOf,
@@ -261,7 +262,8 @@ export function AppWizard(props: {
             <p className="muted wiz__hint">
               {spec.features.length}/{slots} slots. Each feature adds code and bugs, and earns back
               more than the code it costs: +{Math.round(FEATURE_PAYBACK * 100)}% revenue for every
-              +100% code. A feature that fits the genre adds sales on top.{" "}
+              +100% code, unless it's a Bad fit (then its code earns nothing). A feature that fits
+              the genre adds sales on top.{" "}
               {genreKnown
                 ? "The fit % is the extra sales in this genre."
                 : "Publish this genre once (or research it) to see how well features fit."}
@@ -272,6 +274,10 @@ export function AppWizard(props: {
                 const on = spec.features.includes(f.id);
                 const fit = fitOf(c, f.id, spec.genre, spec.topic) ?? "neutral";
                 const must = missing.some((m) => m.id === f.id);
+                // The code's payback gives a Bad fit away, so it shows only once fits are known.
+                const payback = genreKnown
+                  ? `+${pct(featurePayback(c, f.id, spec.genre, spec.topic))}`
+                  : `up to +${pct(FEATURE_PAYBACK * f.loc)}`;
                 return (
                   <button
                     key={f.id}
@@ -282,7 +288,7 @@ export function AppWizard(props: {
                     {...tip(
                       f.name,
                       f.description || undefined,
-                      `+${Math.round(f.loc * 100)}% code, +${f.bugs} bugs, +${pct(FEATURE_PAYBACK * f.loc)} revenue.`,
+                      `+${Math.round(f.loc * 100)}% code, +${f.bugs} bugs, ${payback} revenue.`,
                     )}
                   >
                     <span className="choice__name">{f.name}</span>
@@ -292,7 +298,7 @@ export function AppWizard(props: {
                     {!note && (
                       <span className="muted">
                         +{Math.round(f.loc * 100)}% code ·{" "}
-                        <span className="money">+{pct(FEATURE_PAYBACK * f.loc)} revenue</span>
+                        <span className="money">{payback} revenue</span>
                       </span>
                     )}
                     {must && !note && <span className="bad">must-have</span>}
@@ -402,7 +408,7 @@ export function AppWizard(props: {
               </dd>
             </>
           )}
-          {q.code > 1 && (
+          {q.code > 1 && genreKnown && (
             <>
               <dt>Features</dt>
               <dd className="money" title="Revenue the features' code adds, before fit">

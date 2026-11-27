@@ -265,8 +265,14 @@ def feature_loc(c: dict, spec: dict) -> float:
 
 
 def code_value(c: dict, spec: dict) -> float:
-    """Lifetime multiplier from the features' code (apps.ts `codeValue`)."""
-    return 1 + FEATURE_PAYBACK * feature_loc(c, spec)
+    """Lifetime multiplier from the features' code (apps.ts `codeValue`): a Bad-fit
+    feature's code earns nothing."""
+    total = 0.0
+    for fid in spec["features"]:
+        f = _find(c["features"], fid)
+        if f and feature_fit(c, fid, spec["genre"], spec["topic"]) != FIT["bad"]:
+            total += FEATURE_PAYBACK * f["loc"]
+    return 1 + total
 
 
 # ---------------------------------------------------------------- market (market.ts, apps.ts)

@@ -56,8 +56,8 @@ export function appLoc(c: Content, save: Save, spec: AppSpec, day = save.day): n
 
 /**
  * What a line of feature code earns, as a multiple of a line of the base app. Above 1, so
- * every feature pays back more than the code it adds even when it doesn't fit the genre;
- * fit (`FIT`) comes on top. Mirrored in saves.py.
+ * a Neutral, Good or Great feature pays back more than the code it adds, with fit (`FIT`)
+ * on top. A Bad-fit feature's code earns nothing. Mirrored in saves.py.
  */
 export const FEATURE_PAYBACK = 1.25;
 
@@ -65,9 +65,16 @@ export const FEATURE_PAYBACK = 1.25;
 export const featureLoc = (c: Content, features: string[]) =>
   features.reduce((s, id) => s + (c.features.find((f) => f.id === id)?.loc ?? 0), 0);
 
+/** The share of revenue one feature's code adds to this genre and topic: 0 for a Bad fit. */
+export function featurePayback(c: Content, featureId: string, genre: string, topic: string) {
+  const fit = fitOf(c, featureId, genre, topic);
+  if (!fit || fit === "bad") return 0;
+  return FEATURE_PAYBACK * (c.features.find((f) => f.id === featureId)?.loc ?? 0);
+}
+
 /** Lifetime revenue from the code itself: 1 for the base app, plus what the features add. */
-export const codeValue = (c: Content, features: string[]) =>
-  1 + FEATURE_PAYBACK * featureLoc(c, features);
+export const codeValue = (c: Content, spec: Pick<AppSpec, "features" | "genre" | "topic">) =>
+  1 + spec.features.reduce((s, id) => s + featurePayback(c, id, spec.genre, spec.topic), 0);
 
 /** Bugs before the team and DevOps multipliers, as a [low, high] range. */
 export function rawBugRange(c: Content, spec: AppSpec): [number, number] {
@@ -241,7 +248,7 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
     studio;
   const review = reviewOf(c, appeal, openBugs);
   const sz = b.apps[spec.size];
-  const code = codeValue(c, spec.features);
+  const code = codeValue(c, spec);
   const lifetime =
     baseLoc(c, spec.size, day) *
     code *

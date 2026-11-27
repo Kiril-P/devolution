@@ -262,6 +262,9 @@ def test_feature_code_pays_back():
     assert sv.feature_loc(C, spec) == loc
     assert sv.code_value(C, spec) == pytest.approx(1 + sv.FEATURE_PAYBACK * loc)
     assert sv.FEATURE_PAYBACK > 1
+    bad = {**SPEC, "genre": "video-game", "features": ["export-pdf"]}
+    assert sv.feature_fit(C, "export-pdf", "video-game", SPEC["topic"]) == sv.FIT["bad"]
+    assert sv.code_value(C, bad) == 1
 
 
 def test_feature_and_model_fit():

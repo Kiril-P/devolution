@@ -250,7 +250,7 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 
 ### 6.5 Features
 
-Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +12%, Good +6%, Neutral 0, Bad −8% (`FIT` in `apps.ts`). Feature score = `1 + Σ fit`. Once the genre's fits are known, the wizard shows each feature as "Great +12%", "Good +6%", "Neutral fit" or "Bad −8%" next to the code it adds and the revenue that code earns back. A feature's code earns `FEATURE_PAYBACK` = 1.25× what a line of the base app earns (`codeValue` in `apps.ts`, mirrored in `saves.py`), so every feature but a Bad one raises the app's money, and fit comes on top.
+Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +12%, Good +6%, Neutral 0, Bad −8% (`FIT` in `apps.ts`). Feature score = `1 + Σ fit`. Once the genre's fits are known, the wizard shows each feature as "Great +12%", "Good +6%", "Neutral fit" or "Bad −8%" next to the code it adds and the revenue that code earns back. A feature's code earns `FEATURE_PAYBACK` = 1.25× what a line of the base app earns (`codeValue` in `apps.ts`, mirrored in `saves.py`), so every Neutral, Good or Great feature raises the app's money, and fit comes on top. A Bad-fit feature's code earns nothing.
 
 | Feature | Unlocks | LOC + | Bugs + | Great for | Bad for |
 |---|---|---:|---:|---|---|
@@ -315,12 +315,12 @@ review = clamp(1, 10, 5 + 4 × log2(appeal) − 0.4 × open_bugs)      # appeal 
 lifetime_revenue = base_LOC(size, year) × code_value × rate(year) × ROI[size]
                  × appeal × reach
 
-code_value = 1 + 1.25 × Σ feature_LOC%                                 # +6% code → +7.5% revenue
+code_value = 1 + 1.25 × Σ feature_LOC% (features that aren't a Bad fit) # +6% code → +7.5% revenue
 ```
 
 `competition_share` (§8.2) is applied as the money comes in, month by month, and to the paid launch week; the publish screen shows today's value next to the lifetime estimate. A platform that retires (Windows Phone) takes its share of the launch reach with it, and an app built only for retired platforms can't launch.
 
-Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when their reach beats their cost. Feature LOC pays through `code_value` (each feature line earns 1.25× a base line), and fit adds or takes appeal on top.
+Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when their reach beats their cost. Feature LOC pays through `code_value` (each feature line earns 1.25× a base line, a Bad fit's nothing), and fit adds or takes appeal on top.
 
 **Revenue over time.** Income per in-game day = `lifetime_revenue × shape(model, t / lifespan) × fluctuation(month)`:
 
@@ -569,7 +569,7 @@ Still open: the Tech Campus (150 people) is full from about 2008 until Orbital H
 
 ## Features pay for their code (2026-11-27)
 
-Playtest: "In the features section when building an app you are paying more lines of code for no benefit." A feature's code raised the app's LOC but not its lifetime revenue, so a neutral-fit feature (+3-18% code, +0-2 bugs) only made the app slower to build, and even a Great one (+12% sales) barely beat a +15% code feature. Now each feature's code earns 1.25× what a line of the base app earns (`FEATURE_PAYBACK` in `apps.ts` and `saves.py`, `code_value` above), so every feature but a Bad one raises the app's money, and fit comes on top. The wizard shows "+N% code · +M% revenue" on each feature and a Features row in the summary. No catalog data changed, so there is no migration.
+Playtest: "In the features section when building an app you are paying more lines of code for no benefit." A feature's code raised the app's LOC but not its lifetime revenue, so a neutral-fit feature (+3-18% code, +0-2 bugs) only made the app slower to build, and even a Great one (+12% sales) barely beat a +15% code feature. Now each feature's code earns 1.25× what a line of the base app earns (`FEATURE_PAYBACK` in `apps.ts` and `saves.py`, `code_value` above), so every feature but a Bad one raises the app's money, and fit comes on top. A Bad-fit feature's code earns nothing (review, 2026-11-27: otherwise an 18% Bad feature still netted +12.7%), so the fit stays a real choice. The wizard shows "+N% code · +M% revenue" on each feature and a Features row in the summary. No catalog data changed, so there is no migration.
 
 `appsVsContracts.test.ts`, median app revenue per LOC against a same-tier contract (plain apps don't change):
 

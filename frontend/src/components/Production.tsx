@@ -71,6 +71,7 @@ export function Production({ content: c, save }: { content: Content; save: Save 
               <th scope="col">Bugs</th>
               <th scope="col">Salary/mo</th>
               <th scope="col">Code worth/mo</th>
+              <th scope="col">Net/mo</th>
             </tr>
           </thead>
           <tbody>
@@ -91,6 +92,10 @@ export function Production({ content: c, save }: { content: Content; save: Save 
                 <td>{formatMoney(r.salaryPerMonth)}</td>
                 <td className={r.valuePerMonth < r.salaryPerMonth ? "prod__bad" : undefined}>
                   {formatMoney(r.valuePerMonth)}
+                </td>
+                <td className={r.netPerMonth < 0 ? "prod__bad" : "prod__good"}>
+                  {r.netPerMonth >= 0 ? "+" : ""}
+                  {formatMoney(r.netPerMonth)}
                 </td>
               </tr>
             ))}

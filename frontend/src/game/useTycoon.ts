@@ -179,7 +179,10 @@ export function useTycoon(api: TycoonApi): Tycoon {
       setAttempt((n) => n + 1);
     },
     reset: () => {
+      // Stop saving first, so the reload's pagehide can't write the old game back.
       api.reset();
+      ref.current = null;
+      dirty.current = false;
       window.location.reload();
     },
   };

@@ -37,27 +37,60 @@ export const LOCAL_KEY = "devolution.v3.save";
 export class LocalTycoonApi implements TycoonApi {
   readonly kind = "local";
   readonly persistEvery = 2000;
+  /** Another tab wrote the save since this one last did: this tab's copy is stale. */
+  private newer: string | null = null;
+  private closed = false;
 
-  constructor(private readonly content: Content = DEFAULT_CONTENT) {}
+  constructor(private readonly content: Content = DEFAULT_CONTENT) {
+    // Fires only in the other tabs of this browser.
+    if (typeof window !== "undefined")
+      window.addEventListener("storage", (e) => {
+        if (e.key === LOCAL_KEY && e.newValue) this.newer = e.newValue;
+      });
+  }
 
   async loadContent() {
     return { content: this.content, offline: false };
   }
 
   async load(content: Content) {
+    this.newer = null;
     return readSave(LOCAL_KEY, content) ?? newGame(crypto.randomUUID(), randomSeed(), content);
   }
 
   async persist(save: Save): Promise<PersistResult> {
+    if (this.closed) return { ok: true };
+    const newer = this.takeNewer();
+    if (newer)
+      return {
+        ok: false,
+        reason: "stale",
+        save: newer,
+        message: "This game was played in another tab. Loaded the newer save.",
+      };
     writeSave(LOCAL_KEY, save);
     return { ok: true };
   }
 
   persistNow(save: Save) {
+    // A stale tab must not overwrite the other tab's progress on its way out.
+    if (this.closed || this.newer) return;
     writeSave(LOCAL_KEY, save);
   }
 
+  private takeNewer(): Save | null {
+    const raw = this.newer;
+    this.newer = null;
+    if (!raw) return null;
+    try {
+      return normalizeSave(JSON.parse(raw), this.content);
+    } catch {
+      return null;
+    }
+  }
+
   reset() {
+    this.closed = true;
     try {
       localStorage.removeItem(LOCAL_KEY);
     } catch {

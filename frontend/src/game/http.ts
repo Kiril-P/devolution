@@ -1,5 +1,5 @@
 import type { AppConfig } from "../config";
-import { normalizeSave, readSave, writeSave, type PersistResult, type TycoonApi } from "./api";
+import { normalizeSave, type PersistResult, type TycoonApi } from "./api";
 import { DEFAULT_CONTENT } from "./content";
 import type { Content, Save } from "./model";
 
@@ -28,6 +28,10 @@ export class HttpTycoonApi implements TycoonApi {
   readonly persistEvery = 10_000;
   private revision = 0;
   private content: Content = DEFAULT_CONTENT;
+  /** Set by reset(): nothing is written any more, so a reload can't bring the game back. */
+  private closed = false;
+  /** The last saves this tab sent (regular and on hiding), to recognise its own 409s. */
+  private sent: Save[] = [];
 
   constructor(
     private readonly config: Pick<AppConfig, "progressionUrl" | "catalogUrl">,
@@ -56,7 +60,7 @@ export class HttpTycoonApi implements TycoonApi {
     if (id) {
       try {
         const server = this.accept(await this.request(`${this.config.progressionUrl}/saves/${id}`));
-        return await this.newerBackup(server);
+        return await this.unsentBackup(server);
       } catch (e) {
         if (!(e instanceof HttpError && e.status === 404)) throw e;
       }
@@ -69,20 +73,25 @@ export class HttpTycoonApi implements TycoonApi {
 
   /**
    * The last save before the page closed may never have reached the server (a closing
-   * page's request can be dropped). If this browser's backup of the same game is
-   * further along, offer it to the server; keep it if the server accepts it.
+   * page's request can be dropped). The backup records the revision it was built on: if
+   * that is still the server's revision and the backup differs, it holds unsent play
+   * (even with the calendar paused), so send it on that same revision. If another tab
+   * saved since, the server's revision moved on and the backup is stale.
    */
-  private async newerBackup(server: Save): Promise<Save> {
-    const backup = readSave(BACKUP_KEY, this.content);
-    if (!backup || backup.id !== server.id || backup.day <= server.day) return server;
-    const r = await this.persist(backup);
-    return r.ok ? backup : r.reason === "offline" ? server : r.save;
+  private async unsentBackup(server: Save): Promise<Save> {
+    const backup = readBackup(this.content);
+    if (!backup || backup.save.id !== server.id || backup.revision !== this.revision) return server;
+    if (JSON.stringify(backup.save) === JSON.stringify(server)) return server;
+    const r = await this.persist(backup.save);
+    // Offline: keep playing from the backup; it goes to the server with the next save.
+    return r.ok || r.reason === "offline" ? backup.save : r.save;
   }
 
   async persist(save: Save): Promise<PersistResult> {
-    writeSave(BACKUP_KEY, save);
+    if (this.closed) return { ok: true };
+    writeBackup(this.revision, save);
     try {
-      // Started from the local backup while the server was down: learn the revision first.
+      // No revision known (a backup from an older build): learn it first.
       if (this.revision === 0) await this.learnRevision(save.id);
       return await this.put(save, true);
     } catch {
@@ -95,7 +104,7 @@ export class HttpTycoonApi implements TycoonApi {
   }
 
   private async put(save: Save, retry: boolean): Promise<PersistResult> {
-    this.lastSent = save;
+    this.remember(save);
     try {
       const res = await this.request(`${this.config.progressionUrl}/saves/${save.id}`, {
         method: "PUT",
@@ -128,8 +137,9 @@ export class HttpTycoonApi implements TycoonApi {
     }
   }
 
-  private lastSent: Save | null = null;
-  private sentEarlier: Save[] = [];
+  private remember(save: Save) {
+    this.sent = [...this.sent.slice(-7), save];
+  }
 
   /** Whether `stored` is one of the saves this tab sent (compared on what always changes). */
   private sentBefore(stored: Save): boolean {
@@ -137,8 +147,9 @@ export class HttpTycoonApi implements TycoonApi {
       a.day === stored.day &&
       a.serial === stored.serial &&
       a.cash === stored.cash &&
-      a.xp === stored.xp;
-    return [this.lastSent, ...this.sentEarlier].some((s) => s !== null && same(s));
+      a.xp === stored.xp &&
+      a.bank === stored.bank;
+    return this.sent.some(same);
   }
 
   private async learnRevision(id: string) {
@@ -147,8 +158,9 @@ export class HttpTycoonApi implements TycoonApi {
   }
 
   persistNow(save: Save) {
-    writeSave(BACKUP_KEY, save);
-    this.sentEarlier = [...this.sentEarlier.slice(-4), save];
+    if (this.closed) return;
+    writeBackup(this.revision, save);
+    this.remember(save);
     const body = JSON.stringify({ revision: this.revision, save });
     try {
       void this.fetcher(`${this.config.progressionUrl}/saves/${save.id}`, {
@@ -165,6 +177,7 @@ export class HttpTycoonApi implements TycoonApi {
   }
 
   reset() {
+    this.closed = true;
     for (const k of [ID_KEY, BACKUP_KEY])
       try {
         localStorage.removeItem(k);
@@ -173,9 +186,15 @@ export class HttpTycoonApi implements TycoonApi {
       }
   }
 
-  /** The local backup, if the server is unreachable at start-up. */
+  /**
+   * The local backup, if the server is unreachable at start-up. Later saves go out on the
+   * revision the backup was built on, so the server can tell if another tab saved since.
+   */
   backup(content: Content): Save | null {
-    return readSave(BACKUP_KEY, content);
+    const b = readBackup(content);
+    if (!b) return null;
+    this.revision = b.revision;
+    return b.save;
   }
 
   private accept(body: Record<string, unknown>): Save {
@@ -207,6 +226,21 @@ export class HttpTycoonApi implements TycoonApi {
     } finally {
       clearTimeout(timer);
     }
+  }
+}
+
+/** The backup: the latest save and the server revision it builds on. */
+function writeBackup(revision: number, save: Save) {
+  store(BACKUP_KEY, JSON.stringify({ revision, save }));
+}
+
+function readBackup(content: Content): { revision: number; save: Save } | null {
+  try {
+    const raw = JSON.parse(read(BACKUP_KEY) ?? "null") as { revision?: unknown; save?: unknown };
+    const save = normalizeSave(raw?.save, content);
+    return save && typeof raw.revision === "number" ? { revision: raw.revision, save } : null;
+  } catch {
+    return null;
   }
 }
 

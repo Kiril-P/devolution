@@ -136,7 +136,7 @@ describe("HttpTycoonApi saving", () => {
     const server = newGame("g1", 5, C);
     const backup = { ...server, day: 40, cash: 3000 };
     localStorage.setItem("devolution.v3.gameId", "g1");
-    localStorage.setItem("devolution.v3.backup", JSON.stringify(backup));
+    localStorage.setItem("devolution.v3.backup", JSON.stringify({ revision: 1, save: backup }));
     const fetcher = vi.fn(async (_url: string, init: RequestInit = {}) =>
       init.method === "PUT"
         ? json(200, { id: "g1", revision: 2 })
@@ -144,6 +144,96 @@ describe("HttpTycoonApi saving", () => {
     );
     const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
     expect((await api.load(C)).day).toBe(40);
+  });
+
+  it("sends a backup made while paused (same day, one more hire)", async () => {
+    const server = newGame("g1", 5, C);
+    const backup = { ...server, paused: true, staff: { intern: 1 } };
+    localStorage.setItem("devolution.v3.gameId", "g1");
+    localStorage.setItem("devolution.v3.backup", JSON.stringify({ revision: 1, save: backup }));
+    const puts: number[] = [];
+    const fetcher = vi.fn(async (_url: string, init: RequestInit = {}) => {
+      if (init.method !== "PUT") return json(200, { id: "g1", revision: 1, save: server });
+      puts.push(JSON.parse(String(init.body)).revision);
+      return json(200, { id: "g1", revision: 2 });
+    });
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    expect((await api.load(C)).staff).toEqual({ intern: 1 });
+    expect(puts).toEqual([1]);
+  });
+
+  it("keeps an unsent backup when the server can't be reached to take it", async () => {
+    const server = newGame("g1", 5, C);
+    const backup = { ...server, day: 9 };
+    localStorage.setItem("devolution.v3.gameId", "g1");
+    localStorage.setItem("devolution.v3.backup", JSON.stringify({ revision: 1, save: backup }));
+    const fetcher = vi.fn(async (_url: string, init: RequestInit = {}) => {
+      if (init.method === "PUT") throw new TypeError("network");
+      return json(200, { id: "g1", revision: 1, save: server });
+    });
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    expect((await api.load(C)).day).toBe(9);
+  });
+
+  it("drops a backup built on an older revision (another tab saved since)", async () => {
+    const server = { ...newGame("g1", 5, C), day: 20 };
+    const backup = { ...server, day: 30 };
+    localStorage.setItem("devolution.v3.gameId", "g1");
+    localStorage.setItem("devolution.v3.backup", JSON.stringify({ revision: 7, save: backup }));
+    const fetcher = vi.fn(async () => json(200, { id: "g1", revision: 8, save: server }));
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    expect((await api.load(C)).day).toBe(20);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends work from an offline start on the backup's own revision", async () => {
+    const save = newGame("g1", 5, C);
+    localStorage.setItem("devolution.v3.backup", JSON.stringify({ revision: 7, save }));
+    const puts: number[] = [];
+    const fetcher = vi.fn(async (_url: string, init: RequestInit = {}) => {
+      puts.push(JSON.parse(String(init.body)).revision);
+      return json(409, { error: "stale_revision", message: "x", revision: 8, save });
+    });
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    api.backup(C);
+    const r = await api.persist({ ...save, day: 3 });
+    expect(puts).toEqual([7]);
+    expect(r).toMatchObject({ ok: false, reason: "stale" });
+  });
+
+  it("treats a regular save that timed out but landed as its own, not another tab's", async () => {
+    const start = newGame("g1", 5, C);
+    let stored = { revision: 1, save: start as unknown };
+    let drop = true;
+    const fetcher = vi.fn(async (_url: string, init: RequestInit = {}) => {
+      if (init.method === "POST") return json(201, { id: "g1", ...stored });
+      const body = JSON.parse(String(init.body ?? "{}"));
+      if (body.revision !== stored.revision)
+        return json(409, { error: "stale_revision", message: "x", ...stored });
+      stored = { revision: stored.revision + 1, save: body.save };
+      if (drop) {
+        drop = false;
+        throw new TypeError("timed out after the server stored it");
+      }
+      return json(200, { id: "g1", revision: stored.revision });
+    });
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    await api.load(C);
+    expect(await api.persist({ ...start, day: 2 })).toMatchObject({ reason: "offline" });
+    expect(await api.persist({ ...start, day: 4 })).toEqual({ ok: true });
+    expect(stored.revision).toBe(3);
+  });
+
+  it("writes nothing after reset, so a reload starts a new game", async () => {
+    const save = newGame("g1", 5, C);
+    const fetcher = vi.fn(async () => json(201, { id: "g1", revision: 1, save }));
+    const api = new HttpTycoonApi(config, fetcher as unknown as typeof fetch);
+    await api.load(C);
+    api.reset();
+    api.persistNow({ ...save, day: 3 });
+    expect(await api.persist({ ...save, day: 4 })).toEqual({ ok: true });
+    expect(localStorage.getItem("devolution.v3.backup")).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -155,6 +245,31 @@ describe("LocalTycoonApi", () => {
     await api.persist({ ...s, cash: 7 });
     expect((await api.load(C)).cash).toBe(7);
     api.reset();
+    expect(localStorage.getItem(LOCAL_KEY)).toBeNull();
+  });
+
+  it("doesn't overwrite a save another tab wrote, and loads it instead", async () => {
+    const api = new LocalTycoonApi(C);
+    const s = await api.load(C);
+    const other = { ...s, cash: 4242 };
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(other));
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: LOCAL_KEY, newValue: JSON.stringify(other) }),
+    );
+    api.persistNow({ ...s, cash: 1 });
+    const r = await api.persist({ ...s, cash: 1 });
+    expect(r).toMatchObject({ ok: false, reason: "stale" });
+    if (!r.ok && r.reason === "stale") expect(r.save.cash).toBe(4242);
+    expect(JSON.parse(localStorage.getItem(LOCAL_KEY)!).cash).toBe(4242);
+    expect(await api.persist({ ...other, cash: 5 })).toEqual({ ok: true });
+  });
+
+  it("writes nothing after reset", async () => {
+    const api = new LocalTycoonApi(C);
+    const s = await api.load(C);
+    api.reset();
+    api.persistNow(s);
+    await api.persist(s);
     expect(localStorage.getItem(LOCAL_KEY)).toBeNull();
   });
 

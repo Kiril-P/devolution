@@ -1,5 +1,7 @@
 # Game Design Document: Devolution
 
+> **Superseded (2026-11-26):** the game is now the studio tycoon in `docs/game-design-v3.md` (spec revision 3, ADR-9). This file describes the Release 1 clicker loop and is kept for history.
+
 **Working Title:** _Devolution_
 **Genre:** Incremental / Idle Management
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Smoke test against the deployed services (#18, GA §5 credited extra).
-# CD runs it after the health gate: create a game, write code, read it back, and check
-# catalog serves its definitions. Any failure exits non-zero and fails the run.
+# CD runs it after the health gate: create a save, store it again (which runs the save
+# validator), read it back, and check catalog serves its definitions. Any failure exits
+# non-zero and fails the run.
 #
 #   PROGRESSION_URL=https://… CATALOG_URL=https://… infrastructure/smoke/smoke-test.sh
 #
 # It works against docker compose too (http://localhost:8001 and :8002). Each run leaves
-# one small game row behind; that is the price of testing the real write path.
+# one small save row behind; that is the price of testing the real write path.
 set -euo pipefail
 
 : "${PROGRESSION_URL:?Set PROGRESSION_URL}"
@@ -62,14 +63,17 @@ content=$(call GET "$CATALOG_URL/content" 200)
 check "$content" 'isinstance(d["balance"], dict) and len(d["roles"]) > 0 and len(d["contracts"]) > 0' \
   "catalog serves the v3 content: balance, roles and contracts"
 
-created=$(call POST "$PROGRESSION_URL/games" 201)
-check "$created" 'd["stage"] == 1 and d["loc"] == 0 and isinstance(d["id"], str)' "new game starts at stage 1 with 0 LoC"
-game_id=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["id"])' "$created")
+created=$(call POST "$PROGRESSION_URL/saves" 201)
+check "$created" 'd["revision"] == 1 and d["save"]["id"] == d["id"] and d["save"]["day"] == 0' \
+  "a new save starts on day 0 at revision 1"
+save_id=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["id"])' "$created")
 
-coded=$(call POST "$PROGRESSION_URL/games/$game_id/code" 200 '{"clicks": 5}')
-check "$coded" 'd["loc"] >= 5 and d["cash"] > 0' "5 clicks wrote at least 5 LoC and billed cash"
+# Storing the same save again is always a legal move: it runs the validator end to end.
+put_body=$(python3 -c 'import json, sys; d = json.loads(sys.argv[1]); print(json.dumps({"revision": 1, "save": d["save"]}))' "$created")
+stored=$(call PUT "$PROGRESSION_URL/saves/$save_id" 200 "$put_body")
+check "$stored" 'd["revision"] == 2' "the validator accepts an unchanged save"
 
-state=$(call GET "$PROGRESSION_URL/games/$game_id" 200)
-check "$state" 'd["total_loc_earned"] >= 5 and d["stage"] == 1' "the game reads back with its code"
+state=$(call GET "$PROGRESSION_URL/saves/$save_id" 200)
+check "$state" 'd["revision"] == 2 and d["save"]["id"] == d["id"]' "the save reads back at revision 2"
 
-echo "Smoke test passed (game $game_id)."
+echo "Smoke test passed (save $save_id)."

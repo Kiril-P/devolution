@@ -14,7 +14,15 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-ID_PATTERN = re.compile(r"^[a-z0-9-]{2,40}$")
+ID_PATTERN = re.compile(r"[a-z0-9-]{2,40}")  # always with fullmatch: "$" would allow "ab\n"
+# The browser looks ids up in plain JS objects (`save.staff[id]`, `synergy[id]`), where
+# these names are inherited functions, not data. Only `constructor` and `prototype` fit
+# the pattern today; the rest are listed so a looser pattern can't let them in.
+RESERVED_IDS = frozenset({
+    "constructor", "prototype", "__proto__", "__defineGetter__", "__defineSetter__",
+    "__lookupGetter__", "__lookupSetter__", "hasOwnProperty", "isPrototypeOf",
+    "propertyIsEnumerable", "toLocaleString", "toString", "valueOf",
+})  # fmt: skip
 INT_MAX = 2_147_483_647  # SQL Server INT
 BALANCE_ID = "default"
 # Item JSON is NVARCHAR(MAX), but nothing legitimate comes near this.
@@ -45,6 +53,23 @@ EFFECTS = (
     "lifespan_mult", "autofix_unlock", "autofix_mult", "slot_add", "platform_loc",
 )  # fmt: skip
 CHALLENGE_KINDS = ("fix", "safe", "output")
+MONTH_KEYS = frozenset(str(month) for month in range(1, 13))
+
+# Ids the game code uses by name, so deleting them breaks every game: tycoon.ts
+# `checkAchievements` and progression's saves.py `ACHIEVEMENT_GATES` award these
+# achievements, rules.ts/apps.ts read `zero-bugs` and `killer-app`, rules.ts
+# `autofixSeconds` counts `qa-tester`s and `the-last-commit` needs a `singularity`.
+ENGINE_IDS = {
+    "achievement": frozenset({
+        "hello-world", "shipped-it", "killer-app", "recurring-revenue", "ad-empire",
+        "zero-bugs", "bug-hunter", "giant-slayer", "survived-crash", "the-last-commit",
+    }),
+    "role": frozenset({"qa-tester", "singularity"}),
+}  # fmt: skip
+
+# The engine loops once per bug (tycoon.ts `spawnedBugs`, and the autofix loop calls it
+# for every fix), so bug counts need a ceiling the browser can still run.
+MAX_BUGS = 200
 
 # Errors that mean "the database can't be reached right now", worth retrying. The same
 # list as progression's repo/games.py: DB-Lib connection errors (20002 connection failed,
@@ -62,7 +87,26 @@ COMMIT_FAILED = re.compile(r"Cannot commit transaction: \(?(\d+)")
 
 
 def is_valid_id(value: object) -> bool:
-    return isinstance(value, str) and bool(ID_PATTERN.match(value))
+    return (
+        isinstance(value, str) and bool(ID_PATTERN.fullmatch(value)) and value not in RESERVED_IDS
+    )
+
+
+def is_engine_id(kind: str, item_id: str) -> bool:
+    """True for a definition the game code refers to by id (it can't be deleted)."""
+    return item_id in ENGINE_IDS.get(kind, ())
+
+
+def office_numbers_problem(numbers: Iterable[int]) -> str | None:
+    """Offices must be numbered 1..n, each once: a save starts in office 1 and moves to
+    `office + 1` (rules.ts `officeOf`, `nextOffice`)."""
+    numbers = sorted(numbers)
+    if not numbers:
+        return "There must be at least one office: every game starts in office 1."
+    if numbers != list(range(1, len(numbers) + 1)):
+        listed = ", ".join(str(n) for n in numbers)
+        return f"Office numbers must run 1, 2, 3, ... with no gaps or repeats (would be {listed})."
+    return None
 
 
 def is_kind(kind: str) -> bool:
@@ -85,7 +129,22 @@ def is_transient_db_error(number: int | None, text: str = "") -> bool:
 
 def nvarchar_length(text: str) -> int:
     """Length as NVARCHAR counts it: UTF-16 code units, so one emoji counts as 2."""
-    return len(text.encode("utf-16-le")) // 2
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def is_encodable(text: str) -> bool:
+    """False for a string with an unpaired surrogate ("\\ud800" in JSON): valid JSON,
+    but not text that SQL Server, or a UTF-8 response, can hold."""
+    try:
+        text.encode("utf-16-le")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _printable(text: str) -> str:
+    """`text` for an error message, with unpaired surrogates escaped."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def admin_key_ok(provided: str | None, expected: str) -> bool:
@@ -108,7 +167,10 @@ def _is_number(value: object) -> bool:
     # bool is an int in Python, but `true` is not a number in JSON.
     if isinstance(value, bool) or not isinstance(value, int | float):
         return False
-    return math.isfinite(value)
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an int too big for a float: the browser would read Infinity
+        return False
 
 
 def _fmt(value: float) -> str:
@@ -145,7 +207,9 @@ def integer(lo: int | None = None, hi: int | None = INT_MAX) -> Check:
     what = f"a whole number {rule}".strip()
 
     def check(value: Any, path: str) -> str | None:
-        ok = _is_number(value) and float(value).is_integer()
+        # A JSON integer only: 2.0 would be stored as 2.0 and break code that uses the
+        # value as an index or a count (progression slices with `slots`).
+        ok = isinstance(value, int) and not isinstance(value, bool)
         ok = ok and (lo is None or value >= lo) and (hi is None or value <= hi)
         return None if ok else f"{path} must be {what}."
 
@@ -170,6 +234,8 @@ def boolean(value: Any, path: str) -> str | None:
 
 def text(lo: int = 0, hi: int = 300) -> Check:
     def check(value: Any, path: str) -> str | None:
+        if isinstance(value, str) and not is_encodable(value):
+            return f"{path} has an unpaired UTF-16 surrogate, which is not valid text."
         if not isinstance(value, str) or not lo <= nvarchar_length(value) <= hi:
             return f"{path} must be a string of {lo}-{hi} characters."
         return None
@@ -178,7 +244,11 @@ def text(lo: int = 0, hi: int = 300) -> Check:
 
 
 def ident(value: Any, path: str) -> str | None:
-    return None if is_valid_id(value) else f"{path} must match ^[a-z0-9-]{{2,40}}$."
+    if is_valid_id(value):
+        return None
+    if isinstance(value, str) and value in RESERVED_IDS:
+        return f"{path} can't be {value!r}: every JavaScript object already has it."
+    return f"{path} must match ^[a-z0-9-]{{2,40}}$."
 
 
 def one_of(*options: str) -> Check:
@@ -229,8 +299,8 @@ def num_map(value_check: Check, key_check: Check = ident) -> Check:
 
 
 def month_key(value: Any, path: str) -> str | None:
-    ok = isinstance(value, str) and value.isdigit() and str(int(value)) == value
-    return None if ok and 1 <= int(value) <= 12 else f"{path} must be a month, 1-12."
+    # A plain set lookup: str.isdigit() is true for "²", which int() then can't read.
+    return None if value in MONTH_KEYS else f"{path} must be a month, 1-12."
 
 
 def pair(inner: Check) -> Check:
@@ -307,7 +377,7 @@ def obj(spec: dict[str, Check]) -> Check:
                 return problem
         extra = sorted(set(value) - set(spec))
         if extra:
-            return f"{prefix}{extra[0]} is not a known field."
+            return f"{prefix}{_printable(extra[0])} is not a known field."
         return None
 
     return check
@@ -327,7 +397,7 @@ SEASONAL = num_map(num(-1, 10, open_lo=True), month_key)
 BALANCE = obj({
     "start_cash": num(0),
     "start_year": integer(1900, 2200),
-    "seconds_per_day": positive(),
+    "seconds_per_day": num(0.1, 60),  # advance() steps 0.5 game days at a time
     "days_per_month": integer(1, 365),
     "click_loc": positive(),
     "assumed_clicks": positive(),
@@ -348,7 +418,7 @@ BALANCE = obj({
     "bug_lifespan": share(),
     "quiz_seconds": positive(),
     "quiz_lock_seconds": num(0),
-    "autofix_floor": num(0),
+    "autofix_floor": num(0.1, 3600),  # seconds per automatic fix: caps that loop
     "qa_tester_speedup": share(),
     "devops_bug_floor": share(),
     "app_loc_growth": positive(),
@@ -374,16 +444,16 @@ BALANCE = obj({
         "target_seconds": positive(),
         "floor_loc": num(0),
         "premium": positive(),
-        "bugs": pair(integer(0)),
+        "bugs": pair(integer(0, MAX_BUGS)),
         "xp": num(0),
         "level": integer(1),
     }),
     "apps": per_tier({
         "loc": positive(),
-        "slots": integer(1),
-        "bugs": pair(integer(0)),
-        "platform_bugs": num(0),
-        "lifespan_months": pair(positive()),
+        "slots": integer(1, 50),
+        "bugs": pair(integer(0, MAX_BUGS)),
+        "platform_bugs": num(0, 20),
+        "lifespan_months": pair(num(0.1, 1200)),
         "roi": positive(),
         "level": integer(1),
         "xp": num(0),
@@ -399,7 +469,7 @@ ROLE = obj(
         "hire": num(0),
         "salary": num(0),
         "lps": num(0),
-        "bug_rate": num(0),
+        "bug_rate": num(0, 10),
         "fix_seconds": nullable(positive()),
         "year": year(),
         "level": integer(1),
@@ -437,7 +507,7 @@ UPGRADE = obj(
         "role_count": nullable(integer(1)),
         "effect": one_of(*EFFECTS),
         "target": nullable(ident),
-        "value": positive(),
+        "value": num(0, 100, open_lo=True),
         "prop": nullable(text(1, 80)),
     }
 )
@@ -481,7 +551,7 @@ FEATURE = obj(
     {
         **UNLOCKABLE,
         "loc": num(0),
-        "bugs": num(0),
+        "bugs": num(0, 20),
         "great": id_list,
         "good": good_list,
         "bad": id_list,
@@ -575,6 +645,9 @@ def _rule_problem(kind: str, d: dict[str, Any]) -> str | None:
             return "target is only allowed with effect role_mult."
         if d["category"] == "training" and d["role_count"] is None:
             return "role_count is required for category training."
+        # Bug multipliers stack, so one above 1 per upgrade grows bug counts without end.
+        if d["effect"] == "bug_mult" and d["value"] > 1:
+            return "value must be <= 1 for effect bug_mult (it only reduces bugs)."
     if kind in ("platform", "contract", "challenge") and d["until"] is not None:
         if d["until"] < d["year"]:
             return "until must be >= year."
@@ -604,10 +677,16 @@ def definition_problem(kind: str, item: Any, url_id: str | None = None) -> str |
     return None
 
 
+def own_order(item: dict[str, Any]) -> int | None:
+    """The item's own `order`, or None for kinds without one."""
+    order = item.get("order")
+    return order if isinstance(order, int) and not isinstance(order, bool) else None
+
+
 def display_order(item: dict[str, Any], fallback: int) -> int:
     """The item's own `order` when it has one, else `fallback` (e.g. its index × 10)."""
-    order = item.get("order")
-    return order if isinstance(order, int) and not isinstance(order, bool) else fallback
+    order = own_order(item)
+    return fallback if order is None else order
 
 
 def to_json(item: Any) -> str:

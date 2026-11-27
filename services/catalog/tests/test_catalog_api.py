@@ -1,4 +1,5 @@
 import copy
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -174,6 +175,36 @@ def test_balance_cannot_be_created_or_deleted(client):
 def test_create_rejects_invalid_definitions(client, kind, body, message):
     res = client.post(f"/definitions/{kind}", json=body, headers=ADMIN)
     assert res.status_code == 422
+    assert res.json()["error"] == "validation_error"
+    assert res.json()["message"].startswith(message)
+
+
+def post_raw(client, kind: str, text: str):
+    headers = {**ADMIN, "Content-Type": "application/json"}
+    return client.post(f"/definitions/{kind}", content=text.encode(), headers=headers)
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "message"),
+    [
+        # 2.0 is a valid JSON number but would be stored as 2.0, not 2.
+        ("role", '{"level": 2.0}', "level must be a whole number"),
+        ("achievement", '{"order": 30.0}', "order must be a whole number"),
+        # These raised inside the checks and came back as 500 `internal`.
+        ("role", '{"hire": 1' + "0" * 400 + "}", "hire must be a number >= 0."),
+        ("genre", '{"seasonal": {"\u00b2": 0.2}}', "seasonal key '²' must be a month"),
+        ("role", '{"name": "Intern \\ud800"}', "name has an unpaired UTF-16 surrogate"),
+        ("role", '{"\\ud800": 1}', "\\ud800 is not a known field."),
+        ("role", '{"id": "constructor"}', "id can't be 'constructor'"),
+        ("role", '{"id": "ab\\n"}', "id must match"),
+    ],
+)
+def test_bad_values_are_422_not_500(client, kind, text, message):
+    base = {**NEW_ROLE} if kind == "role" else {**CONTENT[LIST_KINDS[kind]][0], "id": "zz"}
+    # Splice the raw JSON over the base item, so the value is sent exactly as written.
+    body = json.dumps(base)[:-1] + ", " + text[1:]
+    res = post_raw(client, kind, body)
+    assert res.status_code == 422, res.text
     assert res.json()["error"] == "validation_error"
     assert res.json()["message"].startswith(message)
 

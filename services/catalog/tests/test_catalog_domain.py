@@ -4,19 +4,24 @@ import json
 import pytest
 
 from app.domain.catalog import (
+    ENGINE_IDS,
     INT_MAX,
     KINDS,
     LIST_KINDS,
     MAX_DATA_LENGTH,
+    RESERVED_IDS,
     admin_key_ok,
     assemble_content,
     definition_problem,
     display_order,
+    is_engine_id,
     is_kind,
     is_transient_db_error,
     is_valid_id,
     next_display_order,
     nvarchar_length,
+    office_numbers_problem,
+    own_order,
     sort_rows,
     to_json,
 )
@@ -47,9 +52,28 @@ def test_valid_ids(value):
     assert is_valid_id(value)
 
 
-@pytest.mark.parametrize("value", ["a", "a" * 41, "Junior", "jr_dev", "jr dev", "", "jr/dev", 7])
+@pytest.mark.parametrize(
+    "value",
+    ["a", "a" * 41, "Junior", "jr_dev", "jr dev", "", "jr/dev", 7, "ab\n", "\nab", None],
+)
 def test_invalid_ids(value):
     assert not is_valid_id(value)
+
+
+@pytest.mark.parametrize("value", sorted(RESERVED_IDS))
+def test_object_prototype_names_are_not_ids(value):
+    # The browser reads ids from plain JS objects, where these are inherited functions.
+    assert not is_valid_id(value)
+
+
+def test_reserved_ids_are_refused_with_a_reason():
+    for value in ("constructor", "prototype"):
+        problem = definition_problem("role", changed("role", {"id": value}))
+        assert problem == f"id can't be '{value}': every JavaScript object already has it."
+    synergy = changed("genre", {"synergy": {"constructor": 1.1}})
+    assert "synergy key 'constructor' can't be" in definition_problem("genre", synergy)
+    staff = changed("upgrade", {"effect": "role_mult", "target": "constructor"})
+    assert definition_problem("upgrade", staff).startswith("target can't be 'constructor'")
 
 
 def test_kinds():
@@ -169,7 +193,7 @@ def test_id_must_match_the_url():
         ("office", {"cost": -5}, "cost must be a number >= 0."),
         ("upgrade", {"category": "hardware"}, "category must be one of: rnd, training"),
         ("upgrade", {"effect": "tier_mult"}, "effect must be one of: click_add"),
-        ("upgrade", {"value": 0}, "value must be a number > 0."),
+        ("upgrade", {"value": 0}, "value must be a number > 0 and <= 100."),
         ("upgrade", {"target": "Intern"}, "target must match ^[a-z0-9-]{2,40}$ or null."),
         ("upgrade", {"target": "intern"}, "target is only allowed with effect role_mult."),
         ("genre", {"popularity": [1, 1, 1]}, "popularity must be a list of 6 numbers"),
@@ -218,6 +242,64 @@ def test_bad_items_say_what_is_wrong(kind, fields, message):
     assert problem is not None and problem.startswith(message), problem
 
 
+@pytest.mark.parametrize(
+    ("kind", "fields", "message"),
+    [
+        # Whole-number floats: Python would store 2.0, and progression slices with `slots`.
+        ("role", {"level": 2.0}, "level must be a whole number"),
+        ("role", {"max": 3.0}, "max must be a whole number"),
+        ("office", {"number": 1.0}, "number must be a whole number"),
+        ("office", {"slots": 2.0}, "slots must be a whole number"),
+        ("achievement", {"order": 10.0}, "order must be a whole number"),
+        ("challenge", {"answer": 1.0}, "answer must be a whole number"),
+        # Ints too big for a float: math.isfinite() raised OverflowError (a 500).
+        ("role", {"hire": 10**400}, "hire must be a number >= 0."),
+        ("role", {"level": 10**400}, "level must be a whole number"),
+        ("role", {"hire": -(10**400)}, "hire must be a number >= 0."),
+        # "²".isdigit() is True, but int("²") raised ValueError (a 500).
+        ("genre", {"seasonal": {"²": 0.2}}, "seasonal key '²' must be a month, 1-12."),
+        ("genre", {"seasonal": {"١": 0.2}}, "seasonal key '١' must be a month, 1-12."),
+        ("genre", {"seasonal": {"12 ": 0.2}}, "seasonal key '12 ' must be a month, 1-12."),
+        # Unpaired surrogates raised UnicodeEncodeError (a 500).
+        ("role", {"name": "Intern \ud800"}, "name has an unpaired UTF-16 surrogate"),
+        ("role", {"art": "\udfff"}, "art has an unpaired UTF-16 surrogate"),
+        ("challenge", {"options": ["a", "b", "\ud83d"]}, "options[2] has an unpaired"),
+        ("role", {"\ud800": 1}, "\\ud800 is not a known field."),
+        # Unhashable ids must not reach the reserved-name lookup.
+        ("role", {"id": []}, "id must match"),
+        ("role", {"id": {"a": 1}}, "id must match"),
+        ("platform", {"genres": [["web-app"]]}, "genres[0] must match"),
+        # Loop-driving and divisor values the browser has to be able to run.
+        ("role", {"bug_rate": 11}, "bug_rate must be a number between 0 and 10."),
+        ("feature", {"bugs": 21}, "bugs must be a number between 0 and 20."),
+        ("upgrade", {"value": 101}, "value must be a number > 0 and <= 100."),
+    ],
+)
+def test_bad_input_is_a_problem_not_an_exception(kind, fields, message):
+    problem = definition_problem(kind, changed(kind, fields))
+    assert problem is not None and problem.startswith(message), problem
+
+
+def test_month_keys_one_to_twelve_are_fine():
+    months = {str(m): 0.1 for m in range(1, 13)}
+    assert definition_problem("genre", changed("genre", {"seasonal": months})) is None
+
+
+def test_bug_mult_only_reduces_bugs():
+    devops = next(u for u in CONTENT["upgrades"] if u["effect"] == "bug_mult")
+    assert definition_problem("upgrade", {**devops, "value": 1}) is None
+    assert definition_problem("upgrade", {**devops, "value": 1.5}) == (
+        "value must be <= 1 for effect bug_mult (it only reduces bugs)."
+    )
+    # Other effects can go above 1.
+    clicks = next(u for u in CONTENT["upgrades"] if u["effect"] == "click_mult")
+    assert definition_problem("upgrade", {**clicks, "value": 50}) is None
+
+
+def test_nvarchar_length_counts_an_unpaired_surrogate_without_raising():
+    assert nvarchar_length("a\ud800") == 2
+
+
 def test_upgrade_cross_field_rules():
     training = find("upgrade", "train-intern-10")
     assert "target (a role id) is required" in definition_problem(
@@ -238,6 +320,20 @@ def test_upgrade_cross_field_rules():
         (["apps", "large", "lifespan_months"], [0, 6], "apps.large.lifespan_months[0] must be"),
         (["apps", "medium", "slots"], 0, "apps.medium.slots must be a whole number"),
         (["xp_power"], 0, "xp_power must be a number > 0."),
+        (["apps", "small", "slots"], 2.0, "apps.small.slots must be a whole number"),
+        (["days_per_month"], 30.0, "days_per_month must be a whole number"),
+        (["start_year"], 10**400, "start_year must be a whole number"),
+        (["start_cash"], 10**400, "start_cash must be a number >= 0."),
+        # seconds_per_day divides every tick: 1e-320 froze the browser.
+        (["seconds_per_day"], 1e-320, "seconds_per_day must be a number between 0.1 and 60."),
+        (["seconds_per_day"], 0.05, "seconds_per_day must be a number between 0.1 and 60."),
+        (["seconds_per_day"], 61, "seconds_per_day must be a number between 0.1 and 60."),
+        (["autofix_floor"], 0, "autofix_floor must be a number between 0.1 and 3600."),
+        (["contracts", "large", "bugs"], [8, 201], "contracts.large.bugs[1] must be a whole"),
+        (["apps", "large", "bugs"], [12, 10**6], "apps.large.bugs[1] must be a whole"),
+        (["apps", "small", "platform_bugs"], 21, "apps.small.platform_bugs must be a number"),
+        (["apps", "small", "slots"], 51, "apps.small.slots must be a whole number"),
+        (["apps", "small", "lifespan_months"], [1e-320, 6], "apps.small.lifespan_months[0]"),
     ],
 )
 def test_bad_balance(path, value, message):
@@ -247,6 +343,36 @@ def test_bad_balance(path, value, message):
         target = target[key]
     target[path[-1]] = value
     assert definition_problem("balance", balance).startswith(message)
+
+
+def test_balance_bounds_allow_their_limits():
+    balance = first("balance")
+    balance.update(seconds_per_day=0.1, autofix_floor=0.1)
+    balance["contracts"]["large"]["bugs"] = [200, 200]
+    balance["apps"]["large"]["bugs"] = [0, 200]
+    assert definition_problem("balance", balance) is None
+    balance["seconds_per_day"] = 60
+    assert definition_problem("balance", balance) is None
+
+
+def test_engine_ids():
+    for kind, ids in ENGINE_IDS.items():
+        # Every id the game code names is in the default content.
+        assert ids <= {i["id"] for i in CONTENT[LIST_KINDS[kind]]}, kind
+    assert is_engine_id("achievement", "hello-world")
+    assert is_engine_id("role", "qa-tester") and is_engine_id("role", "singularity")
+    assert not is_engine_id("role", "intern")
+    assert not is_engine_id("upgrade", "hello-world")
+
+
+def test_office_numbers_must_run_from_one():
+    assert office_numbers_problem([1]) is None
+    assert office_numbers_problem([3, 1, 2]) is None
+    assert office_numbers_problem([o["number"] for o in CONTENT["offices"]]) is None
+    assert "at least one office" in office_numbers_problem([])
+    assert "no gaps or repeats (would be 2, 3)" in office_numbers_problem([2, 3])
+    assert "(would be 1, 3)" in office_numbers_problem([1, 3])
+    assert "(would be 1, 2, 2)" in office_numbers_problem([1, 2, 2])
 
 
 def test_balance_tiers_and_board_sizes():
@@ -279,6 +405,8 @@ def test_display_order():
     assert display_order({"order": 30}, 99) == 30
     assert display_order({}, 99) == 99
     assert display_order({"order": True}, 99) == 99
+    assert own_order({"order": 30}) == 30
+    assert own_order({"number": 3}) is None
     assert next_display_order([]) == 0
     assert next_display_order([{"display_order": 10}, {"display_order": 40}]) == 50
 

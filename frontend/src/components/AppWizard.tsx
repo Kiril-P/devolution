@@ -355,8 +355,18 @@ export function AppWizard(props: {
               <dd className="bad">missing must-haves</dd>
             </>
           )}
+          {q.competition < 0.995 && (
+            <>
+              <dt>Competition</dt>
+              <dd>
+                <Mult value={q.competition} /> today
+              </dd>
+            </>
+          )}
           <dt>Revenue</dt>
-          <dd className="money">{known && genreKnown ? `≈ ${money(q.lifetime)}` : "?"}</dd>
+          <dd className="money">
+            {known && genreKnown ? `≈ ${money(q.lifetime * q.competition)}` : "?"}
+          </dd>
         </dl>
         {problem ? (
           <p className="bad wiz__problem">
@@ -378,7 +388,9 @@ export function AppWizard(props: {
           <span className="bad">
             🐞 {q.bugRange[0]}-{q.bugRange[1]}
           </span>
-          <span className="money">{known && genreKnown ? `≈ ${money(q.lifetime)}` : "$ ?"}</span>
+          <span className="money">
+            {known && genreKnown ? `≈ ${money(q.lifetime * q.competition)}` : "$ ?"}
+          </span>
           {(problem || d.freeSlots === 0) && (
             <span className="bad wiz__why">{problem ?? "No free project slot."}</span>
           )}

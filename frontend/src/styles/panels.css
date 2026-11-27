@@ -151,3 +151,64 @@
   margin-top: calc(var(--px) * 2) !important;
   color: var(--beige-2);
 }
+
+/* ---- production breakdown (Stats window) ------------------------------- */
+
+.prod {
+  margin-bottom: calc(var(--px) * 8);
+}
+
+.prod .stats {
+  margin-bottom: calc(var(--px) * 4);
+}
+
+.stats__row--good dd {
+  color: var(--good);
+}
+
+.stats__row--bad dd {
+  color: var(--bad);
+}
+
+/* Narrow windows scroll the table sideways instead of the page. */
+.prod__table {
+  display: block;
+  overflow-x: auto;
+  width: 100%;
+  margin: 0 0 calc(var(--px) * 6);
+  border-collapse: collapse;
+  font: var(--t-body) / 1.2 var(--font-body);
+  color: var(--ivory);
+}
+
+.prod__table th,
+.prod__table td {
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.prod__table thead th {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-2);
+}
+
+.prod__table tbody tr {
+  background: color-mix(in srgb, var(--night-1) 70%, transparent);
+}
+
+.prod__table th[scope="row"],
+.prod__table thead th:first-child {
+  text-align: left;
+  font-weight: normal;
+  color: var(--beige-1);
+}
+
+.prod__table .prod__bad {
+  color: var(--bad);
+}
+
+.prod__note {
+  margin: 0 0 calc(var(--px) * 6);
+  line-height: 1.3;
+}

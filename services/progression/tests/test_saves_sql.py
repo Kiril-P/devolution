@@ -13,6 +13,7 @@ separate one):
     docker stop devolution-test-mssql
 """
 
+import json
 import os
 import threading
 import uuid
@@ -194,3 +195,54 @@ def test_endpoints_on_sql(store):
     assert (stale.status_code, stale.json()["revision"]) == (409, 2)
     cheat = client.put(f"/saves/{sid}", json={"revision": 2, "save": {**nxt, "cash": 1e9}})
     assert (cheat.status_code, cheat.json()["error"]) == (422, "rejected_save")
+
+
+def test_events_are_stored_and_the_table_refuses_what_isnt_json(settings):
+    from app.repo.events import SqlEventStore
+
+    events = [
+        {"type": "hired", "day": 3.5, "level": 1, "data": {"role": "intern", "n": 2}},
+        {"type": "month", "day": 30, "level": 2, "data": {"month": 1}},
+    ]
+    SqlEventStore(settings).add("0123456789ab", T0, events)
+    conn = connect(settings)
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT type, at, day, level, data FROM save_events WHERE game = %s ORDER BY id",
+            ("0123456789ab",),
+        )
+        rows = cur.fetchall()
+        assert [(r[0], r[2], r[3], json.loads(r[4])) for r in rows] == [
+            ("hired", 3.5, 1, {"role": "intern", "n": 2}),
+            ("month", 30.0, 2, {"month": 1}),
+        ]
+        assert rows[0][1] == T0.replace(tzinfo=None)
+        with pytest.raises(pymssql.IntegrityError):
+            cur.execute(
+                "INSERT INTO save_events (game, type, day, level, data) VALUES (%s, %s, 0, 1, %s)",
+                ("0123456789ab", "x", "not json"),
+            )
+    finally:
+        conn.close()
+
+
+def test_events_read_back_filtered_and_paged(settings):
+    from app.repo.events import SqlEventStore
+
+    store, game = SqlEventStore(settings), uuid.uuid4().hex[:12]
+    later = T0 + timedelta(minutes=5)
+    store.add(game, T0, [{"type": "game_started", "day": 0, "level": 1, "data": {}}])
+    store.add(game, later, [{"type": "hired", "day": 2, "level": 1, "data": {"n": 1}}] * 2)
+    since_later = [r for r in store.read(None, later, 0, 100) if r["game"] == game]
+    assert [r["type"] for r in since_later] == ["hired", "hired"]
+    assert since_later[0]["at"] == later and since_later[0]["data"] == {"n": 1}
+    first = store.read("hired", T0, 0, 1)
+    assert len(first) == 1 and first[0]["type"] == "hired"
+    rest = store.read("hired", T0, first[0]["id"], 100)
+    assert first[0]["id"] not in [r["id"] for r in rest] and len(rest) >= 1
+    assert [r["type"] for r in store.read(None, None, 0, 1000) if r["game"] == game] == [
+        "game_started",
+        "hired",
+        "hired",
+    ]

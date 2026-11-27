@@ -151,6 +151,27 @@ describe("App", () => {
     expect(save().office).toBe(2);
   });
 
+  it("ignores Space during the bug quiz: no answer picked, no code written", async () => {
+    await boot();
+    const board = screen.getByLabelText("CONTRACTS.EXE");
+    await act(async () => {
+      fireEvent.click(within(board).getAllByRole("button", { name: /take it/i })[0]);
+    });
+    const projects = screen.getByLabelText(/PROJECTS\.EXE/);
+    for (let i = 0; i < 50; i++) fireEvent.click(writeCode());
+    fireEvent.click(within(projects).getAllByRole("button", { name: /fix bug/i })[0]);
+    const quiz = await screen.findByRole("dialog");
+    const first = within(quiz).getAllByRole("button")[0];
+    first.focus();
+    const before = JSON.stringify(save().projects);
+    // fireEvent returns false when the default (pressing the focused button) was prevented.
+    expect(fireEvent.keyDown(first, { code: "Space", key: " " })).toBe(false);
+    expect(fireEvent.keyUp(first, { code: "Space", key: " " })).toBe(false);
+    expect((first as HTMLButtonElement).disabled).toBe(false);
+    expect(within(quiz).queryByRole("button", { name: /next|ok/i })).toBeNull();
+    expect(JSON.stringify(save().projects)).toBe(before);
+  });
+
   it("pauses with P", async () => {
     await boot();
     const day = () => save().day;

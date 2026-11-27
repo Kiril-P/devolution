@@ -271,7 +271,7 @@ export function useProfessor(
         line: active.line,
         count: active.lines.length,
         leaving: active.leaving,
-        /** In the room and talking: only then do clicks and Space move him on. */
+        /** In the room and talking: only then do clicks move him on. */
         talking: active.talking && !active.leaving,
         /** What this line is about, for the highlight. */
         focus: active.leaving ? null : (active.focus?.[active.line] ?? null),

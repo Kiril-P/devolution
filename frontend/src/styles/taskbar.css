@@ -6,11 +6,14 @@
   right: 0;
   bottom: 0;
   height: calc(var(--px) * 30);
+  /* The keycap sits in the exact middle. The two 1fr sides are equal, so it stays centred
+     whenever both sides fit; the window tabs hug it from the left and Move office from
+     the right, while the logo and the tray hug the screen edges. */
   display: grid;
-  grid-template-columns: auto 1fr auto 1fr auto;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: calc(var(--px) * 4);
-  padding: 0 calc(var(--px) * 2);
+  padding: 0 calc(var(--px) * 3);
   border-style: solid;
   border-width: calc(var(--px) * 3) calc(var(--px) * 2) var(--px);
   border-image: url("../assets/ui/taskbar.png") 3 2 1 2 fill stretch;
@@ -22,6 +25,7 @@
 .taskbar__logo,
 .taskbar__item {
   display: flex;
+  white-space: nowrap;
   align-items: center;
   gap: calc(var(--px) * 3);
   padding: var(--px) calc(var(--px) * 3) 0 var(--px);
@@ -46,9 +50,31 @@
   color: var(--amber-3);
 }
 
+.taskbar__side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+}
+
 .taskbar__items {
   display: flex;
   gap: calc(var(--px) * 2);
+}
+
+/* Move office reads on two lines (what, then the price) so it stays narrow. */
+.taskbar__move {
+  display: grid;
+  gap: var(--px);
+  line-height: 1;
+}
+
+.taskbar__cost {
+  color: var(--amber-3);
+}
+
+.taskbar__item--off .taskbar__cost {
+  color: inherit;
 }
 
 .taskbar__item:hover {
@@ -69,7 +95,6 @@
 }
 
 .taskbar__tray {
-  grid-column: 5;
   display: flex;
   align-items: center;
   gap: calc(var(--px) * 4);
@@ -124,22 +149,22 @@
   }
 }
 
-/* Narrower desktops: the logo, Stats and Settings keep their icons and drop the word;
-   the tray drops the stage name (the icon stays, with the name as a tooltip). */
-@media (max-width: 1280px) {
-  .taskbar__logo,
-  .taskbar__item--stats,
-  .taskbar__item--settings {
+/* Narrower desktops (and 1080p, where the UI pixel is 3 screen px): the taskbar keeps the
+   tab names but drops what is only decoration (the logo's word, the tab icons, the office
+   icon in the tray) and the letter spacing, so everything fits without wrapping. */
+@media (max-width: 1600px), (min-height: 1000px) and (max-width: 2400px) {
+  .taskbar__logo {
     font-size: 0;
     gap: 0;
-  }
-
-  .taskbar__item--stats,
-  .taskbar__item--settings {
     padding-right: var(--px);
   }
 
-  .taskbar__where {
+  .taskbar__item {
+    letter-spacing: 0;
+  }
+
+  .taskbar__items .icon,
+  .taskbar__tray > .icon {
     display: none;
   }
 }

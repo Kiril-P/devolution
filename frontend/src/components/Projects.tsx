@@ -119,7 +119,7 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
             if (window.confirm(`Drop "${p.name}"? The code written so far is lost.`))
               props.onCancel(p.id);
           }}
-          {...tip("Drop project", "The code written so far is lost.")}
+          title="Drop project: the code written so far is lost."
         >
           Drop ✕
         </button>
@@ -164,11 +164,11 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
               className="btn proj__fix"
               disabled={locked}
               onClick={() => props.onFight(p.id)}
-              {...tip(
-                "Fix a bug",
-                "Answer a quick code question to squash one bug.",
-                locked ? "Still recovering from a wrong answer." : null,
-              )}
+              title={
+                locked
+                  ? "Still recovering from a wrong answer."
+                  : "Answer a quick code question to squash one bug."
+              }
             >
               🐞 Fix bug ({open})
             </button>
@@ -198,10 +198,7 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
             type="button"
             className="btn"
             onClick={() => props.onBank(p.id)}
-            {...tip(
-              "Use the LOC bank",
-              `Pour up to ${loc(Math.min(save.bank, left))} into this project.`,
-            )}
+            title={`Pour up to ${loc(Math.min(save.bank, left))} from the LOC bank into this project.`}
           >
             Use bank ({loc(Math.min(save.bank, left))})
           </button>

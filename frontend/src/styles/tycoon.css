@@ -21,7 +21,8 @@
 .win--side .win__body {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--px) * 3);
+  gap: calc(var(--px) * 5);
+  padding: calc(var(--px) * 3);
   overflow: hidden;
 }
 
@@ -38,7 +39,7 @@
 .projects {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--px) * 4);
+  gap: calc(var(--px) * 6);
 }
 
 /* HUD additions: the calendar and the studio level */
@@ -149,14 +150,14 @@
 
 .rows {
   display: grid;
-  gap: calc(var(--px) * 4);
+  gap: calc(var(--px) * 6);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .rows--tight {
-  gap: calc(var(--px) * 2);
+  gap: calc(var(--px) * 3);
 }
 
 .chip {
@@ -197,8 +198,8 @@
 /* Projects */
 .proj {
   display: grid;
-  gap: calc(var(--px) * 3);
-  padding: calc(var(--px) * 4);
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 5);
   background: color-mix(in srgb, var(--night-1) 85%, transparent);
   box-shadow: 0 0 0 var(--px) var(--night-3);
 }
@@ -324,7 +325,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--px) * 3);
+  gap: calc(var(--px) * 4);
 }
 
 .proj__actions:empty {
@@ -332,7 +333,7 @@
 }
 
 .projects__free {
-  padding: calc(var(--px) * 3);
+  padding: calc(var(--px) * 5);
   box-shadow: 0 0 0 var(--px) var(--night-3);
 }
 
@@ -405,14 +406,14 @@
 /* Contracts */
 .board {
   display: grid;
-  gap: calc(var(--px) * 4);
+  gap: calc(var(--px) * 6);
 }
 
 .offer {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: calc(var(--px) * 3);
-  padding: calc(var(--px) * 4);
+  gap: calc(var(--px) * 4) calc(var(--px) * 6);
+  padding: calc(var(--px) * 5);
   background: color-mix(in srgb, var(--night-1) 85%, transparent);
   box-shadow: 0 0 0 var(--px) var(--night-3);
 }
@@ -843,9 +844,9 @@
 /* The tutorial's next step, on top of PROJECTS.EXE. */
 .nextstep {
   display: grid;
-  gap: calc(var(--px) * 2);
+  gap: calc(var(--px) * 3);
   margin: 0;
-  padding: calc(var(--px) * 4);
+  padding: calc(var(--px) * 5);
   background: color-mix(in srgb, var(--amber-1) 30%, var(--night-1));
   box-shadow: 0 0 0 var(--px) var(--amber-3);
   color: var(--ivory);

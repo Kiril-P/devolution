@@ -2,8 +2,10 @@
 -- docs/game-design-v3.md §3). Hand-written, not generated: each statement only touches
 -- the keys this change owns (JSON_MODIFY), so it composes with other seed migrations that
 -- change the same rows (an office's cost, other balance numbers) in either order.
--- JSON_MODIFY with NULL removes a key. tests/test_seed.py checks the result matches
--- tests/fixtures/content.json.
+-- JSON_MODIFY with NULL removes a key. scripts/gen_seed.py replays the UPDATEs and the
+-- DELETE with the function named below, and tests/test_seed.py checks that 0004 and every
+-- later seed migration end at tests/fixtures/content.json.
+-- replay: desks_remote
 
 -- Offices: the headcount `cap` becomes `desks` (in person) + `remote` (from home).
 UPDATE definitions

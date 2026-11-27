@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
   MODELS,
+  FIT,
   SIZES,
-  featureFit,
+  fitOf,
+  missingMustHaves,
   modelFit,
   quote,
   specProblem,
@@ -10,9 +12,11 @@ import {
   synergyOf,
 } from "../game/apps";
 import { isSaturated, platformReach, trending } from "../game/market";
+import type { Fit } from "../game/apps";
 import type { AppSpec, Content, Model, Save, Tier } from "../game/model";
 import type { Derived } from "../game/rules";
-import { isAvailable, levelOf, monthLabel, yearAt, type UnlockKind } from "../game/rules";
+import { eventMults } from "../game/market";
+import { isAvailable, levelOf, monthLabel, rateAt, yearAt, type UnlockKind } from "../game/rules";
 import { tip } from "./Tooltip";
 import { Mult, gameTime, loc, money, nameOf, realTime } from "./ui";
 
@@ -20,8 +24,21 @@ const STEPS = ["Size", "Genre & topic", "Platforms", "Features", "Business"] as 
 
 const SYNERGY_WORD = (v: number) =>
   v >= 1.25 ? "Great" : v >= 1.05 ? "Good" : v > 0.95 ? "OK" : v >= 0.75 ? "Poor" : "Terrible";
-const FIT_WORD = (v: number) =>
+const MODEL_WORD = (v: number) =>
   v >= 1.15 ? "Great" : v >= 1.05 ? "Good" : v > 0.95 ? "OK" : v >= 0.8 ? "Poor" : "Bad";
+/** A feature's fit as the wizard shows it: the sales it adds to this genre. */
+const FIT_LABEL: Record<Fit, string> = {
+  great: `Great +${Math.round(FIT.great * 100)}%`,
+  good: `Good +${Math.round(FIT.good * 100)}%`,
+  neutral: "No effect",
+  bad: `Bad ${Math.round(FIT.bad * 100)}%`,
+};
+const FIT_CLASS: Record<Fit, string> = {
+  great: "good",
+  good: "good",
+  neutral: "muted",
+  bad: "bad",
+};
 const MODEL_TEXT: Record<Model, string> = {
   paid: "Paid upfront: a big launch week, then it fades fast. Best for utility software and games.",
   subscription: "Subscription: grows, holds steady, fades at the end. Best for ongoing services.",
@@ -81,6 +98,13 @@ export function AppWizard(props: {
   const problem = specProblem(c, save, spec);
   const q = quote(c, save, spec);
   const capacity = d.teamLps + c.balance.assumed_clicks * d.locPerClick;
+  const missing = missingMustHaves(c, spec, year);
+  // What a contract of the same tier pays for this much code, to compare with.
+  const contractPay =
+    q.loc *
+    rateAt(c, save.day) *
+    c.balance.contracts[spec.size].premium *
+    eventMults(c, year).contracts;
   const set = (patch: Partial<AppSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const toggle = (list: string[], id: string, max = Infinity) =>
     list.includes(id) ? list.filter((x) => x !== id) : list.length < max ? [...list, id] : list;
@@ -233,16 +257,18 @@ export function AppWizard(props: {
         {step === 3 && (
           <>
             <p className="muted wiz__hint">
-              {spec.features.length}/{slots} slots. Each feature adds code and bugs.{" "}
+              {spec.features.length}/{slots} slots. Each feature adds code and bugs; only a feature
+              that fits the genre adds sales.{" "}
               {genreKnown
-                ? "Fit shown for this genre."
+                ? "The % is the sales it adds to this genre."
                 : "Publish this genre once (or research it) to see how well features fit."}
             </p>
             <div className="choices choices--grid">
               {c.features.map((f) => {
                 const note = lockedNote("feature", f);
                 const on = spec.features.includes(f.id);
-                const fit = 1 + featureFit(c, f.id, spec.genre, spec.topic);
+                const fit = fitOf(c, f.id, spec.genre, spec.topic) ?? "neutral";
+                const must = missing.some((m) => m.id === f.id);
                 return (
                   <button
                     key={f.id}
@@ -257,9 +283,11 @@ export function AppWizard(props: {
                     )}
                   >
                     <span className="choice__name">{f.name}</span>
-                    <span className={genreKnown && !note ? synergyClass(FIT_WORD(fit)) : "muted"}>
-                      {note ?? (genreKnown ? FIT_WORD(fit) : "?")}
+                    <span className={genreKnown && !note ? FIT_CLASS[fit] : "muted"}>
+                      {note ?? (genreKnown ? FIT_LABEL[fit] : "?")}
                     </span>
+                    {!note && <span className="muted">+{Math.round(f.loc * 100)}% code</span>}
+                    {must && !note && <span className="bad">must-have</span>}
                   </button>
                 );
               })}
@@ -287,7 +315,7 @@ export function AppWizard(props: {
                   <span className="muted">
                     {MODEL_TEXT[m]}{" "}
                     {genreKnown
-                      ? `Fit here: ${FIT_WORD(modelFit(c, { ...spec, model: m }, year))}.`
+                      ? `Fit here: ${MODEL_WORD(modelFit(c, { ...spec, model: m }, year))}.`
                       : ""}
                   </span>
                 </button>
@@ -352,7 +380,10 @@ export function AppWizard(props: {
           {q.breakdown.expected < 1 && (
             <>
               <dt>Expected</dt>
-              <dd className="bad">missing must-haves</dd>
+              <dd className="bad">
+                missing {missing.map((f) => f.name).join(", ")} (
+                <Mult value={q.breakdown.expected} />)
+              </dd>
             </>
           )}
           {q.competition < 0.995 && (
@@ -366,6 +397,10 @@ export function AppWizard(props: {
           <dt>Revenue</dt>
           <dd className="money">
             {known && genreKnown ? `≈ ${money(q.lifetime * q.competition)}` : "?"}
+          </dd>
+          <dt>As a contract</dt>
+          <dd className="muted" title="What a contract with this much code would pay today">
+            {money(contractPay)}
           </dd>
         </dl>
         {problem ? (

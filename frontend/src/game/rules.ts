@@ -2,7 +2,7 @@
 // functions of the save and the content. progression's validator
 // (services/progression/app/domain/saves.py) mirrors the prices and the bounds.
 
-import type { Content, Office, Role, Save, Upgrade } from "./model";
+import type { Content, GameSystem, Office, Role, Save, Upgrade, UpgradeCategory } from "./model";
 
 export class RuleError extends Error {
   constructor(
@@ -65,6 +65,33 @@ export function rndPrice(c: Content, cost: number, level: number): number {
   return Math.round(cost * (1 - discount));
 }
 
+/** The level's name ("Studio"); levels past the list keep the last name. */
+export function levelTitle(c: Content, level: number): string {
+  const titles = c.balance.level_titles ?? [];
+  return titles[Math.min(level, titles.length) - 1] ?? `Level ${level}`;
+}
+
+/** The level a part of the game opens at. Content from before levels gated it: open (1). */
+export const systemLevel = (c: Content, system: GameSystem) =>
+  c.balance.system_levels?.[system] ?? 1;
+
+/** The part of the game each upgrade category belongs to; office upgrades are always open. */
+export const CATEGORY_SYSTEM: Record<UpgradeCategory, GameSystem | null> = {
+  rnd: "rnd",
+  training: "training",
+  devops: "devops",
+  office: null,
+};
+
+/** "Needs studio level N." when the studio is below `level`, or null. */
+export function levelBlock(c: Content, save: Save, level: number | undefined): string | null {
+  const need = level ?? 1;
+  return levelOf(c, save.xp) < need ? `Needs studio level ${need}.` : null;
+}
+
+export const systemBlock = (c: Content, save: Save, system: GameSystem) =>
+  levelBlock(c, save, systemLevel(c, system));
+
 // ---------------------------------------------------------------- lookups
 
 export function byId<T extends { id: string }>(items: T[], id: string, what = "item"): T {
@@ -109,6 +136,8 @@ export function isAvailable(c: Content, save: Save, kind: UnlockKind, id: string
 export interface Effects {
   clickAdd: number;
   clickMult: number;
+  /** Each click also writes this many seconds of the team's LOC/s. */
+  clickTeam: number;
   teamMult: number;
   roleMult: Record<string, number>;
   bugMult: number;
@@ -124,6 +153,7 @@ export function effects(c: Content, save: Save): Effects {
   const e: Effects = {
     clickAdd: 0,
     clickMult: 1,
+    clickTeam: 0,
     teamMult: 1,
     roleMult: {},
     bugMult: 1,
@@ -139,6 +169,7 @@ export function effects(c: Content, save: Save): Effects {
     if (!u) continue;
     if (u.effect === "click_add") e.clickAdd += u.value;
     else if (u.effect === "click_mult") e.clickMult *= u.value;
+    else if (u.effect === "click_team") e.clickTeam += u.value;
     else if (u.effect === "team_mult") e.teamMult *= u.value;
     else if (u.effect === "role_mult" && u.target)
       e.roleMult[u.target] = (e.roleMult[u.target] ?? 1) * u.value;
@@ -155,8 +186,9 @@ export function effects(c: Content, save: Save): Effects {
   return e;
 }
 
+/** Base click × click multipliers, plus `clickTeam` seconds of the team's output (strike included). */
 export const locPerClick = (c: Content, save: Save, e = effects(c, save)) =>
-  (c.balance.click_loc + e.clickAdd) * e.clickMult;
+  (c.balance.click_loc + e.clickAdd) * e.clickMult + e.clickTeam * teamLps(c, save, e);
 
 /** One unit of this role's LOC/s right now (strike included). */
 export function roleLps(c: Content, save: Save, role: Role, e = effects(c, save)): number {
@@ -244,9 +276,9 @@ export function autofixSeconds(c: Content, save: Save, e = effects(c, save)): nu
 
 /** Why this role can't be hired now, or null. */
 export function hireBlock(c: Content, save: Save, role: Role): string | null {
-  const year = yearAt(c, save.day);
-  if (year < role.year) return `Available from ${monthLabel(c, role.year)}.`;
-  if (levelOf(c, save.xp) < role.level) return `Needs studio level ${role.level}.`;
+  const low = levelBlock(c, save, role.level);
+  if (low) return low;
+  if (yearAt(c, save.day) < role.year) return `Available from ${monthLabel(c, role.year)}.`;
   if (role.requires) {
     const [kind, id] = role.requires.includes(":")
       ? role.requires.split(":")
@@ -271,8 +303,11 @@ export function hireBlock(c: Content, save: Save, role: Role): string | null {
 /** Why this upgrade can't be bought now (ignoring cash), or null. */
 export function upgradeBlock(c: Content, save: Save, u: Upgrade): string | null {
   if (save.upgrades.includes(u.id)) return "Owned.";
+  const system = CATEGORY_SYSTEM[u.category];
+  const level = Math.max(u.level, system ? systemLevel(c, system) : 1);
+  const low = levelBlock(c, save, level);
+  if (low) return low;
   if (yearAt(c, save.day) < u.year) return `Available from ${monthLabel(c, u.year)}.`;
-  if (levelOf(c, save.xp) < u.level) return `Needs studio level ${u.level}.`;
   if (u.requires && !save.upgrades.includes(u.requires))
     return `Needs ${c.upgrades.find((x) => x.id === u.requires)?.name ?? u.requires}.`;
   if (u.role_count !== null && u.target && (save.staff[u.target] ?? 0) < u.role_count) {
@@ -290,6 +325,8 @@ export function unlockBlock(c: Content, save: Save, kind: UnlockKind, id: string
   const def = unlockables(c, kind).find((d) => d.id === id);
   if (!def) return "Unknown.";
   if (def.start || save.unlocked.includes(`${kind}:${id}`)) return "Owned.";
+  const low = levelBlock(c, save, Math.max(def.level ?? 1, systemLevel(c, "rnd")));
+  if (low) return low;
   const year = yearAt(c, save.day);
   if (year < def.year) return `Available from ${monthLabel(c, def.year)}.`;
   if (kind === "platform") {
@@ -302,6 +339,8 @@ export function unlockBlock(c: Content, save: Save, kind: UnlockKind, id: string
 export function officeBlock(c: Content, save: Save): string | null {
   const next = nextOffice(c, save);
   if (!next) return "This is the last office.";
+  const low = levelBlock(c, save, next.level);
+  if (low) return low;
   if (yearAt(c, save.day) < next.year) return `Available from ${monthLabel(c, next.year)}.`;
   return null;
 }

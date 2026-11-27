@@ -129,6 +129,18 @@ def level_of(c: dict, xp: float) -> int:
     return level
 
 
+# The part of the game each upgrade category belongs to (rules.ts CATEGORY_SYSTEM).
+CATEGORY_SYSTEM = {"rnd": "rnd", "training": "training", "devops": "devops", "office": None}
+
+
+def system_level(c: dict, system: str | None) -> int:
+    """The studio level a part of the game opens at (rules.ts `systemLevel`). Content from
+    before levels gated it has no `system_levels`: open from level 1."""
+    if system is None:
+        return 1
+    return c["balance"].get("system_levels", {}).get(system, 1)
+
+
 def rnd_price(c: dict, cost: float, level: int) -> int:
     discount = min(0.5, max(0, level - 7) * c["balance"]["rnd_discount_per_level"])
     return js_round(cost * (1 - discount))
@@ -138,6 +150,8 @@ def rnd_price(c: dict, cost: float, level: int) -> int:
 class Effects:
     click_add: float = 0
     click_mult: float = 1
+    # Seconds of the team's LOC/s each click also writes (rules.ts `clickTeam`).
+    click_team: float = 0
     team_mult: float = 1
     revenue_mult: float = 1
     lifespan_mult: float = 1
@@ -158,11 +172,13 @@ def effects(c: dict, upgrades: list[str], only_helping: frozenset = frozenset())
             continue
         kind, value = u["effect"], u["value"]
         if uid in only_helping and kind != "platform_loc":
-            value = max(0, value) if kind == "click_add" else max(1, value)
+            value = max(0, value) if kind in ("click_add", "click_team") else max(1, value)
         if kind == "click_add":
             e.click_add += value
         elif kind == "click_mult":
             e.click_mult *= value
+        elif kind == "click_team":
+            e.click_team += value
         elif kind == "team_mult":
             e.team_mult *= value
         elif kind == "revenue_mult":
@@ -176,8 +192,9 @@ def effects(c: dict, upgrades: list[str], only_helping: frozenset = frozenset())
     return e
 
 
-def loc_per_click(c: dict, e: Effects) -> float:
-    return (c["balance"]["click_loc"] + e.click_add) * e.click_mult
+def loc_per_click(c: dict, e: Effects, team_lps: float = 0.0) -> float:
+    """rules.ts `locPerClick`: the base click plus `click_team` seconds of `team_lps`."""
+    return (c["balance"]["click_loc"] + e.click_add) * e.click_mult + e.click_team * team_lps
 
 
 def team_lps_upper(
@@ -289,18 +306,22 @@ def contracts_mult_upper(c: dict, y0: float, y1: float) -> float:
     return m
 
 
+# Appeal a feature adds, by fit (apps.ts `FIT`).
+FIT = {"great": 0.12, "good": 0.06, "neutral": 0.0, "bad": -0.08}
+
+
 def feature_fit(c: dict, fid: str, genre: str, topic: str) -> float:
     """One feature's appeal for this genre and topic (apps.ts `featureFit`)."""
     f = _find(c["features"], fid)
     if f is None:
         return 0
     if genre in f["great"] or topic in f["great_topics"]:
-        return 0.08
+        return FIT["great"]
     if genre in f["bad"]:
-        return -0.08
+        return FIT["bad"]
     if f["good"] == "all" or genre in f["good"]:
-        return 0.04
-    return 0
+        return FIT["good"]
+    return FIT["neutral"]
 
 
 def model_fit(c: dict, spec: dict, year: float) -> float:
@@ -572,6 +593,9 @@ def _project_shape(p, where: str) -> list[str]:
     problems = _field_problems(p, PROJECT_FIELDS, where)
     if problems:
         return problems
+    # Optional so saves from before the priority slider still pass (tycoon.ts PRIORITIES).
+    if "priority" in p and (not _is(p["priority"], INT) or not 0 <= p["priority"] <= MAX_PRIORITY):
+        problems.append(f"{where}.priority must be a whole number from 0 to {MAX_PRIORITY}")
     if p["kind"] == "contract":
         contract = p.get("contract")
         problems += _field_problems(
@@ -633,6 +657,8 @@ TUTORIAL_LOC = 200
 # Far beyond any real game, low enough that prices (1.12^n) and loops stay cheap.
 MAX_STAFF = 100_000
 MAX_OFFICE = 1_000
+# Project priority levels: 0 Pause, 1 Low, 2 Normal, 3 High.
+MAX_PRIORITY = 3
 
 
 def _serial(item_id: str, letter: str) -> int | None:
@@ -810,8 +836,9 @@ def check_upgrades(t: Transition) -> list[str]:
             continue
         if t.year < u["year"]:
             problems.append(f"upgrades: {uid} isn't available before {u['year']}")
-        if t.level < u["level"]:
-            problems.append(f"upgrades: {uid} needs studio level {u['level']}")
+        need = max(u["level"], system_level(t.c, CATEGORY_SYSTEM.get(u["category"])))
+        if t.level < need:
+            problems.append(f"upgrades: {uid} needs studio level {need}")
         if u["requires"] and u["requires"] not in t.next["upgrades"]:
             problems.append(f"upgrades: {uid} needs {u['requires']}")
         if u["role_count"] is not None and u["target"]:
@@ -848,6 +875,9 @@ def check_unlocks(t: Transition) -> list[str]:
             problems.append(f"unlocked: {key} is free from the start")
         if t.year < d["year"]:
             problems.append(f"unlocked: {key} isn't available before {d['year']}")
+        need = max(d.get("level", 1), system_level(t.c, "rnd"))
+        if t.level < need:
+            problems.append(f"unlocked: {key} needs studio level {need}")
         if d.get("until") is not None and t.prev_year >= d["until"]:
             problems.append(f"unlocked: {key} was discontinued in {d['until']}")
     return problems
@@ -861,14 +891,15 @@ def _free_research(t: Transition) -> str | None:
 
 
 def check_research(t: Transition) -> list[str]:
-    """Market research only grows and needs level 4 (except the first app's genre)."""
+    """Market research only grows and needs the Market's level (except the first app's genre)."""
     genres = t.unlockables["genre"]
     problems, new = _grew(t, "researched", lambda gid: gid in genres)
     for gid in new:
         if gid not in genres:
             problems.append(f"researched: no genre called {gid}")
-        elif gid != _free_research(t) and t.level < 4:
-            problems.append("researched: market research needs studio level 4")
+        elif gid != _free_research(t) and t.level < system_level(t.c, "market"):
+            need = system_level(t.c, "market")
+            problems.append(f"researched: market research needs studio level {need}")
     return problems
 
 
@@ -985,6 +1016,8 @@ def check_office(t: Transition) -> list[str]:
             problems.append(f"office: there is no office {number}")
         elif t.year < o["year"]:
             problems.append(f"office: {o['id']} isn't available before {o['year']}")
+        elif t.level < o.get("level", 1):
+            problems.append(f"office: {o['id']} needs studio level {o['level']}")
     return problems
 
 
@@ -1147,8 +1180,9 @@ def spec_problems(t: Transition, spec: dict, where: str) -> list[str]:
             spec["topic"],
         ):
             problems.append(f"{where}: a sequel needs an app of the same genre and topic")
-        if t.level < 5:
-            problems.append(f"{where}: sequels need studio level 5")
+        if t.level < system_level(t.c, "sequels"):
+            need = system_level(t.c, "sequels")
+            problems.append(f"{where}: sequels need studio level {need}")
     return problems
 
 
@@ -1319,11 +1353,10 @@ def loc_budget(t: Transition) -> float:
     # The office only grows, so the bigger office has the most desks of the interval.
     office = office_of(t.c, max(t.prev["office"], t.next["office"]))
     desks = office["desks"] if office is not None else math.inf
-    staff = (t.prev["staff"], t.next["staff"])
-    team = team_lps_upper(t.c, *staff, t.effects, desks) * t.sim_seconds
+    lps = team_lps_upper(t.c, t.prev["staff"], t.next["staff"], t.effects, desks)
     real_seconds = min(t.elapsed, t.sim_seconds + PAUSED_CLICK_SECONDS) + CLOCK_SLACK_SECONDS
-    clicks = CLICKS_PER_SECOND * loc_per_click(t.c, t.effects) * real_seconds
-    return team + clicks
+    clicks = CLICKS_PER_SECOND * loc_per_click(t.c, t.effects, lps) * real_seconds
+    return lps * t.sim_seconds + clicks
 
 
 def transient_hires(t: Transition) -> list[tuple[float, float]]:

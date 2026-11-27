@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { formatMoney, formatNumber, formatRate } from "../format";
+import { formatMoney, formatNumber, formatRate, monthlyFlows } from "../format";
 import type { Content, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { Icon } from "./Icon";
@@ -26,7 +26,6 @@ export function Header({
   cashRef,
   onPause,
 }: Props) {
-  const net = d.incomePerMonth - d.salaries;
   return (
     <header className="hud">
       <button
@@ -51,6 +50,7 @@ export function Header({
           "From contracts (paid on delivery) and your apps (every day).",
           `Apps earn ${formatMoney(d.incomePerMonth)} a month right now.`,
           `Salaries: ${formatMoney(d.salaries)} on the 1st of every month.`,
+          "Contracts aren't in the per-month numbers: they pay once, when you deliver.",
         )}
       >
         <Icon name="cash" />
@@ -62,9 +62,12 @@ export function Header({
             {formatMoney(save.cash)}
           </span>
         </div>
-        <span className={`hud__rate ${net >= 0 ? "good" : "bad"}`}>
-          {net >= 0 ? "+" : "−"}
-          {formatMoney(Math.abs(net)).replace("−", "")}/mo
+        <span className="hud__rate">
+          {monthlyFlows(d.incomePerMonth, d.salaries).map((f) => (
+            <span key={f.label} className={f.tone}>
+              {f.text}
+            </span>
+          ))}
         </span>
       </div>
 

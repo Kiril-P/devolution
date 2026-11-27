@@ -101,8 +101,23 @@ function play(p: Profile, minutes: number) {
   };
   let clickDebt = 0;
   let quizClock = 0;
+  // Pacing numbers for the summary: real minutes spent in a full office, and a snapshot
+  // of the studio every 15 minutes.
+  const fullMinutes: Record<string, number> = {};
+  const snaps: string[] = [];
   for (let t = 0; t < minutes * 60; t += 1) {
     s = T.advance(C, s, 1);
+    const now = T.derive(C, s);
+    if (now.headcount >= now.desks + now.remoteSeats) {
+      const office = C.offices.find((o) => o.number === s.office)!.name;
+      fullMinutes[office] = (fullMinutes[office] ?? 0) + 1 / 60;
+    }
+    if (t % 900 === 0 && t > 0) {
+      const clicks = p.clicksPerSecond * now.locPerClick;
+      snaps.push(
+        `${t / 60} min | ${dateLabel(C, s.day)} | office ${s.office} | staff ${now.headcount} | LOC/s ${Math.round(now.teamLps)} | LOC/click ${Math.round(now.locPerClick)} | clicks ${Math.round((100 * clicks) / (clicks + now.teamLps))}% | cash $${Math.round(s.cash)}`,
+      );
+    }
     clickDebt += p.clicksPerSecond;
     const n = Math.floor(clickDebt);
     clickDebt -= n;
@@ -191,7 +206,9 @@ function play(p: Profile, minutes: number) {
         `== ${Math.floor(yearAt(C, s.day))}: cash $${Math.round(s.cash)}, level ${levelOf(C, s.xp)}, staff ${T.derive(C, s).headcount} (${T.derive(C, s).remote} remote), LOC/s ${Math.round(T.derive(C, s).teamLps)}, income/mo $${Math.round(T.derive(C, s).incomePerMonth)}, apps ${s.apps.length}, contracts ${s.stats.contracts_done}`,
       );
   }
-  return { s, log, marks };
+  for (const [office, m] of Object.entries(fullMinutes))
+    marks[`full in ${office}`] = `${m.toFixed(1)} min`;
+  return { s, log: [...snaps, ...log], marks };
 }
 
 describe.skipIf(!process.env.SIM)("balance bot", () => {
@@ -201,8 +218,10 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
       console.log(
         `\n### ${p.name}\n${Object.entries(marks)
           .map(([k, v]) => `${k}: ${v}`)
-          .join("\n")}\n${log.join("\n")}\nfinal ${dateLabel(C, s.day)} cash ${Math.round(s.cash)}`,
+          .join(
+            "\n",
+          )}\n${log.join("\n")}\nfinal ${dateLabel(C, s.day)} cash ${Math.round(s.cash)}\nupgrades ${s.upgrades.join(" ")}`,
       );
       expect(s.day).toBeGreaterThan(0);
-    });
+    }, 120_000);
 });

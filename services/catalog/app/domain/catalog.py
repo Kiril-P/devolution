@@ -48,9 +48,10 @@ KINDS = ("balance", *LIST_KINDS)
 TIERS = ("small", "medium", "large")
 MODELS = ("paid", "subscription", "ads")
 CATEGORIES = ("rnd", "training", "devops", "office")
+SYSTEMS = ("rnd", "market", "devops", "training", "sequels")  # model.ts GameSystem
 EFFECTS = (
-    "click_add", "click_mult", "role_mult", "team_mult", "bug_mult", "revenue_mult",
-    "lifespan_mult", "autofix_unlock", "autofix_mult", "slot_add", "platform_loc",
+    "click_add", "click_mult", "click_team", "role_mult", "team_mult", "bug_mult",
+    "revenue_mult", "lifespan_mult", "autofix_unlock", "autofix_mult", "slot_add", "platform_loc",
 )  # fmt: skip
 CHALLENGE_KINDS = ("fix", "safe", "output")
 MONTH_KEYS = frozenset(str(month) for month in range(1, 13))
@@ -363,6 +364,16 @@ def string_list(count: int, hi: int) -> Check:
     return check
 
 
+def name_list(value: Any, path: str) -> str | None:
+    """One to 1000 short names (the studio level titles)."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 1000:
+        return f"{path} must be a list of 1 to 1000 names."
+    for i, item in enumerate(value):
+        if problem := text(1, 80)(item, f"{path}[{i}]"):
+            return problem
+    return None
+
+
 def obj(spec: dict[str, Check]) -> Check:
     """An object with exactly the keys in `spec` (no missing, no extra), each checked."""
 
@@ -440,6 +451,8 @@ BALANCE = obj({
     "xp_power": positive(),
     "max_level": integer(1, 1000),
     "rnd_discount_per_level": share(),
+    "system_levels": obj({s: integer(1) for s in SYSTEMS}),
+    "level_titles": name_list,
     "contracts": per_tier({
         "target_seconds": positive(),
         "floor_loc": num(0),
@@ -488,6 +501,7 @@ OFFICE = obj(
         "description": DESCRIPTION,
         "cost": num(0),
         "year": year(),
+        "level": integer(1),
         "desks": integer(0),
         "remote": integer(0),
         "slots": integer(1),
@@ -521,6 +535,7 @@ UNLOCKABLE = {
     "start": boolean,
     "cost": num(0),
     "year": year(),
+    "level": integer(1),
 }
 
 GENRE = obj(

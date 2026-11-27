@@ -5,6 +5,8 @@ import {
   isDeclining,
   isSaturated,
   launchesIn,
+  MUST_HAVE_NOTICE_YEARS,
+  mustHaves,
   shareVs,
   trending,
 } from "../game/market";
@@ -24,6 +26,7 @@ export function Market(props: { content: Content; save: Save }) {
   const hot = trending(c, save);
   const genres = c.genres.filter((g) => g.year <= year);
   const next = c.rivals.find((r) => r.date > year);
+  const must = mustHaves(c, save);
   return (
     <div className="market">
       <div className="tabs" role="tablist">
@@ -137,11 +140,18 @@ export function Market(props: { content: Content; save: Save }) {
       )}
 
       {tab === "Must-haves" && (
-        <Section title="Features users expect" note="Apps without them lose 5% each">
-          <ul className="rows rows--tight">
-            {c.features
-              .filter((f) => f.expected_from !== null)
-              .map((f) => (
+        <Section
+          title="Features users expect"
+          note={`Apps without them lose ${Math.round((1 - c.balance.missing_expected) * 100)}% each`}
+        >
+          {must.length === 0 ? (
+            <p className="muted">
+              Nothing yet. A feature shows up here {MUST_HAVE_NOTICE_YEARS} years before users start
+              to expect it.
+            </p>
+          ) : (
+            <ul className="rows rows--tight">
+              {must.map(({ feature: f, now, owned }) => (
                 <li key={f.id} className="buyrow">
                   <span className="buyrow__name">{f.name}</span>
                   <span className="muted">
@@ -149,14 +159,16 @@ export function Market(props: { content: Content; save: Save }) {
                       ? f.expected_genres.map((g) => nameOf(c.genres, g)).join(", ")
                       : "every app"}
                   </span>
-                  <span className={year >= f.expected_from! ? "bad" : "muted"}>
-                    {year >= f.expected_from!
-                      ? "expected now"
-                      : `from ${Math.floor(f.expected_from!)}`}
+                  <span className={now ? "bad" : "muted"}>
+                    {now ? "expected now" : `from ${monthLabel(c, f.expected_from!)}`}
+                  </span>
+                  <span className={owned ? "good" : "muted"}>
+                    {owned ? "owned" : "unlock in R&D"}
                   </span>
                 </li>
               ))}
-          </ul>
+            </ul>
+          )}
         </Section>
       )}
     </div>

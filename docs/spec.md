@@ -88,7 +88,7 @@ The design and its reasoning are in `docs/game-design-v3.md`. The rules are code
 
 **Fixed rules** (the rest is data in catalog):
 - **Time:** 1 in-game day = `seconds_per_day` real seconds (2). Months have 30 days, years 360. Day 0 is 1 January 2000. The calendar only moves while the tab is open, visible and not paused. Each tick simulates at most 1 s; `advance()` steps half a day at a time.
-- **LOC:** clicks (`loc_per_click` each) and the team's LOC/s are split over unfinished projects by each project's `priority` (0 Pause, 1 Low, 2 Normal, 3 High = its weight; a full project passes its share on). With nothing to fill, or every open project paused, LOC goes to the bank, which the player can pour into a project. `save.focus` is no longer used and is always `null`; progression accepts a project's `priority` only as a whole number 0–3 (it is optional, so older saves still pass).
+- **LOC:** a click writes `loc_per_click` = `(click_loc + click_add) × click_mult + click_team × team LOC/s` (`click_team` upgrades make each click also write a share of a second of the team's output, so clicking keeps up all game). Clicks and the team's LOC/s are split over unfinished projects by each project's `priority` (0 Pause, 1 Low, 2 Normal, 3 High = its weight; a full project passes its share on). With nothing to fill, or every open project paused, LOC goes to the bank, which the player can pour into a project. `save.focus` is no longer used and is always `null`; progression accepts a project's `priority` only as a whole number 0–3 (it is optional, so older saves still pass).
 - **Money:** contracts pay on delivery (×0.7 late, −15% per open bug down to 25%); apps pay continuously (paid apps also take 25% of their lifetime revenue at launch). Salaries are charged when the month index passes `paid_month`. Cash below $0 with staff = strike (team output ×0.25).
 - **Bugs:** bug *i* of *n* appears when progress passes `(i ± jitter)/(n+1)`. A right quiz answer fixes one (every third in a row fixes a bonus one); a wrong one locks that project's quiz for 10 s. QA Automation fixes one bug every `autofixSeconds()`, in the highest-priority project with open bugs.
 - **Randomness** is always `hash(seed, …)` of the save's seed, never `Math.random()`, so a save always plays out the same way.
@@ -142,7 +142,7 @@ Kinds: `balance`, `role`, `office`, `upgrade`, `genre`, `topic`, `platform`, `fe
 
 ## 7. Data model (`docs/data-model.md` must match the real migrations)
 
-**catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql` (generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py`).
+**catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql`; later seed migrations (`0006_balance_pass.sql`, …) upsert only the definitions whose defaults changed. All are generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py NNNN_description`, and a test checks that the seed migrations together end at `content.ts`.
 
 **progression DB:** `saves(id NVARCHAR(36) PK, revision INT ≥ 1, data NVARCHAR(MAX) JSON, created_at, updated_at)`.
 
@@ -187,6 +187,6 @@ Art that isn't ready yet uses a labelled placeholder box of the right size, so c
 
 ## 10. Later
 
-- **Balance:** the numbers in `content.ts` come from a first bot pass (§4); late game (2025-2050) needs a human playtest.
+- **Balance:** the numbers in `content.ts` come from a bot pass and a first playtest (`docs/game-design-v3.md`, end); late game (2025-2050) needs a human playtest. Known gap: the Tech Campus (150 people) is full from about 2008 until Orbital HQ opens in 2035.
 - **Art:** QA Tester and AI Debugger have no sprites yet (they show as initials); offices only have desk rows for some roles, the rest join the wall TV.
 - **The Big Exit** (prestige) is not designed for v3 yet.

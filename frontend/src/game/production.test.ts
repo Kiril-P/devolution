@@ -5,6 +5,9 @@ import { clickRate, production, secondsPerMonth } from "./production";
 import { rateAt, teamLps } from "./rules";
 import * as T from "./tycoon";
 
+// LOC/s of one person in a role, from the default content.
+const lps = (id: string) => C.roles.find((r) => r.id === id)!.lps;
+
 const team = (staff: Record<string, number>, over: Partial<Save> = {}): Save => ({
   ...T.newGame("g1", 42, C),
   staff,
@@ -27,21 +30,23 @@ describe("production", () => {
     const p = production(C, s);
     expect(p.roles.map((r) => r.id)).toEqual(["intern", "junior-dev"]);
     const [intern, junior] = p.roles;
-    expect(intern.lps).toBe(6);
-    expect(junior.lpsEach).toBe(6);
-    expect(junior.lps).toBe(12);
-    expect(p.teamLps).toBe(18);
+    const total = 3 * lps("intern") + 2 * lps("junior-dev");
+    expect(intern.lps).toBe(3 * lps("intern"));
+    expect(junior.lpsEach).toBe(lps("junior-dev"));
+    expect(junior.lps).toBe(2 * lps("junior-dev"));
+    expect(p.teamLps).toBe(total);
     expect(p.teamLps).toBeCloseTo(teamLps(C, s));
-    expect(intern.share).toBeCloseTo(1 / 3);
-    expect(junior.share).toBeCloseTo(2 / 3);
+    expect(intern.share).toBeCloseTo((3 * lps("intern")) / total);
+    expect(junior.share).toBeCloseTo((2 * lps("junior-dev")) / total);
   });
 
   it("shows what the strike costs", () => {
     const p = production(C, team({ "junior-dev": 2 }, { strike: true, cash: -10 }));
     expect(p.striking).toBe(true);
-    expect(p.teamLpsFull).toBe(12);
-    expect(p.teamLps).toBeCloseTo(12 * C.balance.strike_factor);
-    expect(p.strikeLoss).toBeCloseTo(12 * (1 - C.balance.strike_factor));
+    const full = 2 * lps("junior-dev");
+    expect(p.teamLpsFull).toBe(full);
+    expect(p.teamLps).toBeCloseTo(full * C.balance.strike_factor);
+    expect(p.strikeLoss).toBeCloseTo(full * (1 - C.balance.strike_factor));
     expect(p.roles[0].strikeLoss).toBeCloseTo(p.strikeLoss);
   });
 
@@ -49,15 +54,17 @@ describe("production", () => {
     const s = team({ "junior-dev": 1 }, { upgrades: ["design-patterns"] });
     const p = production(C, s);
     expect(p.roles[0].boost).toBeCloseTo(1.1);
-    expect(p.upgradeGain).toBeCloseTo(0.6);
+    expect(p.upgradeGain).toBeCloseTo(0.1 * lps("junior-dev"));
   });
 
   it("weights bug sources by LOC × bug rate", () => {
-    // Interns: 2 × 1.8 = 3.6; junior: 6 × 1.2 = 7.2.
+    // Intern: LOC/s × 1.8; junior: LOC/s × 1.2.
     const p = production(C, team({ intern: 1, "junior-dev": 1 }));
-    expect(p.roles[0].bugShare).toBeCloseTo(1 / 3);
-    expect(p.roles[1].bugShare).toBeCloseTo(2 / 3);
-    expect(p.bugs.teamRate).toBeCloseTo(10.8 / 8);
+    const intern = lps("intern") * 1.8;
+    const junior = lps("junior-dev") * 1.2;
+    expect(p.roles[0].bugShare).toBeCloseTo(intern / (intern + junior));
+    expect(p.roles[1].bugShare).toBeCloseTo(junior / (intern + junior));
+    expect(p.bugs.teamRate).toBeCloseTo((intern + junior) / (lps("intern") + lps("junior-dev")));
     expect(p.bugs.devops).toBe(1);
   });
 
@@ -69,7 +76,7 @@ describe("production", () => {
 
   it("puts salaries next to what the code is worth", () => {
     const p = production(C, team({ "junior-dev": 1 }));
-    const worth = 6 * secondsPerMonth(C) * rateAt(C, 0);
+    const worth = lps("junior-dev") * secondsPerMonth(C) * rateAt(C, 0);
     expect(p.roles[0].salaryPerMonth).toBe(400);
     expect(p.roles[0].valuePerMonth).toBeCloseTo(worth);
     expect(p.money.valuePerMonth).toBeCloseTo(worth);
@@ -79,7 +86,7 @@ describe("production", () => {
   it("adds the founder's clicking to the total", () => {
     const p = production(C, team({ intern: 1 }), 4);
     expect(p.founder.lps).toBe(4 * C.balance.click_loc);
-    expect(p.totalLps).toBe(2 + 4 * C.balance.click_loc);
+    expect(p.totalLps).toBe(lps("intern") + 4 * C.balance.click_loc);
     expect(production(C, team({}), -3).founder.clicksPerSecond).toBe(0);
   });
 

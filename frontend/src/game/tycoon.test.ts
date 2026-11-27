@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { appStatus, curveShare, quote, specProblem } from "./apps";
+import {
+  appLoc,
+  appStatus,
+  cannibalization,
+  curveShare,
+  earnedBetween,
+  quote,
+  specProblem,
+} from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
-import { competition, curveAt, isSaturated, pointsAt, trending } from "./market";
+import { activeEvents, competition, curveAt, isSaturated, pointsAt, trending } from "./market";
 import type { AppSpec, Save } from "./model";
 import {
   RuleError,
@@ -11,6 +19,7 @@ import {
   hirePrice,
   isAvailable,
   levelOf,
+  dayOfYear,
   rateAt,
   xpFor,
   yearAt,
@@ -380,5 +389,138 @@ describe("determinism", () => {
       return days(s, 20);
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe("time is the same however it is split into ticks", () => {
+  it("runs payroll on the 1st whatever the tick size", () => {
+    const start: Save = { ...fresh(), day: 29.6, cash: 50, staff: { intern: 1 }, paid_month: 0 };
+    const one = T.advance(C, start, 1 * C.balance.seconds_per_day);
+    const two = T.advance(
+      C,
+      T.advance(C, start, 0.8 * C.balance.seconds_per_day),
+      0.2 * C.balance.seconds_per_day,
+    );
+    expect(one.day).toBeCloseTo(two.day);
+    expect(one.stats.loc_written).toBeCloseTo(two.stats.loc_written);
+    expect(one.cash).toBeCloseTo(two.cash);
+    expect(one.strike).toBe(true);
+  });
+
+  it("ignores time and clicks that aren't real numbers", () => {
+    const s = fresh();
+    expect(T.advance(C, s, Infinity)).toBe(s);
+    expect(T.advance(C, s, NaN)).toBe(s);
+    expect(T.writeCode(C, s, NaN)).toBe(s);
+    expect(T.writeCode(C, s, 1.5)).toBe(s);
+  });
+
+  it("starts dated events and rivals exactly on the 1st of their month", () => {
+    const march2000 = dayOfYear(C, 2000) + 2 * C.balance.days_per_month;
+    const ids = (d: number) => activeEvents(C, yearAt(C, d)).map((e) => e.id);
+    expect(ids(march2000 - 0.01)).not.toContain("dotcom-bust");
+    expect(ids(march2000)).toContain("dotcom-bust");
+  });
+
+  it("keeps the trending list for the whole month", () => {
+    const s = fresh();
+    const m = 24 * C.balance.days_per_month;
+    expect(trending(C, s, m + 29.9)).toEqual(trending(C, s, m));
+  });
+});
+
+describe("contracts after review", () => {
+  it("refuses an expired offer even before the board refreshes", () => {
+    let s = days(fresh(), 0.5);
+    const offer = s.offers[0];
+    s = { ...s, day: offer.expires_day + 0.1, next_offer_day: offer.expires_day + 5 };
+    expect(() => T.acceptOffer(C, s, offer.id)).toThrow(RuleError);
+  });
+
+  it("drops expired offers from the board as they expire", () => {
+    let s = days(fresh(), 0.5);
+    const offer = s.offers[0];
+    s = { ...s, next_offer_day: offer.expires_day + 50 };
+    s = days(s, offer.expires_day - s.day + 1);
+    expect(s.offers.some((o) => o.id === offer.id)).toBe(false);
+  });
+
+  it("gives a team of interns buggier contracts than a team of seniors", () => {
+    const base = days(fresh(), 0.5);
+    const offer = { ...base.offers[0], bugs: 4 };
+    const withTeam = (staff: Record<string, number>) =>
+      T.acceptOffer(C, { ...base, staff, offers: [offer] }, offer.id).projects[0].bugs;
+    expect(withTeam({ intern: 3 })).toBeGreaterThan(withTeam({ "senior-dev": 3 }));
+  });
+
+  it("ends a strike as soon as a delivery pays the debt", () => {
+    let s = days(fresh(), 0.5);
+    s = T.acceptOffer(C, s, s.offers[0].id);
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, id, true);
+    s = { ...s, cash: -50, strike: true, staff: { intern: 1 } };
+    s = T.ship(C, s, id);
+    expect(s.cash).toBeGreaterThan(0);
+    expect(s.strike).toBe(false);
+  });
+});
+
+describe("apps after review", () => {
+  it("prices the same platforms the same in any order", () => {
+    const s = fresh();
+    expect(appLoc(C, s, spec({ platforms: ["windows", "linux"] }))).toBe(
+      appLoc(C, s, spec({ platforms: ["linux", "windows"] })),
+    );
+  });
+
+  it("lets your stronger app take users from your weaker one, never the reverse", () => {
+    const s = fresh();
+    const weak = {
+      ...T.newGame("x", 1, C).apps,
+      id: "a1",
+      spec: spec(),
+      review: 5,
+      launch_day: 0,
+      lifespan_days: 300,
+    };
+    const strong = { ...weak, id: "a2", review: 9 };
+    const both = { ...s, apps: [weak, strong] } as unknown as Save;
+    expect(cannibalization(C, both, weak, 10)).toBeLessThan(0.5);
+    expect(cannibalization(C, both, strong, 10)).toBe(1);
+  });
+
+  it("loses a retired platform's reach and won't launch on retired platforms only", () => {
+    let s: Save = { ...fresh(), day: dayOfYear(C, 2017.9), xp: 1e6 };
+    s.unlocked = [...s.unlocked, "platform:windows-phone"];
+    s = T.startApp(C, s, spec({ platforms: ["windows-phone"] }), "Tiles");
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, id, true);
+    const later = { ...s, day: dayOfYear(C, 2018) + 1 };
+    expect(() => T.ship(C, later, id)).toThrow(RuleError);
+    const shipped = T.ship(C, s, id);
+    const app = shipped.apps[0];
+    const d = dayOfYear(C, 2018) + 10;
+    expect(earnedBetween(C, shipped, app, d, d + 5)).toBe(0);
+  });
+
+  it("only gives Giant Slayer for apps still on sale", () => {
+    let s = days(fresh(), 0.5);
+    s = T.startApp(C, s, spec(), "Quill");
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    s = T.ship(C, s, id);
+    s = { ...s, apps: [{ ...s.apps[0], review: 10, lifespan_days: 1 }] };
+    s = days(s, 800);
+    expect(s.achievements).not.toContain("giant-slayer");
+  });
+
+  it("grants Survived the Crash only for being solvent on 1 January 2003", () => {
+    const eve = { ...fresh(), day: dayOfYear(C, 2003) - 0.5, paid_month: 35 };
+    expect(days({ ...eve, cash: -100 }, 2).achievements).not.toContain("survived-crash");
+    expect(days({ ...eve, cash: 100 }, 2).achievements).toContain("survived-crash");
+    const after = { ...fresh(), day: dayOfYear(C, 2003) + 1, paid_month: 36, cash: 100 };
+    expect(days(after, 2).achievements).not.toContain("survived-crash");
   });
 });

@@ -1,7 +1,17 @@
 // The v3 game loop (docs/game-design-v3.md): a save, the passage of time, and every
 // player action. All pure: each function returns a new save and never touches the old.
 
-import { appBugs, appLoc, earnedBetween, launchLump, publish, specProblem } from "./apps";
+import {
+  appBugs,
+  appLoc,
+  appStatus,
+  bugMultiplier,
+  earnedBetween,
+  launchPay,
+  publish,
+  reachOf,
+  specProblem,
+} from "./apps";
 import { activeEvents, eventMults, rivalsFor, shareVs } from "./market";
 import type {
   AppSpec,
@@ -22,6 +32,7 @@ import {
   boardSize,
   byId,
   dateLabel,
+  dayOfYear,
   effects,
   fail,
   headcount,
@@ -181,7 +192,8 @@ export function makeOffer(c: Content, save: Save, serial: number, tutorial = fal
     : pool[Math.floor(hash(save.seed, "template", serial) * pool.length)];
   const spec = b.contracts[tier];
   const e = effects(c, save);
-  const capacity = teamLps(c, save, e, true) + b.assumed_clicks * locPerClick(c, save, e);
+  // What the team really writes now: a striking team gets jobs sized for its 25%.
+  const capacity = teamLps(c, save, e) + b.assumed_clicks * locPerClick(c, save, e);
   const loc = tutorial
     ? 200
     : Math.round(
@@ -234,19 +246,39 @@ function refreshOffers(c: Content, s: Save): void {
 
 // ---------------------------------------------------------------- time
 
+/** Longest stretch one call simulates; the browser ticks in steps of at most a second. */
+const MAX_ADVANCE_DAYS = 3600;
+
 export function advance(c: Content, save: Save, seconds: number): Save {
-  if (save.paused || seconds <= 0) return save;
+  if (save.paused || !(seconds > 0) || !Number.isFinite(seconds)) return save;
   const s = clone(save);
-  let days = seconds / c.balance.seconds_per_day;
+  let days = Math.min(MAX_ADVANCE_DAYS, seconds / c.balance.seconds_per_day);
+  const month = c.balance.days_per_month;
   while (days > 1e-9) {
-    const dt = Math.min(STEP_DAYS, days);
-    step(c, s, dt);
+    // Steps end on the 1st of a month, so payroll lands at the same moment however the
+    // time is split into ticks.
+    const boundary = (monthIndex(c, s.day) + 1) * month;
+    const dt = Math.min(STEP_DAYS, days, boundary - s.day);
+    step(c, s, dt, dt === boundary - s.day ? boundary : undefined);
     days -= dt;
   }
   return s;
 }
 
-function step(c: Content, s: Save, dt: number): void {
+/** Strike while payroll can't be covered; called after anything that moves cash. */
+function settleStrike(s: Save): void {
+  const striking = s.cash < 0 && headcount(s) > 0;
+  if (striking && !s.strike)
+    addNews(
+      s,
+      "bad",
+      "Payroll bounced. The team is on strike (25% output) until you're back above $0.",
+    );
+  if (!striking && s.strike) addNews(s, "good", "Payroll cleared. The strike is over.");
+  s.strike = striking;
+}
+
+function step(c: Content, s: Save, dt: number, end?: number): void {
   const b = c.balance;
   const seconds = dt * b.seconds_per_day;
   const e = effects(c, s);
@@ -274,7 +306,7 @@ function step(c: Content, s: Save, dt: number): void {
 
   // App revenue.
   const d0 = s.day;
-  const d1 = s.day + dt;
+  const d1 = end ?? s.day + dt;
   for (const app of s.apps) {
     const income = earnedBetween(c, s, app, d0, d1);
     app.rate = income / dt;
@@ -292,16 +324,18 @@ function step(c: Content, s: Save, dt: number): void {
     s.paid_month++;
     s.cash -= salaries(c, s);
   }
-  const striking = s.cash < 0 && headcount(s) > 0;
-  if (striking && !s.strike)
-    addNews(
-      s,
-      "bad",
-      "Payroll bounced. The team is on strike (25% output) until you're back above $0.",
-    );
-  if (!striking && s.strike) addNews(s, "good", "Payroll cleared. The strike is over.");
-  s.strike = striking;
+  settleStrike(s);
 
+  // Survived the Crash: solvent on the morning of 1 January 2003, after that day's payroll.
+  const crash = dayOfYear(c, 2003);
+  if (d0 < crash && s.day >= crash && s.cash >= 0)
+    grant(
+      s,
+      "survived-crash",
+      `Achievement: ${c.achievements.find((a) => a.id === "survived-crash")?.name ?? "survived-crash"}.`,
+    );
+
+  s.offers = s.offers.filter((o) => o.expires_day > s.day);
   refreshOffers(c, s);
   announce(c, s);
   checkAchievements(c, s);
@@ -328,6 +362,8 @@ function announce(c: Content, s: Save): void {
 /** One headline per rival per app, the first time they're both on the market. */
 function meetRival(c: Content, s: Save, app: PublishedApp, r: Rival, year: number): void {
   if (app.rivals_seen.includes(r.id)) return;
+  // A sunset app has no users left to win or lose.
+  if (appStatus(app, s.day) === "sunset") return;
   if (!rivalsFor(c, app.spec.genre, yearAt(c, app.launch_day), year).includes(r)) return;
   app.rivals_seen.push(r.id);
   const share = shareVs(app.review, r.quality);
@@ -360,15 +396,15 @@ function checkAchievements(c: Content, s: Save): void {
   if (
     st.subscription_earned >= 50000 &&
     grant(s, "recurring-revenue", `Achievement: ${name("recurring-revenue")}. +$10,000.`)
-  )
+  ) {
     s.cash += 10000;
+    settleStrike(s);
+  }
   if (st.ads_earned >= 1e6) grant(s, "ad-empire", `Achievement: ${name("ad-empire")}.`);
   if (st.clean_ships >= 5)
     grant(s, "zero-bugs", `Achievement: ${name("zero-bugs")}. 5% fewer bugs from now on.`);
   if (st.bugs_by_hand >= 100) grant(s, "bug-hunter", `Achievement: ${name("bug-hunter")}.`);
   if (st.rivals_beaten >= 1) grant(s, "giant-slayer", `Achievement: ${name("giant-slayer")}.`);
-  if (yearAt(c, s.day) >= 2003 && s.cash >= 0 && !s.strike)
-    grant(s, "survived-crash", `Achievement: ${name("survived-crash")}.`);
   if ((s.staff["singularity"] ?? 0) > 0)
     grant(
       s,
@@ -380,7 +416,7 @@ function checkAchievements(c: Content, s: Save): void {
 // ---------------------------------------------------------------- actions
 
 export function writeCode(c: Content, save: Save, clicks: number): Save {
-  if (clicks <= 0) return save;
+  if (!Number.isSafeInteger(clicks) || clicks <= 0) return save;
   const s = clone(save);
   // Writing code un-pauses the game: a paused calendar is for thinking, not free work.
   s.paused = false;
@@ -473,7 +509,7 @@ function needSlot(c: Content, save: Save): void {
 
 export function acceptOffer(c: Content, save: Save, offerId: string): Save {
   const offer = save.offers.find((o) => o.id === offerId);
-  if (!offer) fail("not_found", "That offer is gone.");
+  if (!offer || offer.expires_day <= save.day) fail("not_found", "That offer is gone.");
   needSlot(c, save);
   const s = clone(save);
   s.offers = s.offers.filter((o) => o.id !== offerId);
@@ -484,7 +520,8 @@ export function acceptOffer(c: Content, save: Save, offerId: string): Save {
     name: offer.title,
     loc: offer.loc,
     done: 0,
-    bugs: Math.max(1, Math.round(offer.bugs * effects(c, s).bugMult)),
+    // The team's bug rate and DevOps, like apps (design §4.1).
+    bugs: Math.max(1, Math.round(offer.bugs * bugMultiplier(c, s))),
     fixed: 0,
     start_day: s.day,
     locked_until: 0,
@@ -580,6 +617,11 @@ export function ship(c: Content, save: Save, projectId: string): Save {
   const p = save.projects.find((x) => x.id === projectId);
   if (!p) fail("not_found", "No such project.");
   if (!isComplete(p)) fail("not_done", "The code isn't finished yet.");
+  if (p.app && reachOf(c, p.app, yearAt(c, save.day)) === 0)
+    fail(
+      "no_platform",
+      "Every platform this app was built for has been retired. Drop it and build it for a live platform.",
+    );
   const s = clone(save);
   const open = openBugs(s, p);
   s.projects = s.projects.filter((x) => x.id !== projectId);
@@ -600,7 +642,7 @@ export function ship(c: Content, save: Save, projectId: string): Save {
   } else if (p.app) {
     const id = `a${s.serial++}`;
     const app = publish(c, s, id, p.name, p.app, open);
-    const lump = launchLump(c, app);
+    const lump = launchPay(c, s, app);
     app.earned = lump;
     s.cash += lump;
     s.stats.earned += lump;
@@ -622,6 +664,7 @@ export function ship(c: Content, save: Save, projectId: string): Save {
       `${app.name} launched. Reviews: ${app.review.toFixed(1)}/10.${lump > 0 ? ` Launch week: ${money(lump)}.` : ""}`,
     );
   }
+  settleStrike(s);
   checkAchievements(c, s);
   return s;
 }

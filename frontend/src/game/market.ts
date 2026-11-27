@@ -73,10 +73,14 @@ export function topicHeat(c: Content, t: Topic, day: number): number {
   );
 }
 
-/** The 2 hottest genres and topics this month (any that exist this year, owned or not). */
+/**
+ * The 2 hottest genres and topics this month (any that exist this year, owned or not).
+ * Measured on the 1st, so the ranking only changes when the month does.
+ */
 export function trending(c: Content, save: Save, day = save.day) {
-  const year = yearAt(c, day);
   const month = monthIndex(c, day);
+  day = month * c.balance.days_per_month;
+  const year = yearAt(c, day);
   const top = <T extends { id: string; year: number }>(items: T[], heat: (x: T) => number) =>
     items
       .filter((x) => x.year <= year)

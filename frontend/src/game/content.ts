@@ -19,8 +19,12 @@ import type {
   Upgrade,
 } from "./model";
 
-/** A year fraction for month `m` (1-12) of `y`: ym(2004, 2) is February 2004. */
-const ym = (y: number, m: number) => Math.round((y + (m - 1) / 12) * 1000) / 1000;
+/**
+ * A year fraction for month `m` (1-12) of `y`: ym(2004, 2) is February 2004. Computed the
+ * way rules.ts `yearAt` computes the year of a day (2000 + day / 360), so the first day of
+ * that month compares equal to it: an event or rival starts exactly on the 1st.
+ */
+const ym = (y: number, m: number) => 2000 + ((y - 2000) * 360 + (m - 1) * 30) / 360;
 
 export const BALANCE: Balance = {
   start_cash: 2000,

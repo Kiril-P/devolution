@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { MODELS, featureFit, quote, specProblem } from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
 import { platformReach } from "./market";
+import { hash } from "./rng";
 import type { AppSpec, Save, Tier } from "./model";
 import {
   dateLabel,
@@ -112,7 +113,7 @@ function play(p: Profile, minutes: number) {
     if (p.quiz > 0 && quizClock >= 5) {
       quizClock = 0;
       const target = s.projects.find((x) => T.openBugs(s, x) > 0 && s.day >= x.locked_until);
-      if (target) s = T.answerBug(C, s, target.id, Math.random() < p.quiz);
+      if (target) s = T.answerBug(C, s, target.id, hash(s.seed, "bot-quiz", s.day) < p.quiz);
     }
 
     // Ship what's done and clean (or done and waited a while without QA).

@@ -25,17 +25,51 @@ Azure password or client secret belongs in the repository.
 
 ## Architecture
 
-```
- Browser ── static UI (Azure Static Web Apps)
-   ├──► progression service (Container App, FastAPI) ── progression DB (Azure SQL serverless)
-   │         │ HTTP, only for purchases (2 s timeout)
-   └──► catalog service (Container App, FastAPI) ────── catalog DB (Azure SQL serverless)
+**Runtime** (what a player's browser talks to):
+
+```mermaid
+flowchart LR
+  USER(("Browser"))
+  subgraph AZ["Azure: rg-sdd-3a-g1, westeurope"]
+    SWA["Static Web Apps<br/>React build + config.js"]
+    subgraph ACA["Container Apps environment (each app scales 0 to 1)"]
+      PROG["progression<br/>FastAPI"]
+      CAT["catalog<br/>FastAPI"]
+    end
+    PDB[("progression DB<br/>Azure SQL serverless")]
+    CDB[("catalog DB<br/>Azure SQL serverless")]
+    LOGS[("Log Analytics<br/>+ Workbook DEVOLUTION")]
+  end
+  USER -->|"loads the UI"| SWA
+  USER -->|"game API, CORS: UI origin only"| PROG
+  USER -->|"GET catalog; writes need X-Admin-Key"| CAT
+  PROG -->|"HTTP, purchases only, 2 s timeout"| CAT
+  PROG --> PDB
+  CAT --> CDB
+  PROG -.->|"JSON request logs"| LOGS
+  CAT -.->|"JSON request logs"| LOGS
 ```
 
-- **progression** owns the game saves, the LOC balance, production, technical debt, eras and purchases.
-- **catalog** owns upgrade definitions (full CRUD, editor page in the UI).
+**Pipeline** (how a change gets there):
 
-Details are in [`docs/spec.md`](docs/spec.md). `TODO(G)`: replace this with a diagram that matches the deployment.
+```mermaid
+flowchart LR
+  PR["Pull request"] --> CI["CI: lint, format,<br/>tests + 70% coverage,<br/>audits, Bandit, image build"]
+  CI -->|"review + approval"| MAIN["merge to main"]
+  MAIN --> CD1["CD: re-run CI"]
+  CD1 --> CD2["push :sha images<br/>to GHCR"]
+  CD2 --> CD3["OIDC login,<br/>update both Container Apps,<br/>deploy UI to Static Web Apps"]
+  CD3 --> CD4["wait for both /health = 200<br/>(migrations run on startup)"]
+  CD4 --> CD5["smoke test:<br/>catalog, new game,<br/>write code, read back"]
+```
+
+- **progression** owns the game saves, the LOC balance, production, technical debt, eras, purchases and the contracts game. It has its own SQL server and database.
+- **catalog** owns upgrade definitions (full CRUD, editor page in the UI). It has its own SQL server and database.
+- The two services only talk over HTTP: progression asks catalog for an upgrade when a player buys it. If catalog is down, buying fails with 503 `catalog_unavailable` and the rest of the game keeps working.
+- Each service applies its own migrations on startup, before `/health` reports ready.
+- Locally, `docker compose` runs the same shape: two SQL Server 2022 containers instead of Azure SQL, and nginx instead of Static Web Apps.
+
+Details are in [`docs/spec.md`](docs/spec.md), the data model in [`docs/data-model.md`](docs/data-model.md), and why it is split this way in [`docs/decisions.md`](docs/decisions.md).
 
 ## Run locally
 
@@ -57,13 +91,43 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Run the tests
 
+Needs Python 3.12 and Node 22 (the versions CI uses). The same commands CI runs:
+
+```bash
+# each backend service (repeat for services/catalog)
+cd services/progression
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+ruff check . && ruff format --check .
+pytest --cov=app/domain --cov-fail-under=70
+
+# frontend
+cd frontend
+npm ci
+npm run lint && npm run format:check
+npm run coverage && npm run build
+```
+
+The progression SQL tests (`tests/test_games_sql.py`) need a SQL Server (`TEST_DB_HOST` and friends); without one they are skipped. CI starts a throwaway SQL Server 2022 container for them. To check the whole stack end to end, start compose and run the smoke test (see [Deployment](#deployment)).
+
 The CI workflow runs on pull requests and non-main branch pushes, and is callable by CD before deployment. It installs each service's locked development requirements, runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, Python dependency audits, and Bandit SAST. The production npm dependency audit is blocking; a full npm audit also runs as a report because the current Vite/Vitest development toolchain has advisories that do not ship in the UI image. CI also builds both backend images. Bandit is the enforced SAST check; CodeQL is not enabled because repository code scanning is disabled.
 
 ## Reproduce the Azure setup
 
-The one-time resource setup is parameterized in [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). Export the required values in your shell first; never put passwords in the repository. Install `sqlcmd`, export `MY_IP`, and provide `GITHUB_OWNER_ID` and `GITHUB_REPOSITORY_ID` when adding the numeric OIDC credential. It creates the Log Analytics workspace, ACA environment, two serverless SQL databases, exactly two Container Apps and one Static Web App. The initial Container App image is only a bootstrap placeholder; CD replaces it with the SHA-tagged GHCR images.
+The one-time resource setup is [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). It is run once, by hand, by the Azure owner; after that only CD changes Azure. It expects the resource group `rg-sdd-<class>-g<N>` and the managed identity `sdd-<class>-g<N>-github` to exist already (the course provides both).
 
-The provisioning script requires `SQL_ADMIN_PASSWORD`, `PROGRESSION_DB_PASSWORD`, `CATALOG_DB_PASSWORD`, `CATALOG_ADMIN_KEY`, and `MY_IP` as local environment variables. It uses separate contained users (`progression_app` and `catalog_app`) with only their own database credentials, and temporarily opens `MY_IP` for setup before closing the rule. The CD workflow expects these GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`. Set them in the repository settings, never in a committed file. On the first deployment, the image pull may fail because the GHCR packages do not exist until publishing is attempted. Following the group guide, make both packages public after that first failed pull, then re-run the failed job. Subsequent deployments can pull the images without registry credentials.
+1. Install the Azure CLI and `sqlcmd`, then `az login --tenant <IE tenant>`.
+2. Export the inputs in your shell. Never put the passwords in a file in the repository.
+   ```bash
+   export AZURE_SUBSCRIPTION_ID=...  CLASS_CODE=3a  GROUP_NUMBER=1
+   export SQL_ADMIN_PASSWORD=...  PROGRESSION_DB_PASSWORD=...  CATALOG_DB_PASSWORD=...
+   export CATALOG_ADMIN_KEY=...   MY_IP=$(curl -s https://api.ipify.org)
+   export GITHUB_OWNER_ID=$(gh api repos/Kiril-P/devolution --jq .owner.id)
+   export GITHUB_REPOSITORY_ID=$(gh api repos/Kiril-P/devolution --jq .id)
+   ```
+3. Run `infrastructure/azure/provision.sh`. It creates the Log Analytics workspace, the Container Apps environment, two SQL servers with one serverless database each, exactly two Container Apps, one Static Web App and the monitoring workbook. It adds the OIDC federated credential for `main` to the managed identity. It creates the contained users `progression_app` and `catalog_app`, each with access to its own database only, opening `MY_IP` on the SQL firewall for that step and closing it again afterwards. The Container Apps start on a bootstrap placeholder image; CD replaces it with the SHA-tagged GHCR images.
+4. Add these GitHub Actions secrets in the repository settings (never in a committed file): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+5. Merge to `main` (or re-run CD). On the very first deployment the image pull can fail because the GHCR packages don't exist until the first push. Following the group guide, make both packages public after that failed pull, then re-run the failed job. Later deployments pull without registry credentials.
 
 ## Deployment
 
@@ -85,14 +149,16 @@ Each service writes one JSON line per request to stdout (`svc`, `method`, `path`
 
 ## Team
 
-| Name    | GitHub         | Workstreams |
-| ------- | -------------- | ----------- |
-| Kiril   | Kiril-P        |             |
-| Nicolas | nicolas-gls    |             |
-| Declan  | @TODO          |             |
-| Georgy  | @TODO          |             |
-| Rodrigo | @TODO          |             |
-| Will    | kaspersen-will |             |
+Workstreams (see [`plan.md`](plan.md) §4) are taken from the `ws-*` labels on each member's assigned issues. Product Owner and Scrum Master per sprint are recorded in [`docs/scrum/`](docs/scrum/).
+
+| Name    | GitHub                                           | Workstreams |
+| ------- | ------------------------------------------------ | ----------- |
+| Kiril   | [Kiril-P](https://github.com/Kiril-P)            | B progression, C catalog, D game screen, E editor, G docs |
+| Nicolas | [nicolas-gls](https://github.com/nicolas-gls)    | A Azure + CD, F CI |
+| Declan  | [Declamski](https://github.com/Declamski)        | D game screen, F CI + monitoring |
+| Georgy  | [G-Lifshitz](https://github.com/G-Lifshitz)      | C catalog, E editor |
+| Rodrigo | TODO(wil)                                        | TODO(wil)   |
+| Will    | [kaspersen-will](https://github.com/kaspersen-will) | B progression, D game screen, E editor |
 
 ## Repository docs
 

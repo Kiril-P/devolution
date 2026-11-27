@@ -53,9 +53,13 @@ class FakeCatalogRepo:
         return True
 
     def update_row(self, kind, item_id, data, order):
-        if (kind, item_id) not in self.rows:
+        """`order` None keeps the row's display_order, like UPDATE_KEEP_ORDER."""
+        row = self.rows.get((kind, item_id))
+        if row is None:
             return False
-        self.rows[(kind, item_id)].update(data=copy.deepcopy(data), display_order=order)
+        row["data"] = copy.deepcopy(data)
+        if order is not None:
+            row["display_order"] = order
         return True
 
     def delete_row(self, kind, item_id):

@@ -94,6 +94,13 @@ def test_writes_send_json_text_and_parameters(monkeypatch):
     assert json.loads(conn.calls[0][1][2]) == data
 
 
+def test_update_without_an_order_keeps_the_column(monkeypatch):
+    conn = StubConnection()
+    assert make_repo(monkeypatch, conn).update_row("contract", "c1", {"id": "c1"}, None)
+    assert conn.calls == [(repo_module.UPDATE_KEEP_ORDER, ('{"id":"c1"}', "contract", "c1"))]
+    assert "display_order" not in repo_module.UPDATE_KEEP_ORDER
+
+
 def test_update_and_delete_of_a_missing_row_are_false(monkeypatch):
     repo = make_repo(monkeypatch, StubConnection(rowcount=0))
     assert not repo.update_row("role", "x1", {}, 0)
@@ -158,5 +165,6 @@ def test_non_operational_errors_are_not_503(monkeypatch):
 def test_placeholders_match_parameters():
     assert repo_module.INSERT.count("%") == 4
     assert repo_module.UPDATE.count("%") == 4
+    assert repo_module.UPDATE_KEEP_ORDER.count("%") == 3
     assert repo_module.GET.count("%s") == 2
     assert repo_module.DELETE.count("%s") == 2

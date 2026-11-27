@@ -273,3 +273,101 @@ def test_content_without_balance_is_500():
     res = TestClient(app, raise_server_exceptions=False).get("/content")
     assert res.status_code == 500
     assert res.json()["error"] == "internal"
+
+
+# ---------------------------------------------------------------- rules across rows
+
+
+@pytest.mark.parametrize(
+    ("kind", "item"),
+    [("achievement", "hello-world"), ("achievement", "the-last-commit"), ("role", "qa-tester"),
+     ("role", "singularity")],
+)  # fmt: skip
+def test_definitions_the_game_code_uses_cannot_be_deleted(client, repo, kind, item):
+    res = client.delete(f"/definitions/{kind}/{item}", headers=ADMIN)
+    assert res.status_code == 409
+    assert res.json() == {
+        "error": "definition_required",
+        "message": f"The game code uses {kind} {item} by id, so it can't be deleted. "
+        "Edit it instead.",
+    }
+    assert repo.get_row(kind, item) is not None
+
+
+def test_definitions_the_game_code_uses_can_still_be_edited(client):
+    hello = {**next(a for a in CONTENT["achievements"] if a["id"] == "hello-world")}
+    res = client.put(
+        "/definitions/achievement/hello-world", json={**hello, "name": "Hi"}, headers=ADMIN
+    )
+    assert res.status_code == 200
+    # The id can't change on a PUT: the body's id must be the URL's.
+    moved = client.put(
+        "/definitions/achievement/hello-world", json={**hello, "id": "hi-world"}, headers=ADMIN
+    )
+    assert moved.status_code == 422
+
+
+def office_numbers(client) -> list[int]:
+    return [o["number"] for o in client.get("/definitions/office").json()]
+
+
+def office(number: int, item_id: str) -> dict:
+    return {**CONTENT["offices"][-1], "id": item_id, "number": number}
+
+
+def test_offices_stay_numbered_one_to_n(client):
+    last = CONTENT["offices"][-1]
+    assert office_numbers(client) == [1, 2, 3, 4, 5]
+    for item in ("basement", "coworking"):  # office 1, and one in the middle
+        res = client.delete(f"/definitions/office/{item}", headers=ADMIN)
+        assert res.status_code == 409
+        assert res.json()["error"] == "office_numbers_conflict"
+    for number in (5, 7, 0):  # a repeat, a gap, and not a valid number at all
+        res = client.post("/definitions/office", json=office(number, "moon"), headers=ADMIN)
+        assert res.status_code == (422 if number == 0 else 409), number
+    res = client.put(f"/definitions/office/{last['id']}", json={**last, "number": 6}, headers=ADMIN)
+    assert res.status_code == 409
+    assert res.json()["error"] == "office_numbers_conflict"
+    assert office_numbers(client) == [1, 2, 3, 4, 5]
+
+    # The next number, and deleting the last office, are fine.
+    assert (
+        client.post("/definitions/office", json=office(6, "moon"), headers=ADMIN).status_code == 201
+    )
+    assert client.delete("/definitions/office/moon", headers=ADMIN).status_code == 204
+    assert client.delete(f"/definitions/office/{last['id']}", headers=ADMIN).status_code == 204
+    assert office_numbers(client) == [1, 2, 3, 4]
+    # An edit that keeps the number is fine.
+    garage = {**CONTENT["offices"][1], "name": "Big Garage"}
+    assert client.put("/definitions/office/garage", json=garage, headers=ADMIN).status_code == 200
+
+
+def test_the_only_office_cannot_be_deleted(client, repo):
+    for row in client.get("/definitions/office").json()[:0:-1]:
+        assert client.delete(f"/definitions/office/{row['id']}", headers=ADMIN).status_code == 204
+    res = client.delete("/definitions/office/basement", headers=ADMIN)
+    assert res.status_code == 409
+    assert "at least one office" in res.json()["message"]
+    assert client.delete("/definitions/office/nowhere", headers=ADMIN).status_code == 404
+
+
+def test_put_without_order_keeps_the_current_position(client, repo):
+    """The UPDATE itself keeps display_order, so a row deleted and re-created between the
+    PUT's read and its write keeps its new place instead of the one read earlier."""
+    real_update = repo.update_row
+
+    def recreated_in_between(kind, item_id, data, order):
+        repo.rows[(kind, item_id)]["display_order"] = 990
+        return real_update(kind, item_id, data, order)
+
+    repo.update_row = recreated_in_between
+    changed = {**CONTENT["contracts"][0], "title": "Landing page v2"}
+    assert (
+        client.put("/definitions/contract/bakery-landing", json=changed, headers=ADMIN).status_code
+        == 200
+    )
+    assert repo.get_row("contract", "bakery-landing")["display_order"] == 990
+    # Kinds with an `order` still move to it.
+    role = {**INTERN, "order": 5}
+    assert client.put("/definitions/role/intern", json=role, headers=ADMIN).status_code == 200
+    assert repo.get_row("role", "intern")["display_order"] == 5

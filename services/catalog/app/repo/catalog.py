@@ -30,6 +30,11 @@ UPDATE = (
     "UPDATE definitions SET data = %s, display_order = %d, updated_at = SYSUTCDATETIME()"
     " WHERE kind = %s AND id = %s"
 )
+# For kinds without an `order` field: the row keeps its display_order in the same
+# statement, so nothing read earlier (a row deleted and re-created since) can overwrite it.
+UPDATE_KEEP_ORDER = (
+    "UPDATE definitions SET data = %s, updated_at = SYSUTCDATETIME() WHERE kind = %s AND id = %s"
+)
 DELETE = "DELETE FROM definitions WHERE kind = %s AND id = %s"
 
 
@@ -111,9 +116,13 @@ class SqlCatalogRepo:
             raise
         return True
 
-    def update_row(self, kind: str, item_id: str, data: dict, order: int) -> bool:
+    def update_row(self, kind: str, item_id: str, data: dict, order: int | None) -> bool:
+        """`order` None keeps the row's current display_order."""
         with self._cursor() as cur:
-            cur.execute(UPDATE, (to_json(data), order, kind, item_id))
+            if order is None:
+                cur.execute(UPDATE_KEEP_ORDER, (to_json(data), kind, item_id))
+            else:
+                cur.execute(UPDATE, (to_json(data), order, kind, item_id))
             return cur.rowcount == 1
 
     def delete_row(self, kind: str, item_id: str) -> bool:

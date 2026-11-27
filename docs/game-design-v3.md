@@ -330,17 +330,23 @@ Platform and feature LOC extras are *not* in `base_LOC`, so extra platforms only
 
 ### 6.8 App experience and studio level
 
-Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20 *(tune)*.
+Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
 
-| Level | Reward |
-|---|---|
-| 2 | Medium apps |
-| 3 | Medium contracts, Senior Dev |
-| 4 | Market Research R&D |
-| 5 | Version 2.0 sequels |
-| 6 | Large apps |
-| 7 | Large contracts |
-| 8+ | One extra discount on R&D per level (−3%) |
+**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`; a `year` stays only on real history (platform releases, era features, AI-era roles, the later offices). Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
+
+| Level | Title | Opens |
+|---|---|---|
+| 1 | Freelancer | Contracts (Small), Team (Intern, Junior Dev), office upgrades (keyboard, mouse) |
+| 2 | Side Project | **Apps** (Small), the Garage, Dual Monitors, Espresso Machine |
+| 3 | Studio | **R&D** (first genres, topics, platforms, Multiplayer), Medium contracts, Senior Dev |
+| 4 | Indie | Medium apps, QA Automation and QA Tester, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
+| 5 | Agency | **DevOps** (Version Control, Design Patterns, Unit Tests), Version 2.0 sequels, Coworking Space, mobile platforms and most 2007–2010 features (still on their dates) |
+| 6 | Scale-up | Large apps, **Training**, Reverse Proxy, CI/CD, Offshore Dev Farm |
+| 7 | Enterprise | Large contracts, Load Balancer, Tech Campus, Scrum Team |
+| 8–10 | Legacy Vendor, Too Big to Fail, Antitrust Case | Containerization, Automated Code Review, Kubernetes, Observability, the AI and speculative roles, Orbital HQ |
+| 8+ | | One extra discount on R&D per level (−3%) |
+
+The numbers are data: `system_levels`, `level_titles`, `xp_base`/`xp_power` and each definition's `level` (`content.ts`, catalog).
 
 ## 7. Upgrades (all bought with money)
 
@@ -359,8 +365,8 @@ Every upgrade is a catalog row with an effect type, so the editor page can rebal
 | Topics (Healthcare, E-Sports, Travel, Real Estate, Cars) | 3,000–60,000 | E-Sports 2002 | unlock topic |
 | Platforms (Mac, Linux, Console, iOS, Android, …) | 5,000–1M | release date | unlock platform |
 | Features (each beyond the starting four) | 2,000–400,000 | release year | unlock feature |
-| Market Research: <genre> | 2,500 | Level 4 | reveal that genre's synergy row |
-| **QA Automation** | 20,000 | Level 2 | team auto-fixes bugs (§4.3); unlocks QA Tester |
+| Market Research: <genre> | 2,500 | Level 4 (Market) | reveal that genre's synergy row |
+| **QA Automation** | 20,000 | Level 4 | team auto-fixes bugs (§4.3); unlocks QA Tester |
 | QA speed I / II / III | 50k / 400k / 4M | QA Automation | auto-fix interval ×0.8 each |
 
 Starting unlocks: genres Word Processor, Spreadsheet, Accounting Software, Video Game; topics Finance, Education, Music, Food; platforms Windows, Web; features User Accounts, Search, Export to PDF, Offline Mode.

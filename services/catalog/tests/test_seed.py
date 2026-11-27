@@ -1,8 +1,11 @@
 """The committed seed migration matches the fixture and the generator."""
 
 import importlib.util
+import json
+import re
 from pathlib import Path
 
+from app.domain.catalog import LIST_KINDS
 from app.domain.migrations import split_batches
 from tests.fakes import load_fixture
 
@@ -17,13 +20,60 @@ def load_generator():
     return module
 
 
-def test_committed_seed_is_up_to_date():
-    # Only true until 0004 is merged. After that, never regenerate or edit 0004 (AGENTS.md):
-    # when the defaults change, delete this test and add a new numbered migration instead.
-    gen = load_generator()
-    assert SEED.read_text(encoding="utf-8") == gen.build_sql(load_fixture()), (
-        "Run scripts/gen_seed.py and commit migrations/0004_v3_seed.sql."
-    )
+INSERT = re.compile(r"VALUES \(N'(\w+)', N'([\w-]+)', N'((?:[^']|'')*)', -?\d+\);")
+UPDATE = re.compile(
+    r"UPDATE definitions\nSET data = JSON_MODIFY\(data, '([$.\w]+)', (.+?)\), "
+    r"updated_at = SYSUTCDATETIME\(\)\nWHERE kind = N'(\w+)'(?: AND id = N'([\w-]+)')?"
+    r"(?: AND JSON_VALUE\(data, '[$.\w]+'\) (?:= N'([^']*)'|(IS NULL)))?;"
+)
+
+
+def sql_value(text: str):
+    """A JSON_MODIFY value: a number, N'text' or JSON_QUERY(N'json')."""
+    if text.startswith("JSON_QUERY(N'"):
+        return json.loads(text[len("JSON_QUERY(N'") : -2].replace("''", "'"))
+    if text.startswith("N'"):
+        return text[2:-1].replace("''", "'")
+    return json.loads(text)
+
+
+def replay(sql: str, rows: dict) -> int:
+    """Applies a migration's guarded JSON_MODIFY updates to `rows`; returns how many matched."""
+    count = 0
+    for path, value, kind, row_id, equals, missing in UPDATE.findall(sql):
+        count += 1
+        keys = path.split(".")[1:]
+        for (k, i), data in rows.items():
+            if k != kind or (row_id and i != row_id):
+                continue
+            *parents, last = keys
+            target = data
+            for key in parents:
+                target = target[key]
+            if missing and last in target:
+                continue
+            if equals and json.dumps(target.get(last)) != equals:
+                continue
+            target[last] = sql_value(value)
+    return count
+
+
+def test_0004_and_the_later_seeds_give_the_fixture():
+    """0004 is merged and never changes (AGENTS.md): every later change to the defaults is
+    a migration of guarded JSON_MODIFY updates. Replaying them on 0004 gives the fixture."""
+    rows = {
+        (kind, row_id): json.loads(data.replace("''", "'"))
+        for kind, row_id, data in INSERT.findall(SEED.read_text(encoding="utf-8"))
+    }
+    for path in sorted(ROOT.glob("migrations/*.sql")):
+        if int(path.name[:4]) > 4:
+            sql = path.read_text(encoding="utf-8")
+            assert replay(sql, rows) == sql.count("UPDATE definitions"), path.name
+    content = load_fixture()
+    expected = {("balance", "default"): content["balance"]}
+    for kind, key in LIST_KINDS.items():
+        expected.update({(kind, item["id"]): item for item in content[key]})
+    assert rows == expected
 
 
 def test_seed_has_one_insert_per_definition_and_one_batch_per_kind():

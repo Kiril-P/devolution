@@ -129,6 +129,18 @@ def level_of(c: dict, xp: float) -> int:
     return level
 
 
+# The part of the game each upgrade category belongs to (rules.ts CATEGORY_SYSTEM).
+CATEGORY_SYSTEM = {"rnd": "rnd", "training": "training", "devops": "devops", "office": None}
+
+
+def system_level(c: dict, system: str | None) -> int:
+    """The studio level a part of the game opens at (rules.ts `systemLevel`). Content from
+    before levels gated it has no `system_levels`: open from level 1."""
+    if system is None:
+        return 1
+    return c["balance"].get("system_levels", {}).get(system, 1)
+
+
 def rnd_price(c: dict, cost: float, level: int) -> int:
     discount = min(0.5, max(0, level - 7) * c["balance"]["rnd_discount_per_level"])
     return js_round(cost * (1 - discount))
@@ -793,8 +805,9 @@ def check_upgrades(t: Transition) -> list[str]:
             continue
         if t.year < u["year"]:
             problems.append(f"upgrades: {uid} isn't available before {u['year']}")
-        if t.level < u["level"]:
-            problems.append(f"upgrades: {uid} needs studio level {u['level']}")
+        need = max(u["level"], system_level(t.c, CATEGORY_SYSTEM.get(u["category"])))
+        if t.level < need:
+            problems.append(f"upgrades: {uid} needs studio level {need}")
         if u["requires"] and u["requires"] not in t.next["upgrades"]:
             problems.append(f"upgrades: {uid} needs {u['requires']}")
         if u["role_count"] is not None and u["target"]:
@@ -831,6 +844,9 @@ def check_unlocks(t: Transition) -> list[str]:
             problems.append(f"unlocked: {key} is free from the start")
         if t.year < d["year"]:
             problems.append(f"unlocked: {key} isn't available before {d['year']}")
+        need = max(d.get("level", 1), system_level(t.c, "rnd"))
+        if t.level < need:
+            problems.append(f"unlocked: {key} needs studio level {need}")
         if d.get("until") is not None and t.prev_year >= d["until"]:
             problems.append(f"unlocked: {key} was discontinued in {d['until']}")
     return problems
@@ -844,14 +860,15 @@ def _free_research(t: Transition) -> str | None:
 
 
 def check_research(t: Transition) -> list[str]:
-    """Market research only grows and needs level 4 (except the first app's genre)."""
+    """Market research only grows and needs the Market's level (except the first app's genre)."""
     genres = t.unlockables["genre"]
     problems, new = _grew(t, "researched", lambda gid: gid in genres)
     for gid in new:
         if gid not in genres:
             problems.append(f"researched: no genre called {gid}")
-        elif gid != _free_research(t) and t.level < 4:
-            problems.append("researched: market research needs studio level 4")
+        elif gid != _free_research(t) and t.level < system_level(t.c, "market"):
+            need = system_level(t.c, "market")
+            problems.append(f"researched: market research needs studio level {need}")
     return problems
 
 
@@ -968,6 +985,8 @@ def check_office(t: Transition) -> list[str]:
             problems.append(f"office: there is no office {number}")
         elif t.year < o["year"]:
             problems.append(f"office: {o['id']} isn't available before {o['year']}")
+        elif t.level < o.get("level", 1):
+            problems.append(f"office: {o['id']} needs studio level {o['level']}")
     return problems
 
 
@@ -1128,8 +1147,9 @@ def spec_problems(t: Transition, spec: dict, where: str) -> list[str]:
             spec["topic"],
         ):
             problems.append(f"{where}: a sequel needs an app of the same genre and topic")
-        if t.level < 5:
-            problems.append(f"{where}: sequels need studio level 5")
+        if t.level < system_level(t.c, "sequels"):
+            need = system_level(t.c, "sequels")
+            problems.append(f"{where}: sequels need studio level {need}")
     return problems
 
 

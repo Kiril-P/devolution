@@ -92,12 +92,13 @@ The design and its reasoning are in `docs/game-design-v3.md`. The rules are code
 - **Money:** contracts pay on delivery (×0.7 late, −15% per open bug down to 25%); apps pay continuously (paid apps also take 25% of their lifetime revenue at launch). Salaries are charged when the month index passes `paid_month`. Cash below $0 with staff = strike (team output ×0.25).
 - **Bugs:** bug *i* of *n* appears when progress passes `(i ± jitter)/(n+1)`. A right quiz answer fixes one (every third in a row fixes a bonus one); a wrong one locks that project's quiz for 10 s. QA Automation fixes one bug every `autofixSeconds()`.
 - **Randomness** is always `hash(seed, …)` of the save's seed, never `Math.random()`, so a save always plays out the same way.
+- **Levels:** the studio level (`levelOf(xp)`) is the main gate. Every role, office, upgrade and R&D unlock (genre, topic, platform, feature) has a `level`; whole categories open at `balance.system_levels` (`rnd`, `market` for the Market and research, `devops`, `training`, `sequels`), apps at `balance.apps.small.level`, and the gate of an item is the higher of its own level and its category's. A `year` gate stays only on real history. Content without these fields (older catalog rows, cached copies) counts as level 1. The unlock table is in `docs/game-design-v3.md` §6.8.
 - **Balance:** `SIM=1 npx vitest run src/game/balance.sim.test.ts` plays three bot profiles and prints the pacing.
 
 **How progression checks a save** (`validate_transition(prev, next, elapsed_seconds, content)`, every rule its own function with a test):
 - **Shape and identity:** types, finite numbers, version 3, same id and seed, `serial` never goes down.
 - **Time:** the day never goes back and moves at most `elapsed / seconds_per_day × 1.25 + 2` days. `paid_month` equals the month index of `next.day`.
-- **Purchases:** upgrades, unlocks, research, achievements and offices only grow. Each new one exists, passes its gate (year, level, prerequisite, role count) and is paid. Hires are paid, gated and fit the office. Entries the catalog has since deleted may stay; only new entries must exist, and staff in a deleted role only fails if that count went up.
+- **Purchases:** upgrades, unlocks, research, achievements and offices only grow. Each new one exists, passes its gate (year, level including its category's `system_levels`, prerequisite, role count) and is paid. Hires are paid, gated and fit the office. Entries the catalog has since deleted may stay; only new entries must exist, and staff in a deleted role only fails if that count went up.
 - **Contracts:** a new offer has at least its tier's `floor_loc` (one 200-LOC tutorial offer while `tutorial_offered` was false) and pays at most `loc × rate(day) × premium × events`. Contracts offered and delivered between two saves are bounded by the code actually available.
 - **Apps:** a new app's code is its exact `appLoc()`. Its appeal, review and lifetime revenue are at most the best case for its spec and open bugs (mirrors `quote()`). Earned revenue follows the best case of the revenue curve. Known projects and apps keep their fixed numbers; `0 ≤ fixed ≤ bugs` and `fixed` never decreases.
 - **LOC:** written code ≤ the team's best output for the in-game time that passed (plus one extra person per role for hires let go inside the interval) + 30 clicks/s, where click time is capped at the in-game time plus 10 minutes of paused clicking.
@@ -141,7 +142,7 @@ Kinds: `balance`, `role`, `office`, `upgrade`, `genre`, `topic`, `platform`, `fe
 
 ## 7. Data model (`docs/data-model.md` must match the real migrations)
 
-**catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql` (generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py`).
+**catalog DB:** `definitions(kind NVARCHAR(20), id NVARCHAR(40), data NVARCHAR(MAX) JSON, display_order INT, created_at, updated_at)`, PK `(kind, id)`, CHECKs on kind, id pattern, `ISJSON(data)` and a single `balance` row with id `default`. Seeded by `0004_v3_seed.sql` (generated from `content.ts` by `frontend/scripts/export-content.ts` and `services/catalog/scripts/gen_seed.py`); later default changes are new migrations of guarded `JSON_MODIFY` updates (e.g. `0006_level_gates.sql`).
 
 **progression DB:** `saves(id NVARCHAR(36) PK, revision INT ≥ 1, data NVARCHAR(MAX) JSON, created_at, updated_at)`.
 

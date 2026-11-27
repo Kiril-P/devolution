@@ -19,6 +19,7 @@ import {
   monthIndex,
   monthOfYear,
   rateAt,
+  systemLevel,
   teamBugRate,
   yearAt,
 } from "./rules";
@@ -93,7 +94,8 @@ export function specProblem(c: Content, save: Save, spec: AppSpec): string | nul
     if (!orig) return "That app doesn't exist.";
     if (orig.spec.genre !== spec.genre || orig.spec.topic !== spec.topic)
       return "A sequel keeps the genre and topic.";
-    if (levelOf(c, save.xp) < 5) return "Sequels need studio level 5.";
+    const need = systemLevel(c, "sequels");
+    if (levelOf(c, save.xp) < need) return `Sequels need studio level ${need}.`;
   }
   return null;
 }

@@ -7,6 +7,8 @@
 export type Tier = "small" | "medium" | "large";
 export type Model = "paid" | "subscription" | "ads";
 export type UpgradeCategory = "rnd" | "training" | "devops" | "office";
+/** The parts of the game that open with the studio level (Balance.system_levels). */
+export type GameSystem = "rnd" | "market" | "devops" | "training" | "sequels";
 export type UpgradeEffect =
   | "click_add"
   | "click_mult"
@@ -73,6 +75,13 @@ export interface Balance {
   xp_power: number;
   max_level: number;
   rnd_discount_per_level: number;
+  /**
+   * Studio level at which each part of the game opens (docs/game-design-v3.md §6.8).
+   * Apps open at `apps.small.level`; contracts, Team and office upgrades are open from the start.
+   */
+  system_levels: Record<GameSystem, number>;
+  /** What the studio is called at each level, from level 1; later levels keep the last one. */
+  level_titles: string[];
   contracts: Record<
     Tier,
     {
@@ -129,6 +138,7 @@ export interface Office {
   description: string;
   cost: number;
   year: number;
+  level: number;
   cap: number;
   slots: number;
 }
@@ -162,6 +172,8 @@ interface Unlockable {
   start: boolean;
   cost: number;
   year: number;
+  /** Studio level needed to buy it with R&D (start items: 1). */
+  level: number;
 }
 
 /** Popularity at 2000, 2005, 2010, 2015, 2020, 2025 (interpolated, flat afterwards). */

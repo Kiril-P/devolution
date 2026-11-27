@@ -38,6 +38,7 @@ erDiagram
 
 - `0003_v3_definitions.sql` drops the Release 1 tables (`upgrades`, `tiers`, `stages`) and creates `definitions`.
 - `0004_v3_seed.sql` inserts the 249 default rows. It is generated: `node frontend/scripts/export-content.ts services/catalog/tests/fixtures/content.json` then `python services/catalog/scripts/gen_seed.py`.
+- `0006_level_gates.sql` changes the default rows in place with `JSON_MODIFY`: a `level` on every genre, topic, platform, feature and office, `system_levels` and `level_titles` on the balance, and the new levels of roles, upgrades and app sizes (spec §4 "Levels"). A value that differs from its 0004 default is left alone. `services/catalog/tests/test_seed.py` replays 0004 and the later migrations and checks the result is the fixture.
 
 ## progression: `saves`
 

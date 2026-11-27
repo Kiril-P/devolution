@@ -213,7 +213,9 @@ def test_market_curves():
 
 def test_feature_and_model_fit():
     assert sv.feature_fit(C, "no-such-feature", "spreadsheet", "finance") == 0
-    assert sv.feature_fit(C, "export-pdf", "spreadsheet", "finance") == 0.08
+    assert sv.feature_fit(C, "export-pdf", "spreadsheet", "finance") == 0.12
+    assert sv.feature_fit(C, "export-pdf", "project-manager", "finance") == 0.06
+    assert sv.feature_fit(C, "export-pdf", "social-media", "finance") == 0
     assert sv.feature_fit(C, "export-pdf", "video-game", "finance") == -0.08
     subs = {**SPEC, "model": "subscription"}
     base = sv.model_fit(C, subs, 2010)

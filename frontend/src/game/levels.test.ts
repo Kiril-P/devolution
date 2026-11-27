@@ -14,7 +14,8 @@ const step = (s: Save) => nextStep(C, s, T.derive(C, s));
 describe("level roadmap", () => {
   it("lists every level with its title, XP and what it opens", () => {
     const steps = levelRoadmap(C);
-    expect(steps).toHaveLength(10);
+    // Up to the highest gate: Neural Keyboard at level 16.
+    expect(steps).toHaveLength(16);
     expect(steps.map((s) => s.title).slice(0, 3)).toEqual(["Freelancer", "Side Project", "Studio"]);
     expect(steps[1].xp).toBe(xpFor(C, 2));
     expect(steps[0].unlocks).toEqual([]);
@@ -25,6 +26,7 @@ describe("level roadmap", () => {
     // Real history keeps its date next to the level.
     expect(unlocksAt(C, 5).join(" ")).toMatch(/iOS \(Jul 2008\)/);
     expect(unlocksAt(C, 8).join(" ")).toMatch(/3% cheaper/);
+    expect(unlocksAt(C, 12).join(" ")).toMatch(/AI Autocomplete/);
   });
 
   it("every definition above level 1 shows up on exactly one level", () => {

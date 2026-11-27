@@ -553,7 +553,7 @@ Playtesters got stuck in the Coworking Space, felt the team was weak (interns ne
 - **Tech Campus:** $1M from 2003 (was $2M from 2006).
 - **Output:** Intern 3, Junior Dev 8, Senior Dev 32, Offshore Dev Farm 100 LOC/s (were 2 / 6 / 25 / 80). Salaries are unchanged.
 - **Training:** 4 / 12 / 30 / 60 hires (was 10 / 25 / 50 / 100), costs 10× / 40× / 150× / 600× the base hire (was 30× / 120× / 600× / 3000×), ×1.25 / ×1.5 / ×1.5 / ×2.
-- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036).
+- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036). (Rebalanced and moved to level gates in the click power buff below.)
 
 | Bot | Tech Campus at | Full Coworking for | Clicks' share of output at 120 min |
 |---|---|---|---|
@@ -564,4 +564,21 @@ Playtesters got stuck in the Coworking Space, felt the team was weak (interns ne
 These bot runs were made before the app ROI and feature fit change above was merged.
 
 Still open: the Tech Campus (150 people) is full from about 2008 until Orbital HQ in 2035.
+
+## Click power buff (2026-11-27)
+
+Playtest feedback: manual clicking should stay a real way to play, not just the first minutes. The bot showed the gap in the middle game: once the team grows (Coworking to Tech Campus, 30-60 min), only Keyboard Shortcuts (2%) and Code Snippets (3%) were in reach, and AI Autocomplete and Neural Keyboard were locked behind 2021 and 2036, which a 3-hour session never sees. Changes, in `content.ts` and catalog migration `0009_click_power.sql`:
+
+- The six `click_team` upgrades are gated by **studio level** instead of year: Keyboard Shortcuts 4% (level 1, $5K), Code Snippets 5% (level 3, $40K), IDE Autocomplete 8% (level 5, $300K), Macro Keyboard 10% (level 8, $3M), AI Autocomplete 11% (level 12, $200M), Neural Keyboard 12% (level 16, $5B, was $50B). All six add up to half a second of the team's output per click (was 0.4, and only 0.15 before 2009).
+- The level list now runs to level 16, the Neural Keyboard's gate.
+
+Clicks' share of all code written (bot, `SIM=1 SIM_MINUTES=180`, before → after):
+
+| Bot | 30 min | 45 min | 60 min | 120 min |
+|---|---|---|---|---|
+| active (5 clicks/s) | 26% → 49% | 21% → 46% | 34% → 58% | 43% → 66% |
+| casual (1.5 clicks/s) | 43% → 44% | 12% → 24% | 14% → 21% | 19% → 29% |
+| designer (0.3 clicks/s) | unchanged (stays in the Garage, 12%) | | | |
+
+Office moves are unchanged; the active bot ships its first large app about 4 minutes sooner (29.7 → 25.9 min). Contracts are sized for `assumed_clicks` (1.5 clicks/s), so a player who clicks faster than that finishes them sooner and takes more of them; one who never clicks takes longer on contracts as click power grows.
 

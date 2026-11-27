@@ -2,7 +2,15 @@
 // curve. Pure functions; tycoon.ts applies them to the save.
 
 import type { AppSpec, Breakdown, Content, Model, PublishedApp, Save, Tier } from "./model";
-import { competition, curveAt, eventMults, platformReach, seasonal, trendFactor } from "./market";
+import {
+  competition,
+  curveAt,
+  eventMults,
+  platformReach,
+  seasonal,
+  shareVs,
+  trendFactor,
+} from "./market";
 import { hash, roll, signed } from "./rng";
 import {
   effects,
@@ -23,12 +31,16 @@ export function baseLoc(c: Content, size: Tier, day: number): number {
   return c.balance.apps[size].loc * Math.pow(c.balance.app_loc_growth, years);
 }
 
-/** Total LOC: base, plus every platform after the first, plus every feature. */
+/**
+ * Total LOC: base, plus every platform after the first, plus every feature. The priciest
+ * platform counts as the first, so the order you pick platforms in doesn't matter.
+ */
 export function appLoc(c: Content, save: Save, spec: AppSpec, day = save.day): number {
   const cap = effects(c, save).platformLoc;
-  const platforms = spec.platforms
-    .slice(1)
-    .reduce((s, id) => s + Math.min(cap, c.platforms.find((p) => p.id === id)?.loc ?? 0.35), 0);
+  const extras = spec.platforms.map((id) =>
+    Math.min(cap, c.platforms.find((p) => p.id === id)?.loc ?? 0.35),
+  );
+  const platforms = extras.length > 1 ? extras.reduce((s, x) => s + x, 0) - Math.max(...extras) : 0;
   const features = spec.features.reduce(
     (s, id) => s + (c.features.find((f) => f.id === id)?.loc ?? 0),
     0,
@@ -120,6 +132,8 @@ export function reachOf(c: Content, spec: AppSpec, year: number): number {
 }
 
 export interface Quote {
+  /** Sales multiplier from rivals and your own apps in the same genre, at launch. */
+  competition: number;
   loc: number;
   bugRange: [number, number];
   breakdown: Breakdown;
@@ -196,6 +210,9 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
     e.lifespanMult;
   const [m0, m1] = sz.lifespan_months;
   return {
+    competition:
+      competition(c, spec.genre, spec.topic, review, year, year) *
+      cannibalization(c, save, { id: null, spec, review, launch_day: day }, day),
     loc: appLoc(c, save, spec, day),
     bugRange: rawBugRange(c, spec).map((n) =>
       Math.max(1, Math.round(n * bugMultiplier(c, save))),
@@ -260,9 +277,57 @@ export function curveShare(model: Model, u: number, start = 0.3): number {
   return a / area;
 }
 
-/** The part of lifetime revenue paid at launch (paid apps' launch week). */
+/** The part of lifetime revenue that belongs to launch week (paid apps only). */
 export const launchLump = (c: Content, app: PublishedApp) =>
   app.spec.model === "paid" ? app.lifetime * c.balance.paid_launch_share : 0;
+
+/** What launch week actually pays: the lump, shared with whoever is already on the market. */
+export function launchPay(c: Content, save: Save, app: PublishedApp): number {
+  const year = yearAt(c, app.launch_day);
+  return (
+    launchLump(c, app) *
+    competition(c, app.spec.genre, app.spec.topic, app.review, year, year) *
+    cannibalization(c, save, app, app.launch_day)
+  );
+}
+
+/**
+ * Your own apps in the same genre, launched within a year of this one and still on sale,
+ * take its users the way a rival does (half in another topic). They only ever take: a
+ * player's users moving between their own apps aren't new users.
+ */
+export function cannibalization(
+  c: Content,
+  save: Save,
+  app: { id: string | null; spec: AppSpec; review: number; launch_day: number },
+  day: number,
+): number {
+  const year = c.balance.days_per_month * 12;
+  let f = 1;
+  for (const o of save.apps) {
+    if (o.id === app.id || o.spec.genre !== app.spec.genre) continue;
+    if (o.launch_day > day || day >= o.launch_day + o.lifespan_days) continue;
+    if (Math.abs(o.launch_day - app.launch_day) > year) continue;
+    const direct = Math.min(1, Math.max(0.3, 2 * shareVs(app.review, o.review)));
+    f *= o.spec.topic === app.spec.topic ? direct : 1 + (direct - 1) / 2;
+  }
+  return f;
+}
+
+/** The share of launch reach still on sale: retired platforms (Windows Phone) lose theirs. */
+export function liveReach(c: Content, app: PublishedApp, day: number): number {
+  const launch = yearAt(c, app.launch_day);
+  const now = yearAt(c, day);
+  let all = 0;
+  let live = 0;
+  for (const id of app.spec.platforms) {
+    const r = platformReach(c, id, launch, app.spec.genre);
+    all += r;
+    const p = c.platforms.find((x) => x.id === id);
+    if (p && (p.until === null || now < p.until)) live += r;
+  }
+  return all > 0 ? live / all : 1;
+}
 
 /** Seasons and noise for this app this month (1 = normal). */
 export function swing(c: Content, save: Save, app: PublishedApp, day: number): number {
@@ -290,13 +355,18 @@ export function earnedBetween(
   const rest = app.lifetime - launchLump(c, app);
   const share =
     curveShare(app.spec.model, u1, start) - curveShare(app.spec.model, Math.max(0, u0), start);
-  const year = yearAt(c, d1);
+  // Market conditions at the middle of the interval, so how time is split into ticks
+  // doesn't change what an app earns.
+  const mid = (d0 + d1) / 2;
+  const year = yearAt(c, mid);
   const launchYear = yearAt(c, app.launch_day);
   return (
     rest *
     share *
-    swing(c, save, app, d1) *
+    swing(c, save, app, mid) *
     competition(c, app.spec.genre, app.spec.topic, app.review, launchYear, year) *
+    cannibalization(c, save, app, mid) *
+    liveReach(c, app, mid) *
     eventMults(c, year).revenue
   );
 }

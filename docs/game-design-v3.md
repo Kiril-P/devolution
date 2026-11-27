@@ -30,7 +30,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 
 - **Made by:** clicking WRITE CODE (`loc_per_click`) and the team's passive output (`loc_per_second`).
 - **Spent on:** active projects (contracts and apps). Nothing else.
-- **Flow rule:** while at least one project is active, all LOC flows straight into projects: clicks go to the **focused** project, team output is split between active projects by the player's priority slider (default: even split). When no project is active, LOC piles up in the **LOC bank**, and the player can pour the bank into a project with one click. The bank never decays. This makes LOC a currency you can save up (for example, bank LOC while you wait for an R&D unlock, then dump it into a big app) without letting the team idle.
+- **Flow rule:** while at least one project is active, all LOC flows straight into projects: clicks go to the **focused** project, team output is split evenly between active projects (no priority slider in this build). When no project is active, LOC piles up in the **LOC bank**, and the player can pour the bank into a project with one click. The bank never decays. This makes LOC a currency you can save up (for example, bank LOC while you wait for an R&D unlock, then dump it into a big app) without letting the team idle.
 
 ### 2.2 Money ($): progression
 
@@ -244,7 +244,7 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 | VR Headset | Mar 2016 | Video Game, Fitness. | – / – / 0.05 / 0.15 |
 
 - `reach = Σ chosen platforms' reach(year)` (interpolated per month).
-- Each platform after the first: **+35% LOC** and **+2 / +4 / +6 bugs** (small / medium / large).
+- Every platform except the priciest one: **+35% LOC** (so the order you pick them in doesn't matter) and **+2 / +4 / +6 bugs** (small / medium / large).
 - **Requirements:** after 2010, Delivery, Dating and Fitness apps with no mobile platform (iOS, Android, Windows Phone, Smartwatch) sell ×0.4. The wizard warns.
 - The lesson the table teaches by itself: Mac in 2003 (reach 0.2 for +35% LOC) is a weak buy; iOS in 2012 is a great one.
 
@@ -285,7 +285,7 @@ All features beyond the starting four are R&D unlocks gated by their year.
 |---|---|---|---|
 | Paid upfront | 25% of lifetime revenue as a **launch-week lump**, the rest decays fast (`e^(−t/0.15)`) | | |
 | Subscription | Ramps up to 25% of the lifespan, plateaus, tapers over the last 30% | | ×0.7 before 2008 ("nobody rents software yet"), ×1.15 from 2012 |
-| Ad-supported | Same shape as subscription, but multiplied by `reach^1.3` (needs mass users) | | ×0.6 with Healthcare or Finance topic; ×0.8 before 2004 |
+| Ad-supported | Same shape as subscription; reach counts as for the other models (the `reach^1.3` idea is not in this build) | | ×0.6 with Healthcare or Finance topic; ×0.8 before 2004 |
 
 Fit by genre (++ ×1.3, + ×1.1, o ×1.0, − ×0.75, −− ×0.5):
 
@@ -313,8 +313,10 @@ appeal = synergy × feature_score × monetization_fit × genre_popularity(year)
 review = clamp(1, 10, 5 + 4 × log2(appeal) − 0.4 × open_bugs)      # appeal 1.0 → 5/10, 2.0 → 9/10
 
 lifetime_revenue = base_LOC(size, year) × rate(year) × ROI[size]
-                 × appeal × reach × competition_share
+                 × appeal × reach
 ```
+
+`competition_share` (§8.2) is applied as the money comes in, month by month, and to the paid launch week; the publish screen shows today's value next to the lifetime estimate. A platform that retires (Windows Phone) takes its share of the launch reach with it, and an app built only for retired platforms can't launch.
 
 Platform and feature LOC extras are *not* in `base_LOC`, so extra platforms only pay when their reach beats their cost, and features only pay when they fit.
 
@@ -324,7 +326,7 @@ Platform and feature LOC extras are *not* in `base_LOC`, so extra platforms only
 2. **Market fluctuation:** `fluctuation = 1 + seasonal(genre, topic, month) + 0.12 × noise(seed, app, month) + trend/rival effects`. Seasonal: Video Game December +40%, Fitness January +50%, Travel July–August +30%, Education September +30%, Accounting and Finance March–April +40% (tax season).
 3. **Decay and sunset:** income tapers over the last 30% of the lifespan and stops at its end. The app moves to "Sunset" in the portfolio.
 
-**Version 2.0 (sequels):** a published app can get a sequel with the same genre and topic. +20% appeal if the original scored 7 or more, −20% if it ships less than 12 months after the original, and it starts with 30% of the original's peak users instead of 0.
+**Version 2.0 (sequels):** a published app can get a sequel with the same genre and topic. +20% appeal if the original scored 7 or more, −20% if it ships less than 12 months after the original, and its revenue curve starts at 60% of its peak (returning users) instead of 30%.
 
 ### 6.8 App experience and studio level
 
@@ -406,12 +408,12 @@ Achievements give a one-time unlock or cash, and a line in the log.
 | Hello, World | Deliver the first contract | – |
 | Shipped It | Publish the first app | Market Research for that genre |
 | Killer App | An app reviews 9+ | +5% appeal on the next app |
-| Recurring Revenue | Earn $50,000 from subscription apps | Unlock Analytics Dashboard early |
-| Ad Empire | 1M users on ad apps | Unlock Social Login early |
+| Recurring Revenue | Earn $50,000 from subscription apps | +$10,000 |
+| Ad Empire | Earn $1M from ad apps | – |
 | Zero Bugs | Ship 5 apps with 0 open bugs | bugs ×0.95 |
-| Bug Hunter | Fix 100 bugs by hand | +1 streak bonus fix |
-| Giant Slayer | Beat a rival's market share (§8.2) | $ bonus = 10% of the rival's segment |
-| Survived the Crash | Still solvent on 1 Jan 2003 | – |
+| Bug Hunter | Fix 100 bugs by hand | – |
+| Giant Slayer | An app still on sale beats a rival's market share (§8.2) | – |
+| Survived the Crash | Solvent on the morning of 1 Jan 2003, after payroll | – |
 | The Last Commit | Own a Singularity | Mike |
 
 ## 8. Time and real-world competition
@@ -455,7 +457,7 @@ Rivals are **parody names** of real products (the Game Dev Tycoon approach): obv
 - `competition_share = Q_you^3 / (Q_you^3 + Q_rival^3)` for direct; partial uses the square root of that. With several rivals, apply each. Quality here is the review score.
 - So a 9/10 Social Media + Education app published in early 2004 holds roughly half the market against Facelog; a 6/10 holds about 23%.
 - When you beat a rival (your share > 50%), the headline says so ("Your *CampusConnect* is outgrowing Facelog") and the rival's later revenue in the panel drops. When you lose, you get the opposite headline.
-- Your own apps compete with each other in the same way (you can saturate your own market).
+- Your own apps in the same genre, launched within 12 months of each other and still on sale, compete the same way, but only downwards: a stronger app takes users from your weaker one, never the reverse (moving your own users isn't growth).
 
 ### 8.3 Macro events (on the timeline)
 
@@ -468,7 +470,7 @@ Rivals are **parody names** of real products (the Game Dev Tycoon approach): obv
 | Dec 2022 – 2026 | AI boom | AI Assistant feature trending; AI roles unlock |
 | 2030+ | Speculative eras | Quantum, aliens, the Singularity; tone gets weirder and bleaker |
 
-Each event fires a headline toast and a log entry.
+Each event fires a headline toast and a log entry. Demand effects (genre and topic) count when an app launches, through its appeal; the revenue and contract multipliers apply to everything while the event runs.
 
 ### 8.4 Market intelligence panel
 
@@ -514,7 +516,7 @@ The hard rules stay: exactly two services, each with its own database, rules as 
 6. **Services:** new catalog tables, endpoints and editor sections; progression storage and endpoints (decision below).
 7. **Balance:** rewrite the bot sim for the new loop (targets: first app by minute 5, first Medium app by minute 20, Coworking by 2004, a Large app by 2008, positive cash for a casual player through 2001–2002); delete the old code; update `docs/spec.md`, `docs/data-model.md`, the compliance matrix and the README.
 
-**Open decision: where the rules run.** Today every rule exists twice (TypeScript in the browser, Python in progression) with parity tests. This design is 3–4× bigger than the current rules.
+**Decided (ADR-9): option A.** Where the rules run: Today every rule exists twice (TypeScript in the browser, Python in progression) with parity tests. This design is 3–4× bigger than the current rules.
 
 - **A. Recommended:** the TypeScript engine runs the simulation; progression stores the save and checks every action with pure Python rules (prices, unlock gates, calendar not ahead of real time, cash and LOC never conjured). That keeps the grading story (server-side domain logic, 70% coverage) at about half the cost.
 - **B.** Port the whole simulation to Python with parity tests, as now. The most correct and the most work.

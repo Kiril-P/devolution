@@ -120,7 +120,7 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: '1433'
           TEST_DB_REQUIRED: '1'
-        run: pytest tests/test_games_sql.py -rs
+        run: pytest tests/test_saves_sql.py -rs
 
   frontend:
     name: frontend checks

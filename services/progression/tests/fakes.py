@@ -1,12 +1,20 @@
-"""Test doubles: an in-memory GameStore and a clock the test moves by hand."""
+"""Test doubles: an in-memory SaveStore, a clock the test moves by hand and fixed content."""
 
+import copy
+import json
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-from app.domain.economy import Game
+from app.repo.saves import StoredSave
 
 T0 = datetime(2026, 11, 23, 22, 0, tzinfo=UTC)
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def load_content() -> dict:
+    return json.loads((FIXTURES / "content.json").read_text(encoding="utf-8"))
 
 
 class FakeClock:
@@ -20,68 +28,36 @@ class FakeClock:
         self.now += timedelta(seconds=seconds)
 
 
-class MemoryGameStore:
-    """Same contract as SqlGameStore: `transact` runs one change at a time per store and
-    saves nothing when the change raises."""
+class FakeContent:
+    def __init__(self, content: dict | None = None) -> None:
+        self.content = content or load_content()
+
+    def get(self) -> dict:
+        return self.content
+
+
+class MemorySaveStore:
+    """Same contract as SqlSaveStore: `update` runs one change at a time and stores
+    nothing when `decide` raises. Stored data is copied, like a round trip through JSON."""
 
     def __init__(self) -> None:
-        self.games: dict[str, Game] = {}
+        self.saves: dict[str, StoredSave] = {}
         self.lock = threading.Lock()
 
-    def create(self, game: Game) -> None:
-        self.games[game.id] = game
+    def create(self, save_id: str, data: dict, now: datetime) -> StoredSave:
+        self.saves[save_id] = StoredSave(save_id, 1, copy.deepcopy(data), now)
+        return self.saves[save_id]
 
-    def peek(self, game_id: str) -> Game | None:
-        return self.games.get(game_id)
+    def get(self, save_id: str) -> StoredSave | None:
+        return self.saves.get(save_id)
 
-    def transact(self, game_id: str, change: Callable[[Game], Game]) -> Game | None:
+    def update(
+        self, save_id: str, decide: Callable[[StoredSave], dict], now: datetime
+    ) -> StoredSave | None:
         with self.lock:
-            game = self.games.get(game_id)
-            if game is None:
+            stored = self.saves.get(save_id)
+            if stored is None:
                 return None
-            self.games[game_id] = change(game)
-            return self.games[game_id]
-
-
-class FakeCatalog:
-    """Catalog with the spec §4.8 defaults that matter to the tests. Set `down = True`
-    to make every call fail like a timeout."""
-
-    def __init__(self) -> None:
-        from app.domain.economy import StageDef, TierDef, UpgradeDef
-
-        self.down = False
-        self.calls: list[str] = []
-        self.tiers = {
-            "intern": TierDef("intern", "Unpaid Intern", 1, 2, 15, 1.15, 1, 0),
-            "junior-dev": TierDef("junior-dev", "Junior Developer", 2, 3, 120, 1.15, 10, 3.5),
-            "mike": TierDef("mike", "Mike", 5, 5, 1e12, 1.15, 6.5e7, 1, 2, max_quantity=1),
-        }
-        self.upgrades = {
-            "mech-keyboard": UpgradeDef(
-                "mech-keyboard", "Mechanical Keyboard", 1, 50, "click_add", 1
-            ),
-            "slack-huddles": UpgradeDef(
-                "slack-huddles", "Slack Huddles", 2, 3000, "remote_add", 0.15
-            ),
-        }
-        self.stages = {2: StageDef(2, "The Garage", 500), 3: StageDef(3, "Coworking Space", 6000)}
-
-    def _get(self, kind: str, table: dict, key):
-        from app.clients.catalog import CatalogNotFound, CatalogUnavailable
-
-        self.calls.append(f"{kind} {key}")
-        if self.down:
-            raise CatalogUnavailable("timeout")
-        if key not in table:
-            raise CatalogNotFound(key)
-        return table[key]
-
-    def tier(self, tier_id: str):
-        return self._get("tier", self.tiers, tier_id)
-
-    def upgrade(self, upgrade_id: str):
-        return self._get("upgrade", self.upgrades, upgrade_id)
-
-    def stage(self, number: int):
-        return self._get("stage", self.stages, number)
+            data = copy.deepcopy(decide(stored))
+            self.saves[save_id] = StoredSave(save_id, stored.revision + 1, data, now)
+            return self.saves[save_id]

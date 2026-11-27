@@ -331,14 +331,24 @@ describe("team and money", () => {
   });
 
   it("click_team upgrades add a share of the team's LOC/s to every click", () => {
-    const s = { ...fresh(), day: 720, cash: 1e9, office: 2, staff: { intern: 2, "junior-dev": 1 } };
-    // 2002 (Code Snippets' year), in the Garage so all three have desks. 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
+    const s = { ...atLevel(3), cash: 1e9, office: 2, staff: { intern: 2, "junior-dev": 1 } };
+    // Level 3 (Code Snippets' level), in the Garage so all three have desks. 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 4% + 5% of it on top of the 4-LOC click.
+    expect(() => T.buyUpgrade(C, { ...s, xp: 0 }, "code-snippets")).toThrow(/level 3/);
     const t = T.buyUpgrade(C, T.buyUpgrade(C, s, "keyboard-shortcuts"), "code-snippets");
     expect(T.derive(C, t).teamLps).toBe(14);
-    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.05 * 14);
+    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.09 * 14);
     // No projects yet, so the code goes to the bank.
     expect(t.projects).toHaveLength(0);
-    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.05 * 14));
+    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.09 * 14));
+  });
+
+  it("gates every click_team upgrade by studio level, not by year", () => {
+    const clickTeam = C.upgrades.filter((u) => u.effect === "click_team");
+    expect(clickTeam).toHaveLength(6);
+    for (const u of clickTeam) expect(u.year).toBe(C.balance.start_year);
+    expect(clickTeam.map((u) => u.level)).toEqual([1, 3, 5, 8, 12, 16]);
+    // Half a second of the team's output per click once all six are bought.
+    expect(clickTeam.reduce((a, u) => a + u.value, 0)).toBeCloseTo(0.5);
   });
 
   it("moves office and unlocks R&D", () => {

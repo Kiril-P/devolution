@@ -1,4 +1,5 @@
-"""SQL for stages, tiers and upgrades. Rows go in and out as plain dicts.
+"""SQL for the `definitions` table. Rows go in and out as plain dicts:
+{"kind": str, "id": str, "data": dict, "display_order": int}.
 
 Unit tests replace this class with the in-memory fake in tests/fakes.py, which has the
 same methods. Connection failures and timeouts become `503 db_unavailable` (spec §3).
@@ -7,6 +8,7 @@ Every query is a constant string: nothing in the SQL comes from a variable, valu
 go in as parameters (and Bandit B608, which CI runs, has nothing to flag).
 """
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -14,67 +16,21 @@ import pymssql
 
 from app.config import Settings
 from app.db import connect
-from app.domain.catalog import is_transient_db_error
+from app.domain.catalog import is_transient_db_error, to_json
 from app.errors import ApiError
 
-STAGE_COLS = ("number", "name", "description", "cost")
-TIER_COLS = (
-    "id", "name", "description", "display_order", "unlock_stage", "home_stage",
-    "base_cost", "cost_growth", "lps", "wage", "global_mult", "max_quantity",
-)  # fmt: skip
-UPGRADE_COLS = (
-    "id", "name", "description", "category", "required_stage", "cost_loc",
-    "effect", "target_tier", "value", "display_order",
-)  # fmt: skip
 DUPLICATE_KEY = 2627  # SQL Server: violation of PRIMARY KEY constraint
 
-_STAGE_SELECT = "SELECT number, name, description, cost FROM stages"
-_TIER_SELECT = (
-    "SELECT id, name, description, display_order, unlock_stage, home_stage,"
-    " base_cost, cost_growth, lps, wage, global_mult, max_quantity FROM tiers"
+_SELECT = "SELECT kind, id, data, display_order FROM definitions"
+LIST_ALL = _SELECT + " ORDER BY kind, display_order, id"
+LIST_KIND = _SELECT + " WHERE kind = %s ORDER BY display_order, id"
+GET = _SELECT + " WHERE kind = %s AND id = %s"
+INSERT = "INSERT INTO definitions (kind, id, data, display_order) VALUES (%s, %s, %s, %d)"
+UPDATE = (
+    "UPDATE definitions SET data = %s, display_order = %d, updated_at = SYSUTCDATETIME()"
+    " WHERE kind = %s AND id = %s"
 )
-_UPGRADE_SELECT = (
-    "SELECT id, name, description, category, required_stage, cost_loc,"
-    " effect, target_tier, value, display_order FROM upgrades"
-)
-
-# The same five statements for each table. Parameters follow the column order above
-# (for UPDATE: every column except id, then the id).
-SQL = {
-    "tiers": {
-        "cols": TIER_COLS,
-        "list": _TIER_SELECT + " ORDER BY display_order, id",
-        "get": _TIER_SELECT + " WHERE id = %s",
-        "insert": (
-            "INSERT INTO tiers (id, name, description, display_order, unlock_stage,"
-            " home_stage, base_cost, cost_growth, lps, wage, global_mult, max_quantity)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-        ),
-        "update": (
-            "UPDATE tiers SET name = %s, description = %s, display_order = %s,"
-            " unlock_stage = %s, home_stage = %s, base_cost = %s, cost_growth = %s,"
-            " lps = %s, wage = %s, global_mult = %s, max_quantity = %s,"
-            " updated_at = SYSUTCDATETIME() WHERE id = %s"
-        ),
-        "delete": "DELETE FROM tiers WHERE id = %s",
-    },
-    "upgrades": {
-        "cols": UPGRADE_COLS,
-        "list": _UPGRADE_SELECT + " ORDER BY required_stage, display_order, id",
-        "get": _UPGRADE_SELECT + " WHERE id = %s",
-        "insert": (
-            "INSERT INTO upgrades (id, name, description, category, required_stage,"
-            " cost_loc, effect, target_tier, value, display_order)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-        ),
-        "update": (
-            "UPDATE upgrades SET name = %s, description = %s, category = %s,"
-            " required_stage = %s, cost_loc = %s, effect = %s, target_tier = %s,"
-            " value = %s, display_order = %s, updated_at = SYSUTCDATETIME() WHERE id = %s"
-        ),
-        "delete": "DELETE FROM upgrades WHERE id = %s",
-    },
-}
+DELETE = "DELETE FROM definitions WHERE kind = %s AND id = %s"
 
 
 def db_unavailable() -> ApiError:
@@ -93,6 +49,13 @@ def _is_unavailable(exc: pymssql.Error) -> bool:
         return False
     text = str(exc.args[1] if len(exc.args) > 1 else exc)
     return is_transient_db_error(_error_number(exc), text)
+
+
+def _row(raw: dict | None) -> dict | None:
+    """The stored JSON text becomes a dict again."""
+    if raw is None:
+        return None
+    return {**raw, "data": json.loads(raw["data"])}
 
 
 class SqlCatalogRepo:
@@ -123,57 +86,37 @@ class SqlCatalogRepo:
         finally:
             conn.close()
 
-    # Stages: fixed rows 1-5, so only read and update.
-    def list_stages(self) -> list[dict]:
+    def list_rows(self, kind: str | None = None) -> list[dict]:
+        """Every row (for /content), or one kind's rows, by display_order then id."""
         with self._cursor() as cur:
-            cur.execute(_STAGE_SELECT + " ORDER BY number")
-            return cur.fetchall()
+            if kind is None:
+                cur.execute(LIST_ALL)
+            else:
+                cur.execute(LIST_KIND, (kind,))
+            return [_row(r) for r in cur.fetchall()]
 
-    def get_stage(self, number: int) -> dict | None:
+    def get_row(self, kind: str, item_id: str) -> dict | None:
         with self._cursor() as cur:
-            cur.execute(_STAGE_SELECT + " WHERE number = %d", (number,))
-            return cur.fetchone()
+            cur.execute(GET, (kind, item_id))
+            return _row(cur.fetchone())
 
-    def update_stage(self, number: int, data: dict) -> bool:
-        with self._cursor() as cur:
-            cur.execute(
-                "UPDATE stages SET name = %s, description = %s, cost = %s, "
-                "updated_at = SYSUTCDATETIME() WHERE number = %d",
-                (data["name"], data["description"], data["cost"], number),
-            )
-            return cur.rowcount == 1
-
-    # Tiers and upgrades share the same four operations.
-    def list_items(self, table: str) -> list[dict]:
-        with self._cursor() as cur:
-            cur.execute(SQL[table]["list"])
-            return cur.fetchall()
-
-    def get_item(self, table: str, item_id: str) -> dict | None:
-        with self._cursor() as cur:
-            cur.execute(SQL[table]["get"], (item_id,))
-            return cur.fetchone()
-
-    def create_item(self, table: str, data: dict) -> bool:
-        """False when the id already exists."""
-        sql = SQL[table]
+    def create_row(self, kind: str, item_id: str, data: dict, order: int) -> bool:
+        """False when (kind, id) already exists."""
         try:
             with self._cursor() as cur:
-                cur.execute(sql["insert"], tuple(data[c] for c in sql["cols"]))
+                cur.execute(INSERT, (kind, item_id, to_json(data), order))
         except pymssql.IntegrityError as exc:
             if _error_number(exc) == DUPLICATE_KEY:
                 return False
             raise
         return True
 
-    def update_item(self, table: str, item_id: str, data: dict) -> bool:
-        sql = SQL[table]
-        values = tuple(data[c] for c in sql["cols"] if c != "id")
+    def update_row(self, kind: str, item_id: str, data: dict, order: int) -> bool:
         with self._cursor() as cur:
-            cur.execute(sql["update"], (*values, item_id))
+            cur.execute(UPDATE, (to_json(data), order, kind, item_id))
             return cur.rowcount == 1
 
-    def delete_item(self, table: str, item_id: str) -> bool:
+    def delete_row(self, kind: str, item_id: str) -> bool:
         with self._cursor() as cur:
-            cur.execute(SQL[table]["delete"], (item_id,))
+            cur.execute(DELETE, (kind, item_id))
             return cur.rowcount == 1

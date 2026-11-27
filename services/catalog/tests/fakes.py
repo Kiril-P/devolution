@@ -1,50 +1,62 @@
 """In-memory stand-in for SqlCatalogRepo, with the same methods and ordering."""
 
 import copy
+import json
+from pathlib import Path
 
-ORDER = {
-    "tiers": lambda r: (r["display_order"], r["id"]),
-    "upgrades": lambda r: (r["required_stage"], r["display_order"], r["id"]),
-}
+from app.domain.catalog import BALANCE_ID, LIST_KINDS, display_order
+
+FIXTURE = Path(__file__).parent / "fixtures" / "content.json"
+
+
+def load_fixture() -> dict:
+    """The default content exported from frontend/src/game/content.ts."""
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+
+
+def fixture_rows(content: dict | None = None) -> list[dict]:
+    """The rows 0004_v3_seed.sql inserts, as {kind, id, data, display_order}."""
+    content = content or load_fixture()
+    rows = [{"kind": "balance", "id": BALANCE_ID, "data": content["balance"], "display_order": 0}]
+    for kind, key in LIST_KINDS.items():
+        for index, item in enumerate(content[key]):
+            order = display_order(item, index * 10)
+            rows.append({"kind": kind, "id": item["id"], "data": item, "display_order": order})
+    return rows
 
 
 class FakeCatalogRepo:
-    def __init__(self, stages=(), tiers=(), upgrades=()) -> None:
-        self.stages = {s["number"]: dict(s) for s in stages}
-        self.rows = {
-            "tiers": {t["id"]: dict(t) for t in tiers},
-            "upgrades": {u["id"]: dict(u) for u in upgrades},
+    def __init__(self, rows=()) -> None:
+        self.rows = {(r["kind"], r["id"]): copy.deepcopy(r) for r in rows}
+
+    def _sorted(self, rows):
+        return [
+            copy.deepcopy(r)
+            for r in sorted(rows, key=lambda r: (r["kind"], r["display_order"], r["id"]))
+        ]
+
+    def list_rows(self, kind=None):
+        return self._sorted(r for r in self.rows.values() if kind is None or r["kind"] == kind)
+
+    def get_row(self, kind, item_id):
+        return copy.deepcopy(self.rows.get((kind, item_id)))
+
+    def create_row(self, kind, item_id, data, order):
+        if (kind, item_id) in self.rows:
+            return False
+        self.rows[(kind, item_id)] = {
+            "kind": kind,
+            "id": item_id,
+            "data": copy.deepcopy(data),
+            "display_order": order,
         }
-
-    def list_stages(self):
-        return [copy.copy(self.stages[n]) for n in sorted(self.stages)]
-
-    def get_stage(self, number):
-        return copy.copy(self.stages.get(number))
-
-    def update_stage(self, number, data):
-        if number not in self.stages:
-            return False
-        self.stages[number] = {"number": number, **data}
         return True
 
-    def list_items(self, table):
-        return sorted((dict(r) for r in self.rows[table].values()), key=ORDER[table])
-
-    def get_item(self, table, item_id):
-        return copy.copy(self.rows[table].get(item_id))
-
-    def create_item(self, table, data):
-        if data["id"] in self.rows[table]:
+    def update_row(self, kind, item_id, data, order):
+        if (kind, item_id) not in self.rows:
             return False
-        self.rows[table][data["id"]] = dict(data)
+        self.rows[(kind, item_id)].update(data=copy.deepcopy(data), display_order=order)
         return True
 
-    def update_item(self, table, item_id, data):
-        if item_id not in self.rows[table]:
-            return False
-        self.rows[table][item_id] = dict(data)
-        return True
-
-    def delete_item(self, table, item_id):
-        return self.rows[table].pop(item_id, None) is not None
+    def delete_row(self, kind, item_id):
+        return self.rows.pop((kind, item_id), None) is not None

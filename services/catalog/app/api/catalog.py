@@ -1,17 +1,23 @@
-"""Catalog routes (spec §5). GET is public; POST/PUT/DELETE need X-Admin-Key."""
+"""Catalog routes: the v3 game definitions (docs/game-design-v3.md).
 
-from typing import Annotated
+GET is public; POST/PUT/DELETE need X-Admin-Key. Bodies are the definitions' own JSON
+(frontend/src/game/model.ts); app/domain/catalog.py checks their shape per kind.
+"""
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from typing import Annotated, Any
 
-from app.api.models import Catalog, Stage, StageIn, Tier, TierIn, Upgrade, UpgradeIn
+from fastapi import APIRouter, Body, Depends, Header, Request, Response
+
 from app.domain.catalog import (
+    BALANCE_ID,
+    KINDS,
     admin_key_ok,
-    is_stage_number,
+    assemble_content,
+    definition_problem,
+    display_order,
+    is_kind,
     is_valid_id,
-    stage_problem,
-    tier_problem,
-    upgrade_problem,
+    next_display_order,
 )
 from app.errors import ApiError
 
@@ -27,8 +33,19 @@ def require_admin(request: Request, x_admin_key: Annotated[str | None, Header()]
         raise ApiError(401, "admin_key_required", "This change needs a valid X-Admin-Key header.")
 
 
-Repo = Annotated[object, Depends(repo)]
+Repo = Annotated[Any, Depends(repo)]
+Item = Annotated[Any, Body()]
 Admin = [Depends(require_admin)]
+
+
+def known_kind(kind: str) -> str:
+    if not is_kind(kind):
+        raise ApiError(404, "unknown_kind", f"Kind must be one of: {', '.join(KINDS)}.")
+    return kind
+
+
+def not_found(kind: str, item: str) -> ApiError:
+    return ApiError(404, "definition_not_found", f"No {kind} with id {item}.")
 
 
 def check(problem: str | None) -> None:
@@ -36,88 +53,62 @@ def check(problem: str | None) -> None:
         raise ApiError(422, "validation_error", problem)
 
 
-def not_found(kind: str) -> ApiError:
-    return ApiError(404, f"{kind}_not_found", f"No {kind} with that id.")
+def no_balance_list_change() -> ApiError:
+    return ApiError(
+        405,
+        "method_not_allowed",
+        f"Balance is one fixed object: change it with PUT /definitions/balance/{BALANCE_ID}.",
+    )
 
 
-@router.get("/catalog", response_model=Catalog)
-def get_catalog(db: Repo):
-    return {
-        "stages": db.list_stages(),
-        "tiers": db.list_items("tiers"),
-        "upgrades": db.list_items("upgrades"),
-    }
-
-
-# --- Stages: 1-5 are fixed, so no POST or DELETE.
-
-
-@router.get("/stages", response_model=list[Stage])
-def list_stages(db: Repo):
-    return db.list_stages()
-
-
-@router.get("/stages/{number}", response_model=Stage)
-def get_stage(number: int, db: Repo):
-    row = db.get_stage(number) if is_stage_number(number) else None
+def find(db, kind: str, item: str) -> dict:
+    row = db.get_row(kind, item) if is_valid_id(item) else None
     if row is None:
-        raise ApiError(404, "stage_not_found", "No stage with that number.")
+        raise not_found(kind, item)
     return row
 
 
-@router.put("/stages/{number}", response_model=Stage, dependencies=Admin)
-def put_stage(number: int, body: StageIn, db: Repo):
-    if not is_stage_number(number):
-        raise ApiError(404, "stage_not_found", "No stage with that number.")
-    data = body.model_dump()
-    check(stage_problem(number, data))
-    if not db.update_stage(number, data):
-        raise ApiError(404, "stage_not_found", "No stage with that number.")
-    return {"number": number, **data}
+@router.get("/content")
+def get_content(db: Repo):
+    """Everything the game needs, in the shape of `Content` in model.ts."""
+    return assemble_content(db.list_rows())
 
 
-# --- Tiers and upgrades: the same CRUD, so one function builds both routers.
+@router.get("/definitions/{kind}")
+def list_definitions(kind: str, db: Repo):
+    return [row["data"] for row in db.list_rows(known_kind(kind))]
 
 
-def crud_routes(table: str, kind: str, model, model_in, problem) -> None:
-    @router.get(f"/{table}", response_model=list[model])
-    def list_all(db: Repo):
-        return db.list_items(table)
-
-    @router.get(f"/{table}/{{item_id}}", response_model=model)
-    def get_one(item_id: str, db: Repo):
-        row = db.get_item(table, item_id) if is_valid_id(item_id) else None
-        if row is None:
-            raise not_found(kind)
-        return row
-
-    @router.post(f"/{table}", response_model=model, status_code=201, dependencies=Admin)
-    def create(body: model, db: Repo):
-        data = body.model_dump()
-        if not is_valid_id(data["id"]):
-            check("id must match ^[a-z0-9-]{2,40}$.")
-        check(problem(data))
-        if not db.create_item(table, data):
-            raise ApiError(409, f"{kind}_exists", f"A {kind} with id {data['id']} already exists.")
-        return data
-
-    @router.put(f"/{table}/{{item_id}}", response_model=model, dependencies=Admin)
-    def update(item_id: str, body: model_in, db: Repo):
-        # The id first, so an unknown id is always 404 whatever the body says.
-        if not is_valid_id(item_id) or db.get_item(table, item_id) is None:
-            raise not_found(kind)
-        data = {**body.model_dump(), "id": item_id}
-        check(problem(data))
-        if not db.update_item(table, item_id, data):
-            raise not_found(kind)  # deleted in between
-        return data
-
-    @router.delete(f"/{table}/{{item_id}}", status_code=204, dependencies=Admin)
-    def delete(item_id: str, db: Repo):
-        if not is_valid_id(item_id) or not db.delete_item(table, item_id):
-            raise not_found(kind)
-        return Response(status_code=204)
+@router.get("/definitions/{kind}/{item}")
+def get_definition(kind: str, item: str, db: Repo):
+    return find(db, known_kind(kind), item)["data"]
 
 
-crud_routes("tiers", "tier", Tier, TierIn, tier_problem)
-crud_routes("upgrades", "upgrade", Upgrade, UpgradeIn, upgrade_problem)
+@router.post("/definitions/{kind}", status_code=201, dependencies=Admin)
+def create_definition(kind: str, body: Item, db: Repo):
+    if known_kind(kind) == "balance":
+        raise no_balance_list_change()
+    check(definition_problem(kind, body))
+    order = display_order(body, next_display_order(db.list_rows(kind)))
+    if not db.create_row(kind, body["id"], body, order):
+        raise ApiError(409, "definition_exists", f"A {kind} with id {body['id']} already exists.")
+    return body
+
+
+@router.put("/definitions/{kind}/{item}", dependencies=Admin)
+def update_definition(kind: str, item: str, body: Item, db: Repo):
+    # The id first, so an unknown id is always 404 whatever the body says.
+    row = find(db, known_kind(kind), item)
+    check(definition_problem(kind, body, url_id=item))
+    if not db.update_row(kind, item, body, display_order(body, row["display_order"])):
+        raise not_found(kind, item)  # deleted in between
+    return body
+
+
+@router.delete("/definitions/{kind}/{item}", status_code=204, dependencies=Admin)
+def delete_definition(kind: str, item: str, db: Repo):
+    if known_kind(kind) == "balance":
+        raise no_balance_list_change()
+    if not is_valid_id(item) or not db.delete_row(kind, item):
+        raise not_found(kind, item)
+    return Response(status_code=204)

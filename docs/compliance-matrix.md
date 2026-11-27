@@ -40,9 +40,9 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §5 | CD on main: SHA-tagged images, deploy only if CI passed, migrations, `/health` gate | `cd.yml` calls `ci.yml` via `workflow_call` | A | pending |
 | GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test: `infrastructure/smoke/smoke-test.sh`, CD step after the health gate (#18); the rest only if there's time | A/F | implemented (smoke test; not yet run on Azure) |
 | GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` (table `ContainerAppConsoleLogs_CL`) | F | implemented (not yet run against a workspace) |
-| GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh` | F | implemented (not yet created in Azure) |
+| GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh`; CD doesn't update it, so re-run `provision.sh` after a route change (v3 moved the SLO to `/saves`) | F | implemented (not yet created in Azure) |
 | GA §6 | One SLO + measuring query | 99% of `GET /saves/{save_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | implemented |
-| GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6 (2 s timeout, 503 `catalog_unavailable`), UI banners | B/E | pending |
+| GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6: progression reads catalog with a 2 s timeout and falls back to its last good copy (or the bundled defaults), so saving keeps working; the browser plays on its cached definitions and shows an offline banner | B/E | pending |
 | GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented |
 | GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) |
 | GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | pending |
@@ -52,4 +52,4 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse before the Sprint Review (`TODO(team)`: date once the new hand-in date is confirmed) | all | pending |
 | GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending |
 | AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | pending |
-| AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/connection.ts`, `http.ts`, waking-up screen in `App.tsx` (#13) | D | implemented |
+| AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/http.ts` (8 s timeout, local backup), connecting screen with Retry in `App.tsx` (#13) | D | implemented |

@@ -70,7 +70,11 @@ save_id=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["id"])' "$
 
 # Storing the same save again is always a legal move: it runs the validator end to end.
 put_body=$(python3 -c 'import json, sys; d = json.loads(sys.argv[1]); print(json.dumps({"revision": 1, "save": d["save"]}))' "$created")
-stored=$(call PUT "$PROGRESSION_URL/saves/$save_id" 200 "$put_body")
+# A PUT whose answer got lost may still have been stored (a retry then gets 409): read it back.
+if ! stored=$(call PUT "$PROGRESSION_URL/saves/$save_id" 200 "$put_body"); then
+  echo "  PUT didn't answer 200; checking whether it was stored anyway" >&2
+  stored=$(call GET "$PROGRESSION_URL/saves/$save_id" 200)
+fi
 check "$stored" 'd["revision"] == 2' "the validator accepts an unchanged save"
 
 state=$(call GET "$PROGRESSION_URL/saves/$save_id" 200)

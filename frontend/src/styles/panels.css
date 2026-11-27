@@ -1,29 +1,22 @@
 /* ---- stats and settings ----------------------------------------------- */
 
 .stats {
-  display: flex;
-  gap: calc(var(--px) * 3);
-  height: 100%;
-  margin: 0;
-  overflow-x: auto;
+  display: grid;
+  gap: calc(var(--px) * 2);
+  margin: 0 0 calc(var(--px) * 8);
 }
 
 .stats__row {
-  flex: none;
   display: flex;
-  flex-direction: column-reverse;
-  justify-content: center;
-  gap: calc(var(--px) * 4);
-  min-width: calc(var(--px) * 72);
-  padding: calc(var(--px) * 4);
-  border-style: solid;
-  border-width: calc(var(--px) * 2);
-  border-image: url("../assets/ui/panel.png") 2 fill stretch;
-  image-rendering: pixelated;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: calc(var(--px) * 6);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  background: color-mix(in srgb, var(--night-1) 70%, transparent);
 }
 
 .stats__row dt {
-  font: var(--t-label) / 1 var(--font-label);
+  font: var(--t-body) / 1.2 var(--font-body);
   color: var(--beige-1);
 }
 
@@ -31,19 +24,23 @@
   margin: 0;
   font: var(--t-body) / 1 var(--font-body);
   color: var(--ivory);
+  text-align: right;
 }
 
 .stats__row dd.stats__num {
   font: var(--t-digits) / 1 var(--font-digits);
 }
 
+/* One column: each heading, its text and its button read top to bottom. */
 .settings {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: calc(var(--px) * 3) calc(var(--px) * 8);
-  align-content: start;
-  height: 100%;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--px) * 3);
+}
+
+.settings .settings__heading:not(:first-child) {
+  margin-top: calc(var(--px) * 6);
 }
 
 .settings p {

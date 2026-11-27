@@ -74,5 +74,6 @@
 }
 
 .btn--danger {
-  color: var(--amber-0);
+  color: var(--ivory);
+  filter: hue-rotate(-30deg) saturate(1.6) brightness(0.85);
 }

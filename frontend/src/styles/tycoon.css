@@ -1,0 +1,1008 @@
+/* ---- v3 studio windows (docs/game-design-v3.md §9) ---------------------------------
+   Projects on the left, one tab window on the right, the room in between. Sizes are
+   multiples of --px; text uses the three sizes in base.css only. */
+
+/* The windows */
+.win--projects {
+  left: calc(var(--px) * 4);
+  top: calc(var(--px) * 44);
+  bottom: calc(var(--px) * 36);
+  width: calc(var(--px) * 150);
+}
+
+.win--side {
+  right: calc(var(--px) * 4);
+  top: calc(var(--px) * 44);
+  bottom: calc(var(--px) * 36);
+  width: min(calc(var(--px) * 236), calc(100vw - var(--px) * 170));
+}
+
+.win--projects .win__body,
+.win--side .win__body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--px) * 3);
+  overflow: hidden;
+}
+
+.win__scroll,
+.projects {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--amber-1) var(--night-1);
+}
+
+.projects {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--px) * 4);
+}
+
+/* HUD additions: the calendar and the studio level */
+.hud__date {
+  display: grid;
+  gap: var(--px);
+  padding: calc(var(--px) * 2) calc(var(--px) * 4);
+  border: 0;
+  background: var(--night-0);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+  text-align: left;
+}
+
+.hud__date-text {
+  font: var(--t-body) / 1 var(--font-body);
+  color: var(--ivory);
+  white-space: nowrap;
+}
+
+.hud__date-state {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--beige-2);
+}
+
+.hud__date--paused {
+  box-shadow: 0 0 0 var(--px) var(--amber-3);
+  animation: blink 1.2s steps(2) infinite;
+}
+
+.hud__date--paused .hud__date-state {
+  color: var(--amber-3);
+}
+
+.hud__level {
+  margin-left: auto;
+  display: grid;
+  gap: calc(var(--px) * 2);
+  width: calc(var(--px) * 60);
+}
+
+.hud__level-num {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+/* Meters */
+.meter {
+  display: block;
+  height: calc(var(--px) * 4);
+  background: var(--night-0);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+}
+
+.meter__fill {
+  display: block;
+  height: 100%;
+  background: var(--loc);
+  transition: width 0.1s steps(2);
+}
+
+.meter--money .meter__fill {
+  background: var(--money);
+}
+.meter--bad .meter__fill {
+  background: var(--bad);
+}
+.meter--xp .meter__fill {
+  background: var(--amber-3);
+}
+
+/* Sections and rows */
+.sect {
+  display: grid;
+  gap: calc(var(--px) * 3);
+  margin-bottom: calc(var(--px) * 6);
+}
+
+.sect__title {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+  margin: 0;
+  font: var(--t-label) / 1.2 var(--font-label);
+  color: var(--amber-3);
+  letter-spacing: var(--px);
+}
+
+.sect__note {
+  font: var(--t-body) / 1 var(--font-body);
+  color: var(--beige-2);
+  letter-spacing: 0;
+  text-align: right;
+}
+
+.sect p,
+.board__intro,
+.wiz__hint,
+.owned {
+  margin: 0;
+  line-height: 1.3;
+}
+
+.empty {
+  margin: calc(var(--px) * 4) 0;
+  color: var(--beige-2);
+  line-height: 1.3;
+}
+
+.rows {
+  display: grid;
+  gap: calc(var(--px) * 4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows--tight {
+  gap: calc(var(--px) * 2);
+}
+
+.chip {
+  display: inline-block;
+  padding: var(--px) calc(var(--px) * 2);
+  font: var(--t-label) / 1 var(--font-label);
+  text-transform: uppercase;
+  color: var(--night-0);
+  background: var(--beige-2);
+}
+
+.chip--contract,
+.chip--small {
+  background: var(--cyan-2);
+}
+.chip--app,
+.chip--medium {
+  background: var(--amber-3);
+}
+.chip--large {
+  background: var(--wine-3);
+  color: var(--ivory);
+}
+
+.btn--go {
+  color: var(--good);
+}
+
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cyan-3);
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+/* Projects */
+.proj {
+  display: grid;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 4);
+  background: color-mix(in srgb, var(--night-1) 85%, transparent);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  cursor: pointer;
+}
+
+.proj--focus {
+  box-shadow:
+    0 0 0 var(--px) var(--cyan-2),
+    0 0 calc(var(--px) * 6) color-mix(in srgb, var(--cyan-2) 35%, transparent);
+  cursor: default;
+}
+
+.proj--done {
+  box-shadow: 0 0 0 var(--px) var(--good);
+}
+
+.proj p {
+  margin: 0;
+}
+
+.proj__head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+.proj__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ivory);
+}
+
+.proj__x {
+  padding: 0 calc(var(--px) * 2);
+  border: 0;
+  background: none;
+  color: var(--beige-2);
+  font: var(--t-digits) / 1 var(--font-body);
+}
+
+.proj__x:hover {
+  color: var(--bad);
+}
+
+.proj__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.proj__line {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+}
+
+.proj__bugs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--px) * 2);
+  min-height: calc(var(--px) * 10);
+}
+
+.bug {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--t-body);
+  line-height: 1;
+  animation: crawl 1.6s steps(4) infinite;
+}
+
+.bug:nth-child(2n) {
+  animation-delay: -0.8s;
+}
+
+.bug:disabled {
+  filter: grayscale(1) brightness(0.6);
+  animation: none;
+}
+
+.bug:not(:disabled):hover {
+  transform: scale(1.3);
+}
+
+@keyframes crawl {
+  25% {
+    transform: translate(var(--px), calc(var(--px) * -1));
+  }
+  50% {
+    transform: translate(calc(var(--px) * 2), 0);
+  }
+  75% {
+    transform: translate(var(--px), var(--px));
+  }
+}
+
+.proj__actions,
+.dialog__actions,
+.projects__free {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+.proj__actions:empty {
+  display: none;
+}
+
+.projects__free {
+  padding: calc(var(--px) * 3);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+}
+
+/* The bug quiz */
+.quiz {
+  justify-items: stretch;
+  width: min(calc(100vw - 32px), calc(var(--px) * 260));
+}
+
+.quiz__prompt {
+  color: var(--bad);
+  line-height: 1.3;
+}
+
+.quiz__code {
+  margin: 0;
+  padding: calc(var(--px) * 4);
+  overflow-x: auto;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  font: var(--t-body) / 1.3 var(--font-body);
+  color: var(--cyan-3);
+  white-space: pre-wrap;
+}
+
+.quiz__options {
+  display: grid;
+  gap: calc(var(--px) * 3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quiz__opt {
+  width: 100%;
+  padding: calc(var(--px) * 4);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+  color: var(--ivory);
+  text-align: left;
+}
+
+.quiz__opt code {
+  font: var(--t-body) / 1.3 var(--font-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.quiz__opt:not(:disabled):hover {
+  box-shadow: 0 0 0 var(--px) var(--amber-3);
+}
+
+.quiz__opt--right {
+  box-shadow: 0 0 0 var(--px) var(--good);
+  color: var(--good);
+}
+
+.quiz__opt--wrong {
+  box-shadow: 0 0 0 var(--px) var(--bad);
+  color: var(--bad);
+}
+
+.quiz__timer {
+  justify-self: end;
+  font: var(--t-digits) / 1 var(--font-digits);
+  color: var(--amber-3);
+}
+
+/* Contracts */
+.board {
+  display: grid;
+  gap: calc(var(--px) * 4);
+}
+
+.offer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 4);
+  background: color-mix(in srgb, var(--night-1) 85%, transparent);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+}
+
+.offer__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+.offer__title {
+  color: var(--ivory);
+  line-height: 1.2;
+}
+
+.offer__client {
+  width: 100%;
+}
+
+.offer__facts {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 6);
+}
+
+.offer .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.offer__pay {
+  font: var(--t-digits) / 1 var(--font-digits);
+}
+
+.offer__expires {
+  grid-column: 1 / -1;
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+/* App wizard */
+.wiz {
+  display: grid;
+  gap: calc(var(--px) * 4);
+}
+
+.wiz__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 2);
+}
+
+.wiz__step {
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  color: var(--beige-2);
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+.wiz__step--on {
+  color: var(--night-0);
+  background: var(--amber-3);
+}
+
+.wiz__cols {
+  display: grid;
+  gap: calc(var(--px) * 6);
+}
+
+.wiz__h {
+  margin: 0 0 calc(var(--px) * 3);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+.choices {
+  display: grid;
+  gap: calc(var(--px) * 3);
+}
+
+.choices--grid {
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--px) * 72), 1fr));
+}
+
+.choice {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4);
+  border: 0;
+  background: var(--night-1);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  color: var(--ivory);
+  text-align: left;
+  line-height: 1.2;
+}
+
+.choice:not(:disabled):hover {
+  box-shadow: 0 0 0 var(--px) var(--amber-2);
+}
+
+.choice--on {
+  background: color-mix(in srgb, var(--amber-1) 45%, var(--night-1));
+  box-shadow: 0 0 0 var(--px) var(--amber-3);
+}
+
+.choice:disabled {
+  color: var(--night-5);
+}
+
+.choice:disabled .muted {
+  color: var(--night-5);
+}
+
+.wiz__name {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  margin-top: calc(var(--px) * 4);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+.wiz__name input {
+  padding: calc(var(--px) * 3);
+  border: 0;
+  background: var(--night-0);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+  color: var(--ivory);
+  font: var(--t-body) / 1 var(--font-body);
+}
+
+.wiz__sum {
+  display: grid;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 4);
+  background: var(--night-0);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+}
+
+.wiz__sum p {
+  margin: 0;
+  line-height: 1.3;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(var(--px) * 2) calc(var(--px) * 6);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--beige-2);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: right;
+}
+
+.wiz__nav {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 3) 0;
+  background: var(--night-1);
+  box-shadow: 0 calc(var(--px) * -1) 0 var(--night-3);
+}
+
+/* Portfolio */
+.app {
+  display: grid;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 4);
+  background: color-mix(in srgb, var(--night-1) 85%, transparent);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+}
+
+.app p {
+  margin: 0;
+}
+
+.app--sunset {
+  opacity: 0.6;
+}
+
+.app__head,
+.app__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+}
+
+.app__name {
+  color: var(--ivory);
+}
+
+.app__review {
+  font: var(--t-digits) / 1 var(--font-digits);
+}
+
+.portfolio__old summary {
+  margin: calc(var(--px) * 6) 0 calc(var(--px) * 3);
+  color: var(--amber-3);
+  font: var(--t-label) / 1 var(--font-label);
+}
+
+/* Team */
+.role {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 3);
+  background: color-mix(in srgb, var(--night-1) 85%, transparent);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+}
+
+.role--locked {
+  opacity: 0.55;
+}
+
+.role__pic {
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+  background: var(--night-0);
+  box-shadow: 0 0 0 var(--px) var(--night-3);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+.role__pic img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.role__main {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  min-width: 0;
+}
+
+.role__name {
+  color: var(--ivory);
+}
+
+.role__desc {
+  line-height: 1.2;
+}
+
+.role__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 5);
+}
+
+.role__buttons {
+  display: flex;
+  gap: calc(var(--px) * 2);
+}
+
+/* Upgrades, market, news, achievements: one line per item */
+.upg .tabs,
+.market .tabs {
+  margin-bottom: calc(var(--px) * 4);
+}
+
+.buyrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  background: color-mix(in srgb, var(--night-1) 70%, transparent);
+}
+
+.buyrow__name {
+  color: var(--ivory);
+  line-height: 1.2;
+}
+
+.buyrow__note {
+  line-height: 1.2;
+}
+
+.buyrow--locked {
+  opacity: 0.55;
+}
+
+.buyrow--office {
+  grid-template-columns: 1fr auto;
+}
+
+.buyrow--office .buyrow__note {
+  grid-column: 1;
+}
+
+.buyrow--office .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.heat {
+  display: block;
+  height: calc(var(--px) * 4);
+  background: var(--night-0);
+}
+
+.heat__bar {
+  display: block;
+  height: 100%;
+  background: var(--amber-2);
+}
+
+.rival {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  padding: calc(var(--px) * 3);
+  background: color-mix(in srgb, var(--night-1) 70%, transparent);
+  line-height: 1.2;
+}
+
+.news__item {
+  display: grid;
+  grid-template-columns: calc(var(--px) * 56) 1fr;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  line-height: 1.3;
+}
+
+.news__item--good {
+  color: var(--good);
+}
+.news__item--great {
+  color: var(--amber-4);
+}
+.news__item--bad {
+  color: var(--bad);
+}
+
+/* The headline ticker above the taskbar */
+.ticker {
+  position: absolute;
+  left: calc(var(--px) * 160);
+  right: calc(var(--px) * 160);
+  bottom: calc(var(--px) * 34);
+  display: block;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - var(--px) * 320);
+  text-align: left;
+  padding: calc(var(--px) * 3) calc(var(--px) * 6);
+  border: 0;
+  background: color-mix(in srgb, var(--night-0) 85%, transparent);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+  color: var(--ivory);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: ticker-in 0.4s steps(4);
+}
+
+.game--side .ticker {
+  right: calc(var(--px) * 244);
+  max-width: calc(100% - var(--px) * 404);
+}
+
+.ticker--good {
+  color: var(--good);
+}
+.ticker--great {
+  color: var(--amber-4);
+}
+.ticker--bad {
+  color: var(--bad);
+}
+
+.ticker__date {
+  margin-right: calc(var(--px) * 4);
+  color: var(--beige-2);
+}
+
+/* The tray is full of buttons now; the office name lives in the Build tooltip. */
+.taskbar__where {
+  display: none;
+}
+
+@keyframes ticker-in {
+  from {
+    transform: translateY(calc(var(--px) * 6));
+    opacity: 0;
+  }
+}
+
+.taskbar__badge {
+  margin-left: calc(var(--px) * 2);
+  padding: 0 calc(var(--px) * 2);
+  font: var(--t-label) / 1.2 var(--font-label);
+  color: var(--night-0);
+  background: var(--amber-3);
+}
+
+.taskbar__mute--on {
+  filter: brightness(1.5) drop-shadow(0 0 var(--px) var(--amber-3));
+}
+
+.banner--paused {
+  top: calc(var(--px) * 32);
+}
+
+/* Phones: everything stacks under the room. */
+.game--compact .win__scroll {
+  max-height: none;
+}
+
+/* ---- audit fixes (2026-11-26) ---------------------------------------------------- */
+
+/* The tutorial's next step, on top of PROJECTS.EXE. */
+.nextstep {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  margin: 0;
+  padding: calc(var(--px) * 4);
+  background: color-mix(in srgb, var(--amber-1) 30%, var(--night-1));
+  box-shadow: 0 0 0 var(--px) var(--amber-3);
+  color: var(--ivory);
+  line-height: 1.3;
+}
+
+.nextstep__label {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-4);
+  letter-spacing: var(--px);
+  text-transform: uppercase;
+}
+
+.game[data-tour="bug"] .proj__fix,
+.game[data-tour="ship"] .proj__ship,
+.game[data-tour="jobs"] .offer:first-child .btn {
+  outline: calc(var(--px) * 1) solid var(--amber-3);
+  outline-offset: calc(var(--px) * 1);
+  animation: tour-pulse 0.8s steps(2) infinite;
+}
+
+.proj__fix {
+  color: var(--bad);
+}
+
+/* Quiz: a number or a mark on every answer, not colour alone. */
+.quiz__opt {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  align-items: baseline;
+}
+
+.quiz__key {
+  flex: none;
+  width: calc(var(--px) * 10);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+.quiz__opt--right .quiz__key {
+  color: var(--good);
+}
+.quiz__opt--wrong .quiz__key {
+  color: var(--bad);
+}
+
+/* Cards for big moments (app/flashes.ts): above the ticker, between the windows. */
+.flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--px) * 56);
+  z-index: 8;
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 3);
+  width: fit-content;
+  max-width: calc(var(--px) * 220);
+  margin: 0 auto;
+  padding: calc(var(--px) * 6) calc(var(--px) * 10);
+  background: var(--night-0);
+  box-shadow:
+    0 0 0 var(--px) var(--amber-3),
+    calc(var(--px) * 3) calc(var(--px) * 3) 0 var(--wine-1);
+  color: var(--ivory);
+  text-align: center;
+  line-height: 1.3;
+  animation: flash-in 0.35s steps(4);
+}
+
+.game--side .flash {
+  right: calc(var(--px) * 240);
+  left: calc(var(--px) * 155);
+}
+
+.flash__title {
+  font: var(--t-digits) / 1.2 var(--font-label);
+  color: var(--amber-4);
+}
+
+.flash--good .flash__title {
+  color: var(--good);
+}
+.flash--bad .flash__title {
+  color: var(--bad);
+}
+
+@keyframes flash-in {
+  from {
+    transform: translateY(calc(var(--px) * 8));
+    opacity: 0;
+  }
+}
+
+/* Banners (strike, paused) sit between the side windows and may wrap. */
+.banner {
+  white-space: normal;
+  max-width: calc(var(--px) * 240);
+  text-align: center;
+}
+
+.game--side .banner {
+  left: calc(var(--px) * 155);
+  right: calc(var(--px) * 240);
+}
+
+/* The ticker may use two lines so the money at the end isn't cut off. */
+.ticker {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.3;
+}
+
+/* Team: a blocked hire says why under the stats, not in a squeezed button. */
+.role__why {
+  color: var(--amber-3);
+}
+
+/* Settings: services can be long URLs. */
+.settings .services {
+  width: 100%;
+}
+
+.service {
+  word-break: break-word;
+}
+
+/* Contracts: why "Take it" is greyed out. */
+.board__full {
+  margin: 0;
+  color: var(--amber-3);
+}
+
+/* Narrow desktops: the tray keeps the mute button before the clock. */
+@media (max-width: 1360px) {
+  .taskbar__clock {
+    display: none;
+  }
+}
+
+/* Phones: tabs wrap onto rows instead of scrolling out of sight. */
+.game--compact .tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.game--compact .tabs__tab {
+  flex: 1 0 30%;
+  min-height: calc(var(--px) * 14);
+}
+
+.wiz__mini {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--px) * 2) calc(var(--px) * 6);
+}
+
+.wiz__why {
+  flex-basis: 100%;
+}
+
+.wiz__nav {
+  align-items: center;
+}
+
+.wiz__steps {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wiz__step {
+  flex: none;
+}

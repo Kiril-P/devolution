@@ -103,7 +103,7 @@
   image-rendering: pixelated;
   background: none;
   font: var(--t-label) / 1 var(--font-label);
-  color: var(--night-5);
+  color: var(--beige-1);
 }
 
 .tabs__tab--on {

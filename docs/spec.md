@@ -139,10 +139,14 @@ Kinds: `balance`, `role`, `office`, `upgrade`, `genre`, `topic`, `platform`, `fe
 | | 409 `stale_revision` `{revision, save}`: another tab saved first |
 | | 422 `rejected_save` `{message, problems, revision, save}`: the browser continues from the stored save |
 | | 413 `payload_too_large` above 1 MB |
+| `GET /telemetry/summary?since=<ISO time>` | 200: balancing numbers over the events since then (all without `since`), at most 50 000 rows (`truncated: true` when it hit that) |
+| `GET /telemetry/events?type=&since=&after=<id>&limit=<1-5000>` | 200 `{events, next}`: raw events oldest first; pass `next` as `after` for the next page (`null` on the last) |
 
 `elapsed_seconds` is the server's clock minus the stored `updated_at`; the update runs in one transaction with the row locked. The browser keeps the revision it was given and sends it back; on 409 or 422 it replaces its game with the returned save and says so.
 
 **Balancing telemetry** (#126, for the balance pass #66). The browser sends nothing extra. `app/domain/telemetry.py` compares the stored save with each one progression accepts and writes the differences to `save_events` as events: `level_up`, `office_moved`, `hired` / `let_go` (per role), `upgrade_bought`, `unlock_bought`, `researched`, `achievement`, `contract_delivered`, `app_shipped` (size, genre, topic, model, review, lifetime…), `strike_started` / `strike_ended`, and a `month` snapshot (bank, LOC written, money earned…) once per in-game month. A new game adds `game_started`; a 422 adds `save_rejected` with up to 5 of its problems. Every event also records cash, XP, office, team size, in-game day and level. Rows never hold a save id (the id is the only key to a game): `game` is the first 12 hex digits of its sha256. Events are written after the save, best-effort: if that fails, the response doesn't change and stderr gets one warning naming only the error type.
+
+The two `GET /telemetry/…` endpoints are public and read-only (the rows are anonymous). The summary (`summarize()`) gives, per level and per office reached, the in-game day and real minutes from the start of the game (n, p25, median, p75); how often each upgrade, unlock and research was bought and at what median level and day; hires and lay-offs per role; the strike rate and median strike length; apps by size and by business model (median review and lifetime); the median cash, bank, team, XP, LOC and earnings per in-game month; and the most common rejection rules. For anything else, page through `/telemetry/events` into a notebook or spreadsheet, e.g. `curl "$PROGRESSION_URL/telemetry/events?type=app_shipped&limit=5000"`. Nobody needs access to the database itself.
 
 ## 7. Data model (`docs/data-model.md` must match the real migrations)
 

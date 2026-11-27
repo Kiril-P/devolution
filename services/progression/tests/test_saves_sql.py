@@ -225,3 +225,24 @@ def test_events_are_stored_and_the_table_refuses_what_isnt_json(settings):
             )
     finally:
         conn.close()
+
+
+def test_events_read_back_filtered_and_paged(settings):
+    from app.repo.events import SqlEventStore
+
+    store, game = SqlEventStore(settings), uuid.uuid4().hex[:12]
+    later = T0 + timedelta(minutes=5)
+    store.add(game, T0, [{"type": "game_started", "day": 0, "level": 1, "data": {}}])
+    store.add(game, later, [{"type": "hired", "day": 2, "level": 1, "data": {"n": 1}}] * 2)
+    since_later = [r for r in store.read(None, later, 0, 100) if r["game"] == game]
+    assert [r["type"] for r in since_later] == ["hired", "hired"]
+    assert since_later[0]["at"] == later and since_later[0]["data"] == {"n": 1}
+    first = store.read("hired", T0, 0, 1)
+    assert len(first) == 1 and first[0]["type"] == "hired"
+    rest = store.read("hired", T0, first[0]["id"], 100)
+    assert first[0]["id"] not in [r["id"] for r in rest] and len(rest) >= 1
+    assert [r["type"] for r in store.read(None, None, 0, 1000) if r["game"] == game] == [
+        "game_started",
+        "hired",
+        "hired",
+    ]

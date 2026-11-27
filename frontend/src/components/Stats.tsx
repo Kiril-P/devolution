@@ -6,6 +6,7 @@ import type { Content, Save } from "../game/model";
 import { dateLabel } from "../game/rules";
 import { checkHealth, type HealthState } from "../health";
 import { Production } from "./Production";
+import { TrackRecord } from "./TrackRecord";
 
 /** Values the Devo Digits font can set on its own; anything with words uses the body font. */
 const DIGITS_ONLY = /^[0-9,.:KMBTQai$+\-−/s ]+$/;
@@ -25,6 +26,7 @@ export function Stats({ content: c, save }: { content: Content; save: Save }) {
   return (
     <>
       <Production content={c} save={save} />
+      <TrackRecord content={c} save={save} />
       <h3 className="sect__title">Studio totals</h3>
       <dl className="stats">
         {rows.map(([k, v]) => (

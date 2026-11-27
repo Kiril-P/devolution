@@ -157,7 +157,7 @@ Workstreams (see [`plan.md`](plan.md) §4) are taken from the `ws-*` labels on e
 | Nicolas | [nicolas-gls](https://github.com/nicolas-gls)    | A Azure + CD, F CI |
 | Declan  | [Declamski](https://github.com/Declamski)        | D game screen, F CI + monitoring |
 | Georgy  | [G-Lifshitz](https://github.com/G-Lifshitz)      | C catalog, E editor |
-| Rodrigo | `@TBD-rodrigo`                                   | `@TBD-rodrigo` |
+| Rodrigo | [RdrgBlnc](https://github.com/RdrgBlnc)          | TODO(team) |
 | Will    | [kaspersen-will](https://github.com/kaspersen-will) | B progression, D game screen, E editor |
 
 ## Repository docs

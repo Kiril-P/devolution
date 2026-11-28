@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { LOCAL_KEY } from "./game/api";
 import { DEFAULT_CONTENT } from "./game/content";
-import { xpFor } from "./game/rules";
+import type { Save } from "./game/model";
+import { HIRE_AFTER_CONTRACTS, xpFor } from "./game/rules";
 import { newGame } from "./game/tycoon";
 import { installFakeStorage } from "./test/storage";
 
@@ -32,7 +33,14 @@ afterEach(() => {
 const writeCode = () => screen.getByRole("button", { name: /^write code\s*space$/i });
 const save = () => JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "{}");
 
-async function boot() {
+/** A new game that has delivered its first contracts by hand, so Team is open. */
+function pastTheOpening(over: Partial<Save> = {}): Save {
+  const s = newGame("hiring", 1, DEFAULT_CONTENT);
+  return { ...s, ...over, stats: { ...s.stats, contracts_done: HIRE_AFTER_CONTRACTS } };
+}
+
+async function boot(start?: Save) {
+  if (start) localStorage.setItem(LOCAL_KEY, JSON.stringify(start));
   vi.useFakeTimers({ shouldAdvanceTime: true });
   render(<App />);
   expect(await screen.findByText("The Basement")).toBeTruthy();
@@ -88,8 +96,34 @@ describe("App", () => {
     expect(save().cash).toBeGreaterThan(DEFAULT_CONTENT.balance.start_cash);
   });
 
-  it("hires from the Team window and opens every window", async () => {
+  it("keeps a new studio calm and lets Borja walk the player through it", async () => {
     await boot();
+    // Only the contracts and the Write key: no Team, no Upgrades, no greyed New App, no move.
+    const tabs = screen.getByRole("navigation", { name: "Windows" });
+    for (const name of [/^team$/i, /^upgrades$/i, /^new app/i, /^move office/i])
+      expect(within(tabs).queryByRole("button", { name })).toBeNull();
+    expect(within(tabs).getByRole("button", { name: /^contracts/i })).toBeTruthy();
+    // Borja talks first, then the step itself stays up (and isn't repeated in Projects).
+    const borja = screen.getByRole("complementary", { name: "Borja" });
+    expect(within(borja).getByText("Prof. Borja")).toBeTruthy();
+    const task = { name: "Take the bakery job in Contracts." };
+    for (let i = 0; i < 8 && !within(borja).queryByRole("button", task); i++) {
+      // The first click finishes the typing, the second moves on.
+      fireEvent.click(within(borja).getByRole("button", { name: /continue/i }));
+      fireEvent.click(within(borja).getByRole("button", { name: /continue/i }));
+    }
+    expect(within(borja).getByRole("button", task)).toBeTruthy();
+    const inProjects = () => within(screen.getByLabelText(/PROJECTS\.EXE/)).queryByText(task.name);
+    expect(inProjects()).toBeNull();
+    // Hidden, he leaves the step to the Projects window.
+    fireEvent.click(within(borja).getByRole("button", { name: /hide borja/i }));
+    expect(inProjects()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /show the next step/i }));
+    expect(inProjects()).toBeNull();
+  });
+
+  it("hires from the Team window and opens every window", async () => {
+    await boot(pastTheOpening());
     fireEvent.click(screen.getByRole("button", { name: /^team$/i }));
     const team = screen.getByLabelText("TEAM.EXE");
     await act(async () => {
@@ -113,7 +147,7 @@ describe("App", () => {
   });
 
   it("opens every window at a high studio level and lists the levels", async () => {
-    const s = { ...newGame("veteran", 1, DEFAULT_CONTENT), xp: 1e6, cash: 1e6 };
+    const s = pastTheOpening({ xp: 1e6, cash: 1e6, staff: { intern: 1 } });
     localStorage.setItem(LOCAL_KEY, JSON.stringify(s));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<App />);
@@ -140,7 +174,7 @@ describe("App", () => {
     const day = (office2.year - DEFAULT_CONTENT.balance.start_year) * 360 + 1;
     // The studio is at the office's level, so only the money is missing.
     const xp = xpFor(DEFAULT_CONTENT, office2.level ?? 1);
-    const s = { ...newGame("move", 1, DEFAULT_CONTENT), cash: office2.cost - 1, day, xp };
+    const s = pastTheOpening({ cash: office2.cost - 1, day, xp, staff: { intern: 1 } });
     localStorage.setItem(LOCAL_KEY, JSON.stringify(s));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<App />);
@@ -200,7 +234,7 @@ describe("App", () => {
   });
 
   it("hides every window with H or Hide UI, and the keycap still writes code", async () => {
-    await boot();
+    await boot(pastTheOpening());
     const projects = () => screen.queryByLabelText(/PROJECTS\.EXE/);
     const board = () => screen.queryByLabelText("CONTRACTS.EXE");
     openContracts();

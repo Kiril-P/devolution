@@ -1,0 +1,174 @@
+/* Borja's coach box (components/Coach.tsx): the tutorial, read out at the bottom of the
+   room. His 48×48 portrait, at twice the UI scale, stands on the box's left edge and
+   rises above it. */
+
+.coach {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--px) * 36);
+  z-index: 6;
+  display: flex;
+  align-items: flex-end;
+  width: min(calc(var(--px) * 330), calc(100% - var(--px) * 330));
+  transform: translateX(-50%);
+  animation: coach-in 0.3s steps(3) both;
+  pointer-events: none;
+}
+
+.coach > * {
+  pointer-events: auto;
+}
+
+.coach {
+  /* One portrait pixel in screen pixels: a whole number, so he stays crisp. */
+  --fp: calc(var(--px) * 2);
+}
+
+.coach__face {
+  flex: none;
+  position: relative;
+  z-index: 1;
+  width: calc(var(--fp) * 48);
+  height: calc(var(--fp) * 48);
+  margin-right: calc(var(--fp) * -14);
+  background-repeat: no-repeat;
+  background-size: calc(var(--fp) * 192) calc(var(--fp) * 48);
+  background-position: calc(var(--frame, 0) * var(--fp) * -48) 0;
+  image-rendering: pixelated;
+}
+
+/* Talking: closed and open mouth, a few times a second. */
+.coach__face--talk {
+  animation: coach-talk 0.26s steps(1) infinite;
+}
+
+@keyframes coach-talk {
+  0% {
+    background-position-x: 0;
+  }
+  50% {
+    background-position-x: calc(var(--fp) * -48);
+  }
+}
+
+.coach__box {
+  flex: 1;
+  display: grid;
+  gap: calc(var(--px) * 3);
+  min-height: calc(var(--px) * 40);
+  padding: calc(var(--px) * 5) calc(var(--px) * 12) calc(var(--px) * 4) calc(var(--px) * 18);
+  background: color-mix(in srgb, var(--night-0) 92%, transparent);
+  box-shadow:
+    0 0 0 var(--px) var(--amber-3),
+    0 0 0 calc(var(--px) * 2) var(--night-0);
+}
+
+.coach--task .coach__box {
+  box-shadow:
+    0 0 0 var(--px) var(--amber-4),
+    0 0 0 calc(var(--px) * 2) var(--night-0);
+}
+
+.coach__name {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-4);
+  letter-spacing: var(--px);
+  text-transform: uppercase;
+}
+
+.coach__text {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--t-body) / 1.25 var(--font-body);
+  color: var(--ivory);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Space keeps writing code while the box has focus; no ring around his words for it. */
+.coach__text:focus {
+  outline: none;
+}
+
+.coach--task .coach__text {
+  color: var(--amber-4);
+  cursor: default;
+}
+
+/* Both spans share one grid cell: the full line keeps the box still while it types. */
+.coach__ghost,
+.coach__typed {
+  grid-area: 1 / 1;
+}
+
+.coach__ghost {
+  visibility: hidden;
+}
+
+.coach__more {
+  justify-self: end;
+  min-height: var(--t-label);
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--dusk-3);
+}
+
+.coach__hide {
+  position: absolute;
+  top: calc(var(--px) * 2);
+  right: calc(var(--px) * 3);
+  padding: 0 calc(var(--px) * 2);
+  border: 0;
+  background: none;
+  font: var(--t-body) / 1 var(--font-body);
+  color: var(--dusk-3);
+  cursor: pointer;
+}
+
+.coach__hide:hover,
+.coach__hide:focus-visible {
+  color: var(--amber-4);
+}
+
+/* Hidden: just his face in the corner of the room; click to bring him back. */
+.coach-mini {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--px) * 36);
+  z-index: 6;
+  padding: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--night-0) 85%, transparent);
+  box-shadow: 0 0 0 var(--px) var(--amber-1);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.coach-mini .coach__face {
+  --fp: var(--px);
+  width: calc(var(--fp) * 26);
+  height: calc(var(--fp) * 30);
+  margin: 0;
+  /* The head only: the top-left corner of frame 0. */
+  background-position: 0 0;
+}
+
+/* The pay and launch popups move up over the box while he's there. */
+.game--coach .ticker {
+  bottom: calc(var(--px) * 92);
+}
+
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(var(--px) * 8));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach,
+  .coach__face--talk {
+    animation: none;
+  }
+}

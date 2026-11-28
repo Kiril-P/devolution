@@ -28,12 +28,18 @@ import {
   rateAt,
   xpFor,
   yearAt,
+  HIRE_AFTER_CONTRACTS,
 } from "./rules";
 import * as T from "./tycoon";
 
 const fresh = () => T.newGame("g1", 42, C);
-/** A new game at this studio level. */
-const atLevel = (level: number): Save => ({ ...fresh(), xp: xpFor(C, level) });
+/** A new game that has delivered its contracts by hand, so hiring is open. */
+const hiring = (): Save => {
+  const s = fresh();
+  return { ...s, stats: { ...s.stats, contracts_done: HIRE_AFTER_CONTRACTS } };
+};
+/** A new game at this studio level, past the hand-coded opening. */
+const atLevel = (level: number): Save => ({ ...hiring(), xp: xpFor(C, level) });
 /** Apps open at level 2. */
 const appMaker = () => atLevel(C.balance.apps.small.level);
 const days = (s: Save, d: number) => T.advance(C, s, d * C.balance.seconds_per_day);
@@ -260,8 +266,17 @@ describe("sequels", () => {
 });
 
 describe("team and money", () => {
-  it("hires within the office cap and pays salaries monthly", () => {
+  it("opens hiring only after the first contracts are delivered by hand", () => {
     let s = { ...fresh(), cash: 1e6 };
+    expect(() => T.hire(C, s, "intern")).toThrow(/Deliver 3 contracts by hand first \(0\/3\)/);
+    s = { ...s, stats: { ...s.stats, contracts_done: HIRE_AFTER_CONTRACTS - 1 } };
+    expect(hireBlock(C, s, C.roles[0])).toMatch(/\(2\/3\)/);
+    s = { ...s, stats: { ...s.stats, contracts_done: HIRE_AFTER_CONTRACTS } };
+    expect(T.hire(C, s, "intern").staff.intern).toBe(1);
+  });
+
+  it("hires within the office cap and pays salaries monthly", () => {
+    let s = { ...hiring(), cash: 1e6 };
     s = T.hire(C, s, "intern");
     s = T.hire(C, s, "intern");
     s = T.hire(C, s, "junior-dev");
@@ -290,14 +305,14 @@ describe("team and money", () => {
   });
 
   it("stops hiring when desks and remote seats are both full", () => {
-    let s = { ...fresh(), office: 2, cash: 1e9 };
+    let s = { ...hiring(), office: 2, cash: 1e9 };
     for (let i = 0; i < 12; i++) s = T.hire(C, s, "intern");
     expect(T.derive(C, s)).toMatchObject({ atDesks: 4, remote: 8 });
     expect(hireBlock(C, s, C.roles[0])).toMatch(/4 desks, 8 remote/);
   });
 
   it("strikes when payroll bounces", () => {
-    let s = { ...fresh(), cash: 500 };
+    let s = { ...hiring(), cash: 500 };
     s = T.hire(C, s, "intern");
     s = { ...s, cash: 50 };
     s = days(s, 31);
@@ -322,7 +337,7 @@ describe("team and money", () => {
   });
 
   it("gates by studio level, not by date", () => {
-    const s = { ...fresh(), cash: 1e9 };
+    const s = { ...hiring(), cash: 1e9 };
     expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/level 6/);
     // A whole category opens at its system level, even for an item of a lower level.

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.api.saves import MAX_BODY_BYTES
 from app.main import create_app
-from tests.fakes import FakeClock, FakeContent, MemorySaveStore
+from tests.fakes import FakeClock, FakeContent, MemorySaveStore, past_the_opening
 
 MISSING = "4f1c2a3e-0000-4000-8000-000000000000"
 
@@ -76,7 +76,8 @@ def test_put_stores_a_valid_save_and_bumps_the_revision(env):
     client, store, clock = env
     body = create(client)
     clock.advance(10)
-    nxt = played(body["save"], 10, cash=1600, staff={"intern": 1})
+    save = past_the_opening(store, body["id"])
+    nxt = played(save, 10, cash=1600, staff={"intern": 1})
     res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": nxt})
     assert res.status_code == 200
     assert res.json() == {"id": body["id"], "revision": 2}
@@ -238,7 +239,7 @@ def test_a_refused_save_is_checked_again_with_fresh_definitions():
     )
     client = TestClient(app)
     body = create(client)
-    save = copy.deepcopy(body["save"])
+    save = past_the_opening(store, body["id"])
     save["staff"] = {"junior-dev": 1}
     save["cash"] -= 1200  # the browser already uses the new price
     res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": save})

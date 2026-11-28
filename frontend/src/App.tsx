@@ -26,6 +26,7 @@ import { TooltipLayer } from "./components/Tooltip";
 import { UpgradesTab } from "./components/UpgradesTab";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
+import { appsGoing } from "./game/apps";
 import type { AppSpec, UpgradeCategory } from "./game/model";
 import { dateLabel, nextOffice, officeBlock } from "./game/rules";
 import { formatMoney } from "./format";
@@ -157,7 +158,10 @@ export default function App() {
       }
     : null;
   const quizProject = quiz ? save.projects.find((p) => p.id === quiz) : undefined;
-  const badges: Partial<Record<Tab, number>> = { jobs: save.offers.length };
+  const badges: Partial<Record<Tab, number>> = {
+    jobs: save.offers.length,
+    portfolio: appsGoing(save),
+  };
   const locked = lockedTabs(content, save);
   const fresh = freshParts(content, save).tabs;
 

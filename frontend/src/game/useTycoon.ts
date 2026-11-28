@@ -4,6 +4,7 @@ import { HttpTycoonApi } from "./http";
 import type { Content, Save } from "./model";
 import { RuleError, type Derived } from "./rules";
 import { advance, derive } from "./tycoon";
+import { track } from "../telemetry/client";
 
 const TICK_MS = 100;
 /** Longest real gap one tick may simulate: a backgrounded tab doesn't fast-forward. */
@@ -153,6 +154,7 @@ export function useTycoon(api: TycoonApi): Tycoon {
         ref.current = result.save;
         setSave(result.save);
         say(result.message);
+        track("save_problem", { reason: result.reason });
         // A rejection can mean the definitions changed in catalog: pick up the new ones.
         if (result.reason === "rejected")
           void api.loadContent().then(({ content: c, offline }) => {

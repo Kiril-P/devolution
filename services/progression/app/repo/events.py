@@ -23,19 +23,29 @@ INSERT = (
 # Newest-first is not needed: rows come in the order they were written, from `after` on.
 SELECT = (
     "SELECT TOP (%s) id, game, type, at, day, level, data FROM save_events "
-    "WHERE id > %s AND at >= %s AND (%s IS NULL OR type = %s) ORDER BY id"
+    "WHERE id > %s AND at >= %s AND (%s IS NULL OR type = %s) AND (%s IS NULL OR game = %s) "
+    "ORDER BY id"
 )
 # `since` when none is given: before any event.
 EPOCH = datetime(2000, 1, 1)
 
 
 class EventStore(Protocol):
-    def add(self, game: str, at: datetime, events: list[dict]) -> None: ...
+    def add(self, game: str, at: datetime, events: list[dict]) -> None:
+        """Store events recorded at `at`; an event with its own `at` keeps that time."""
+        ...
 
-    def read(self, kind: str | None, since: datetime | None, after: int, limit: int) -> list[dict]:
+    def read(
+        self,
+        kind: str | None,
+        since: datetime | None,
+        after: int,
+        limit: int,
+        game: str | None = None,
+    ) -> list[dict]:
         """Up to `limit` stored events with an id above `after`, recorded at or after
-        `since`, of one type or all, oldest first. Each is an event plus `id`, `game` and
-        `at` (UTC)."""
+        `since`, of one type or all, of one game or all, oldest first. Each is an event
+        plus `id`, `game` and `at` (UTC)."""
         ...
 
 
@@ -45,7 +55,7 @@ class NoEvents:
     def add(self, game: str, at: datetime, events: list[dict]) -> None:
         pass
 
-    def read(self, kind, since, after, limit) -> list[dict]:
+    def read(self, kind, since, after, limit, game=None) -> list[dict]:
         return []
 
 
@@ -55,9 +65,18 @@ class SqlEventStore:
         self.timeout = timeout
 
     def add(self, game: str, at: datetime, events: list[dict]) -> None:
-        when = at.astimezone(UTC).replace(tzinfo=None)
+        def naive(t: datetime) -> datetime:
+            return t.astimezone(UTC).replace(tzinfo=None)
+
         rows = [
-            (game, e["type"], when, e["day"], e["level"], json.dumps(e["data"], allow_nan=False))
+            (
+                game,
+                e["type"],
+                naive(e.get("at") or at),
+                e["day"],
+                e["level"],
+                json.dumps(e["data"], allow_nan=False),
+            )
             for e in events
         ]
         conn = connect(self.settings, timeout=self.timeout)
@@ -67,7 +86,14 @@ class SqlEventStore:
         finally:
             conn.close()
 
-    def read(self, kind: str | None, since: datetime | None, after: int, limit: int) -> list[dict]:
+    def read(
+        self,
+        kind: str | None,
+        since: datetime | None,
+        after: int,
+        limit: int,
+        game: str | None = None,
+    ) -> list[dict]:
         start = since.astimezone(UTC).replace(tzinfo=None) if since else EPOCH
         try:
             conn = connect(self.settings, timeout=self.timeout)
@@ -75,7 +101,7 @@ class SqlEventStore:
             raise db_unavailable() from exc
         try:
             cur = conn.cursor()
-            cur.execute(SELECT, (limit, after, start, kind, kind))
+            cur.execute(SELECT, (limit, after, start, kind, kind, game, game))
             rows = cur.fetchall()
         except pymssql.Error as exc:
             if is_transient(exc):

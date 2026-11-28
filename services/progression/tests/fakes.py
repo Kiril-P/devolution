@@ -75,13 +75,18 @@ class MemoryEventStore:
     def add(self, game: str, at: datetime, events: list[dict]) -> None:
         if self.broken:
             raise ConnectionError("db down")
-        self.rows += [(game, at, copy.deepcopy(e)) for e in events]
+        for e in events:
+            e = copy.deepcopy(e)
+            self.rows.append((game, e.pop("at", None) or at, e))
 
-    def read(self, kind, since, after, limit) -> list[dict]:
+    def read(self, kind, since, after, limit, game=None) -> list[dict]:
         out = [
-            {"id": i, "game": game, "at": at, **copy.deepcopy(e)}
-            for i, (game, at, e) in enumerate(self.rows, start=1)
-            if i > after and (since is None or at >= since) and kind in (None, e["type"])
+            {"id": i, "game": g, "at": at, **copy.deepcopy(e)}
+            for i, (g, at, e) in enumerate(self.rows, start=1)
+            if i > after
+            and (since is None or at >= since)
+            and kind in (None, e["type"])
+            and game in (None, g)
         ]
         return out[:limit]
 

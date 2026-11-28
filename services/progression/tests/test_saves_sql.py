@@ -247,3 +247,33 @@ def test_events_read_back_filtered_and_paged(settings):
         "hired",
         "hired",
     ]
+
+
+def test_events_of_one_game_with_their_own_times(settings):
+    from app.repo.events import SqlEventStore
+
+    store = SqlEventStore(settings)
+    mine, other = uuid.uuid4().hex[:12], uuid.uuid4().hex[:12]
+    earlier = T0 - timedelta(seconds=30)
+    store.add(
+        mine,
+        T0,
+        [
+            {
+                "type": "session_start",
+                "day": 1,
+                "level": 1,
+                "data": {"session": "s"},
+                "at": earlier,
+            },
+            {"type": "window_opened", "day": 1, "level": 1, "data": {"window": "jobs"}},
+        ],
+    )
+    store.add(other, T0, [{"type": "session_start", "day": 0, "level": 1, "data": {}}])
+    rows = store.read(None, None, 0, 1000, mine)
+    assert [(r["type"], r["at"]) for r in rows] == [
+        ("session_start", earlier),
+        ("window_opened", T0),
+    ]
+    assert {r["game"] for r in rows} == {mine}
+    assert [r["game"] for r in store.read("session_start", None, 0, 1000, other)] == [other]

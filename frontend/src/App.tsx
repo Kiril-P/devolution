@@ -39,6 +39,7 @@ import { useTycoon } from "./game/useTycoon";
 import { savePostcard } from "./scene/postcard";
 import { propRects } from "./scene/props";
 import { Scene } from "./scene/Scene";
+import { Telemetry, setTelemetry, track } from "./telemetry/client";
 
 type CompactTab = Tab | "projects";
 
@@ -154,6 +155,43 @@ export default function App() {
   // Headlines about the player's own work pop up for a moment (app/headlines.ts); the
   // rest only go to the News log.
   const popup = useHeadlinePopup(save?.news);
+
+  // Playtest telemetry (http engine only): sessions, windows, tutorial steps, errors and
+  // failed saves. The server works out the rest from the saves.
+  const saveId = save?.id ?? null;
+  useEffect(() => {
+    if (api.kind !== "http" || !saveId) return;
+    const t = new Telemetry({ url: getConfig().progressionUrl });
+    setTelemetry(t);
+    t.start(saveId);
+    return () => setTelemetry(null);
+  }, [api, saveId]);
+  useEffect(() => {
+    if (tab) track("window_opened", { window: tab });
+  }, [tab]);
+  useEffect(() => {
+    if (tab === "upgrades") track("window_opened", { window: `upgrades:${upgradeTab}` });
+  }, [tab, upgradeTab]);
+  useEffect(() => {
+    if (wizardSpec) track("window_opened", { window: "app_wizard" });
+  }, [wizardSpec]);
+  useEffect(() => {
+    if (quiz) track("window_opened", { window: "bug_quiz" });
+  }, [quiz]);
+  useEffect(() => {
+    if (levelsOpen) track("window_opened", { window: "levels" });
+  }, [levelsOpen]);
+  useEffect(() => {
+    if (confirmMove) track("window_opened", { window: "move_office" });
+  }, [confirmMove]);
+  const tourStep =
+    content && save && derived ? (nextStep(content, save, derived)?.focus ?? "done") : null;
+  useEffect(() => {
+    if (tourStep) track("tutorial_step", { step: tourStep });
+  }, [tourStep]);
+  useEffect(() => {
+    if (game.saveOffline) track("save_problem", { reason: "offline" });
+  }, [game.saveOffline]);
 
   if (game.status !== "ready" || !content || !save || !derived || !state || !catalog || !camera)
     return <Connecting status={game.status} onRetry={game.retry} />;

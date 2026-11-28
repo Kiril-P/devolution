@@ -78,8 +78,10 @@ erDiagram
 | `level` | INT | studio level |
 | `data` | NVARCHAR(MAX) | `ck_save_events_data`: `ISJSON(data) = 1` |
 | | | index `ix_save_events_type_at` on (`type`, `at`) |
+| | | index `ix_save_events_game` on (`game`, `id`) |
 
 - `0004_save_events.sql` (#126) creates it. `app/domain/telemetry.py` makes the rows from each accepted (or rejected) save.
+- `0005_save_events_game.sql` adds the index for one game's events (`?game=`). The browser's own events (`POST /telemetry/client`: sessions, windows, tutorial steps, errors, save problems) go in the same table.
 
 ## What a save holds
 

@@ -499,11 +499,11 @@ export default function App() {
         />
       )}
 
-      {(game.contentOffline || game.saveOffline) && (
+      {/* No toast when only catalog is asleep: the cached definitions play the same, and
+          useTycoon swaps the fresh ones in once it wakes up. */}
+      {game.saveOffline && (
         <p className="toast toast--sticky" role="status">
-          {game.saveOffline
-            ? "Can't reach the server: saving in this browser for now."
-            : "Catalog offline: using saved definitions."}
+          Can't reach the server. Your game is saved in this browser for now.
         </p>
       )}
       {game.notice && (

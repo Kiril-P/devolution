@@ -1,0 +1,79 @@
+/* ---- team and offer rows (docs/ui-rules.md, rules 5 to 7) -----------------------------
+   One line of numbers per role or offer; descriptions and reasons live in tooltips. */
+
+/* Team: one row per role, everything else on hover. */
+.role {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+}
+.role__pic {
+  width: calc(var(--px) * 20);
+  height: calc(var(--px) * 20);
+}
+.role__main {
+  gap: var(--px);
+  cursor: help;
+}
+.role__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.role__stats {
+  flex-wrap: nowrap;
+  gap: calc(var(--px) * 4);
+  white-space: nowrap;
+}
+.role__lock {
+  font: var(--t-label) / 1 var(--font-label);
+  color: var(--amber-3);
+}
+
+/* Offers: [title | pay] over [facts | Take it]. */
+.offer {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(var(--px) * 2) calc(var(--px) * 4);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4);
+}
+.offer__main {
+  grid-column: 1;
+  grid-row: 1;
+}
+.offer__pay {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+.offer__facts {
+  grid-column: 1;
+  grid-row: 2;
+  overflow: hidden;
+}
+.offer .btn {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+}
+.offer__main {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.offer__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  cursor: help;
+}
+.offer__facts {
+  flex-wrap: nowrap;
+  gap: calc(var(--px) * 5);
+  white-space: nowrap;
+}
+.offer__soon {
+  color: var(--bad);
+  font: var(--t-label) / 1 var(--font-label);
+  align-self: center;
+}

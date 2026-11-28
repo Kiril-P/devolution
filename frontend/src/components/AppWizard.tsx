@@ -16,7 +16,7 @@ import type { Fit } from "../game/apps";
 import type { AppSpec, Content, Model, Save, Tier } from "../game/model";
 import type { Derived } from "../game/rules";
 import { eventMults } from "../game/market";
-import { isAvailable, levelOf, monthLabel, rateAt, yearAt, type UnlockKind } from "../game/rules";
+import { isAvailable, levelOf, rateAt, yearAt, type UnlockKind } from "../game/rules";
 import { appName, nextNameRoll } from "../game/appNames";
 import { tip } from "./Tooltip";
 import { Mult, gameTime, loc, money, nameOf, realTime } from "./ui";
@@ -119,12 +119,8 @@ export function AppWizard(props: {
     setNameRoll((n) => nextNameRoll(spec.genre, spec.topic, save.seed + save.serial, n));
   };
 
-  const lockedNote = (k: UnlockKind, item: { id: string; year: number; start: boolean }) =>
-    year < item.year
-      ? `from ${monthLabel(c, item.year)}`
-      : isAvailable(c, save, k, item.id)
-        ? null
-        : "unlock in R&D";
+  const lockedNote = (k: UnlockKind, item: { id: string }) =>
+    isAvailable(c, save, k, item.id) ? null : "unlock in R&D";
 
   return (
     <div className="wiz">

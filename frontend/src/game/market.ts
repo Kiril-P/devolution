@@ -29,10 +29,15 @@ export function pointsAt(points: [number, number][], year: number): number {
   return points[points.length - 1][1];
 }
 
+/**
+ * A platform's reach this year. Unlocked before its release year (the studio level gates it,
+ * not the date), it reaches as many people as at release: early adopters.
+ */
 export function platformReach(c: Content, id: string, year: number, genre?: string): number {
   const p = c.platforms.find((x) => x.id === id);
-  if (!p || year < p.year || (p.until != null && year >= p.until)) return 0;
-  return pointsAt(p.reach, year) * (genre ? (p.boost[genre] ?? 1) : 1);
+  if (!p || (p.until != null && year >= p.until)) return 0;
+  const at = Math.max(year, p.year, p.reach[0]?.[0] ?? year);
+  return pointsAt(p.reach, at) * (genre ? (p.boost[genre] ?? 1) : 1);
 }
 
 export const activeEvents = (c: Content, year: number): MarketEvent[] =>

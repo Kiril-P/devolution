@@ -277,7 +277,7 @@ Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +1
 
 **Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Accounting, Project Manager and Spreadsheet from 2016, Dark Mode from 2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names the must-haves an app is missing and tags them in the feature list.
 
-All features beyond the starting four are R&D unlocks gated by their year.
+All features beyond the starting four are R&D unlocks gated by studio level and price; their release year only decides when the market starts to expect them.
 
 ### 6.6 Monetization
 
@@ -332,7 +332,7 @@ Platform and feature LOC extras are *not* in `base_LOC`, so extra platforms only
 
 Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
 
-**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`; a `year` stays only on real history (platform releases, era features, AI-era roles, the later offices). Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
+**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 
 | Level | Title | Opens |
 |---|---|---|

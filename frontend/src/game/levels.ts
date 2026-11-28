@@ -3,7 +3,7 @@
 // the level-up card and the tests all read the same list.
 
 import type { Content, GameSystem, Tier } from "./model";
-import { CATEGORY_SYSTEM, levelTitle, monthLabel, systemLevel, xpFor } from "./rules";
+import { CATEGORY_SYSTEM, levelTitle, systemLevel, xpFor } from "./rules";
 
 export interface LevelStep {
   level: number;
@@ -26,10 +26,7 @@ const TIERS: Tier[] = ["small", "medium", "large"];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function unlocksAt(c: Content, level: number): string[] {
-  const later = (year: number) =>
-    year > c.balance.start_year ? ` (${monthLabel(c, year).replace(/^Jan /, "")})` : "";
-  const named = (items: { name: string; year: number }[]) =>
-    items.map((i) => i.name + later(i.year)).join(", ");
+  const named = (items: { name: string }[]) => items.map((i) => i.name).join(", ");
   const lines: string[] = [];
 
   const systems: string[] = [];

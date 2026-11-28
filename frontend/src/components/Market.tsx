@@ -24,7 +24,10 @@ export function Market(props: { content: Content; save: Save }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Trends");
   const year = yearAt(c, save.day);
   const hot = trending(c, save);
-  const genres = c.genres.filter((g) => g.year <= year);
+  // Genres on the market: released by now, or already researched by this studio.
+  const genres = c.genres.filter(
+    (g) => g.year <= year || g.start || save.unlocked.includes(`genre:${g.id}`),
+  );
   const next = c.rivals.find((r) => r.date > year);
   const must = mustHaves(c, save);
   return (

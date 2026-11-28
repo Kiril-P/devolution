@@ -305,17 +305,20 @@ describe("team and money", () => {
     expect(s.strike).toBe(false);
   });
 
-  it("gates roles and upgrades by year, level and prerequisites", () => {
+  it("gates roles and upgrades by level and prerequisites, never by the date", () => {
     const s = { ...atLevel(10), cash: 1e9 };
-    expect(() => T.buyUpgrade(C, s, "ai-debugger")).toThrow(/2023/);
-    expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
+    // 1 Jan 2000: roles, upgrades and offices from later years are on sale once the level is there.
+    expect(() => T.hire(C, s, "dev-farm")).not.toThrow();
+    expect(() => T.buyUpgrade(C, s, "ai-debugger")).toThrow(/QA Automation/);
+    expect(() => T.hire(C, s, "ai-copilot")).toThrow(/level 11/);
+    expect(() => T.hire(C, { ...atLevel(11), cash: 1e9 }, "ai-copilot")).not.toThrow();
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
     expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
     const t = T.buyUpgrade(C, { ...fresh(), cash: 1e9 }, "mech-keyboard");
     expect(T.derive(C, t).locPerClick).toBe(6);
   });
 
-  it("gates by studio level first, then by date", () => {
+  it("gates by studio level, not by date", () => {
     const s = { ...fresh(), cash: 1e9 };
     expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/level 6/);
@@ -324,7 +327,7 @@ describe("team and money", () => {
     expect(() => T.buyUpgrade(C, { ...atLevel(5), cash: 1e9 }, "unit-tests")).not.toThrow(); // no date any more
     expect(() => T.unlock(C, s, "topic", "travel")).toThrow(/level 3/);
     expect(() => T.unlock(C, atLevel(3), "platform", "ios")).toThrow(/level 5/);
-    expect(() => T.unlock(C, { ...atLevel(5), cash: 1e9 }, "platform", "ios")).toThrow(/2008/);
+    expect(() => T.unlock(C, { ...atLevel(5), cash: 1e9 }, "platform", "ios")).not.toThrow();
     expect(() => T.moveOffice(C, s)).toThrow(/level 2/);
     expect(() => T.research(C, atLevel(3), "spreadsheet")).toThrow(/level 4/);
     expect(specProblem(C, s, spec())).toMatch(/level 2/);
@@ -355,11 +358,17 @@ describe("team and money", () => {
     let s = { ...atLevel(5), cash: 1e9 };
     s = T.moveOffice(C, s);
     expect(s.office).toBe(2);
-    expect(() => T.moveOffice(C, s)).toThrow(/2001/);
+    // Coworking (2001 in history) opens at level 5, so it's on sale in January 2000.
+    s = T.moveOffice(C, s);
+    expect(s.office).toBe(3);
     expect(isAvailable(C, s, "topic", "travel")).toBe(false);
     s = T.unlock(C, s, "topic", "travel");
     expect(isAvailable(C, s, "topic", "travel")).toBe(true);
-    expect(() => T.unlock(C, s, "platform", "ios")).toThrow(/2008/);
+    s = T.unlock(C, s, "platform", "ios");
+    expect(isAvailable(C, s, "platform", "ios")).toBe(true);
+    // Windows Phone is still discontinued in 2018: the calendar can take things away.
+    const late = { ...s, day: 18.5 * 360 };
+    expect(() => T.unlock(C, late, "platform", "windows-phone")).toThrow(/Discontinued/);
   });
 
   it("lets go of staff whose role left the catalog", () => {

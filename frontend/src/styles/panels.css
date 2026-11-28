@@ -212,3 +212,25 @@
   margin: 0 0 calc(var(--px) * 6);
   line-height: 1.3;
 }
+
+.prod__table .prod__good {
+  color: var(--good);
+}
+
+/* Track record (Stats window): how what you sold looks in this month's market. */
+.record__now--hot {
+  color: var(--good);
+}
+
+.record__now--cooling,
+.record__now--crowded {
+  color: var(--warn);
+}
+
+.record__apps .buyrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.record__why {
+  grid-column: 1 / -1;
+}

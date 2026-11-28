@@ -12,9 +12,14 @@ one when app.domain.saves finds it could have followed from the stored one.
                        | 413 payload_too_large
 
 409 and 422 carry the stored save, so the browser can carry on from it.
+
+Each new game, accepted save and rejected save also adds balancing events
+(app.domain.telemetry) to the event store, after the save itself is done. That is
+best-effort: if it fails, the response is the same.
 """
 
 import json
+import logging
 import secrets
 import uuid
 from collections.abc import Callable
@@ -24,11 +29,13 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+from app.domain import telemetry
 from app.domain.saves import new_save, validate_transition
 from app.errors import ApiError, error_body
 from app.repo.saves import SaveStore, StoredSave
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 1_000_000
 
@@ -37,8 +44,16 @@ class Refused(Exception):
     """A PUT that is answered with the stored save (409 or 422). Raised inside the
     transaction, so nothing is written."""
 
-    def __init__(self, status: int, error: str, message: str, stored: StoredSave, **extra):
-        self.status, self.stored = status, stored
+    def __init__(
+        self,
+        status: int,
+        error: str,
+        message: str,
+        stored: StoredSave,
+        events: list[dict] | None = None,
+        **extra,
+    ):
+        self.status, self.stored, self.events = status, stored, events or []
         self.body = {**error_body(error, message), **extra}
 
 
@@ -48,6 +63,17 @@ def _store(request: Request) -> SaveStore:
 
 def _clock(request: Request) -> Callable[[], datetime]:
     return request.app.state.clock
+
+
+def _record(request: Request, save_id: str, events: list[dict]) -> None:
+    """Store telemetry events; never raises (a save must not fail because of them)."""
+    if not events:
+        return
+    try:
+        request.app.state.event_store.add(telemetry.game_key(save_id), _clock(request)(), events)
+    except Exception as exc:
+        # Only the error's type: its text may name the database server.
+        log.warning("telemetry events not stored (%s)", type(exc).__name__)
 
 
 def _not_found() -> ApiError:
@@ -98,6 +124,7 @@ def create_save(request: Request) -> dict:
     content = request.app.state.content.get()
     save = new_save(str(uuid.uuid4()), secrets.randbits(32), content)
     stored = _store(request).create(save["id"], save, _clock(request)())
+    _record(request, stored.id, telemetry.game_started(content, save))
     return _view(stored)
 
 
@@ -119,16 +146,20 @@ async def put_save(save_id: str, request: Request):
     if not isinstance(save, dict):
         raise ApiError(422, "validation_error", "Invalid request: save must be an object")
     try:
-        stored = await run_in_threadpool(_put_fresh, request, sid, revision, save)
+        stored, events = await run_in_threadpool(_put_fresh, request, sid, revision, save)
     except Refused as refused:
+        await run_in_threadpool(_record, request, sid, refused.events)
         body = {**refused.body, "revision": refused.stored.revision, "save": refused.stored.data}
         return JSONResponse(body, status_code=refused.status)
     if stored is None:
         raise _not_found()
+    await run_in_threadpool(_record, request, sid, events)
     return {"id": stored.id, "revision": stored.revision}
 
 
-def _put_fresh(request: Request, sid: str, revision: int, save: dict) -> StoredSave | None:
+def _put_fresh(
+    request: Request, sid: str, revision: int, save: dict
+) -> tuple[StoredSave | None, list[dict]]:
     """`_put`, and once more with fresh definitions if the cached ones refused the save:
     the browser may already have newer ones from catalog (an admin just edited a price)."""
     source = request.app.state.content
@@ -143,9 +174,13 @@ def _put_fresh(request: Request, sid: str, revision: int, save: dict) -> StoredS
         return _put(request, sid, revision, save, newer)
 
 
-def _put(request: Request, sid: str, revision: int, save: dict, content: dict) -> StoredSave | None:
+def _put(
+    request: Request, sid: str, revision: int, save: dict, content: dict
+) -> tuple[StoredSave | None, list[dict]]:
+    """The stored save after this PUT, and the telemetry events it made."""
     # Content may come from catalog: it is fetched before the transaction, never inside it.
     now = _clock(request)()
+    events: list[dict] = []
 
     def decide(stored: StoredSave) -> dict:
         if revision != stored.revision:
@@ -164,8 +199,10 @@ def _put(request: Request, sid: str, revision: int, save: dict, content: dict) -
                 "rejected_save",
                 "This save can't follow the stored one by the rules.",
                 stored,
+                telemetry.save_rejected(content, stored.data, problems),
                 problems=problems,
             )
+        events.extend(telemetry.events_between(content, stored.data, save))
         return save
 
-    return _store(request).update(sid, decide, now)
+    return _store(request).update(sid, decide, now), events

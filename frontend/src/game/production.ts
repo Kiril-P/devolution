@@ -38,6 +38,8 @@ export interface RoleLine {
   salaryPerMonth: number;
   /** What a month of their code is worth at today's base $/LOC (contracts pay a premium on top). */
   valuePerMonth: number;
+  /** What a month of their code is worth minus their salary; below 0, they cost more than they write. */
+  netPerMonth: number;
 }
 
 export interface ProjectBugs {
@@ -121,6 +123,7 @@ export function production(c: Content, save: Save, clicksPerSecond = 0): Product
       bugRate: r.bug_rate,
       salaryPerMonth: count * r.salary,
       valuePerMonth: lps * month * rate,
+      netPerMonth: lps * month * rate - count * r.salary,
       bugWeight: count * r.lps * r.bug_rate,
     };
   });

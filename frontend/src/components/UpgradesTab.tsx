@@ -15,8 +15,8 @@ import {
 } from "../game/rules";
 import { UPGRADE_TABS, researchPrice } from "../game/tycoon";
 import { categoryLevel, freshParts } from "../app/unlocks";
-import { tip } from "./Tooltip";
-import { Section, money } from "./ui";
+import { blockable, tip } from "./Tooltip";
+import { Section, costBlock, money } from "./ui";
 
 interface Props {
   content: Content;
@@ -50,10 +50,10 @@ export function UpgradesTab(props: Props) {
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              disabled={!isOpen(t.id)}
-              title={isOpen(t.id) ? undefined : `Opens at studio level ${nextLevel}`}
               className={`tabs__tab${tab === t.id ? " tabs__tab--on" : ""}`}
-              onClick={() => setTab(t.id)}
+              {...blockable(!isOpen(t.id) && `Opens at studio level ${nextLevel}.`, () =>
+                setTab(t.id),
+              )}
             >
               {t.label}
               {!isOpen(t.id) && <span className="tabs__lock"> · LV {nextLevel}</span>}
@@ -117,12 +117,13 @@ function Rnd(props: Props) {
                     <span className="buyrow__name" {...tip(i.name, i.description || undefined)}>
                       {i.name}
                     </span>
-                    <span className="muted buyrow__note">{block ?? ""}</span>
+                    <span className="muted buyrow__note" />
                     <button
                       type="button"
                       className="btn"
-                      disabled={Boolean(block) || save.cash < price}
-                      onClick={() => props.onUnlock(kind, i.id)}
+                      {...blockable(block ?? costBlock(save.cash, price), () =>
+                        props.onUnlock(kind, i.id),
+                      )}
                     >
                       {money(price)}
                     </button>
@@ -147,8 +148,9 @@ function Rnd(props: Props) {
                   <button
                     type="button"
                     className="btn"
-                    disabled={save.cash < researchPrice(c, save)}
-                    onClick={() => props.onResearch(g.id)}
+                    {...blockable(costBlock(save.cash, researchPrice(c, save)), () =>
+                      props.onResearch(g.id),
+                    )}
                   >
                     {money(researchPrice(c, save))}
                   </button>
@@ -201,12 +203,11 @@ function UpgradeList(props: Props & { category: UpgradeCategory }) {
               <span className="buyrow__name" {...tip(u.name, u.description)}>
                 {u.name}
               </span>
-              <span className="muted buyrow__note">{block ?? u.description}</span>
+              <span className="muted buyrow__note">{u.description}</span>
               <button
                 type="button"
                 className="btn"
-                disabled={Boolean(block) || save.cash < price}
-                onClick={() => props.onBuy(u.id)}
+                {...blockable(block ?? costBlock(save.cash, price), () => props.onBuy(u.id))}
               >
                 {money(price)}
               </button>
@@ -240,12 +241,10 @@ function OfficeCard(props: Props) {
               {next.slots} project slots
             </span>
           </span>
-          <span className="muted buyrow__note">{block ?? ""}</span>
           <button
             type="button"
             className="btn"
-            disabled={Boolean(block) || save.cash < next.cost}
-            onClick={props.onMove}
+            {...blockable(block ?? costBlock(save.cash, next.cost), props.onMove)}
           >
             {money(next.cost)}
           </button>

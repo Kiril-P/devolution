@@ -342,6 +342,20 @@ export function glass(kit: Kit, dest: AudioNode, n: Note): void {
   run([b, a], n.t, n.t + 2.4, [bGain, amp]);
 }
 
+/** Soft chiptune pulse for the boot theme: a square wave through a closing lowpass. */
+export function chip(kit: Kit, dest: AudioNode, n: Note): void {
+  const { ctx } = kit;
+  const f = mtof(n.midi);
+  const amp = gainNode(ctx, dest);
+  hit(amp.gain, n.t, 0.035 * n.vel, 0.004, 0.22);
+  const sq = osc(ctx, "square", f, n.cents);
+  const lp = biquad(ctx, "lowpass", f * 6, 0.5);
+  lp.frequency.setValueAtTime(f * 6, n.t);
+  lp.frequency.setTargetAtTime(f * 2, n.t, 0.12);
+  sq.connect(lp).connect(amp);
+  run([sq], n.t, n.t + 1.6, [lp, amp]);
+}
+
 /** Round bass: sine with a little triangle for definition on small speakers. */
 export function bass(kit: Kit, dest: AudioNode, n: Note, peak = 0.32): void {
   const { ctx } = kit;

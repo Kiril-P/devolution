@@ -1,0 +1,16 @@
+/* ---- calm windows (docs/ui-rules.md, rule 2) -------------------------------------------
+   Windows are as tall as what's in them, up to the taskbar: three projects leave the rest
+   of the room visible instead of an empty panel. */
+.game:not(.game--compact) .win--projects,
+.game:not(.game--compact) .win--side {
+  bottom: auto;
+  max-height: calc(100% - var(--px) * 80);
+}
+.game:not(.game--compact) .win--projects .win__body,
+.game:not(.game--compact) .win--side .win__body {
+  flex: 0 1 auto;
+}
+.game:not(.game--compact) .win__scroll,
+.game:not(.game--compact) .projects {
+  flex: 0 1 auto;
+}

@@ -32,6 +32,7 @@ export type VoiceName =
   | "marimba"
   | "bell"
   | "glass"
+  | "chip"
   | "bass"
   | "sub"
   | "kick"
@@ -114,7 +115,8 @@ export type Part = (c: BarCtx, rng: Rng) => NoteEvent[];
 export type StageId = 1 | 2 | 3 | 4 | 5;
 
 export interface StageSpec {
-  id: StageId;
+  /** 1..5, or "boot" for the loading screen's theme (BOOT_THEME). */
+  id: StageId | "boot";
   name: string;
   bpm: number;
   /** 0..0.5 of a step. */
@@ -555,6 +557,61 @@ const orbitalTwinkle: Part = (c, rng) => {
       8,
     ),
   ];
+};
+
+// ---------------------------------------------------------------------------------------------
+// 0. Boot screen: the night shift before the first save loads. Slow lo-fi chiptune: a dark,
+//    slowly breathing pad, a soft square-wave arpeggio, a held bass and a sleepy brushed beat
+//    (beds: rain, a little crackle).
+
+const bootPad: Part = (c, rng) =>
+  c.chordChanged
+    ? strum(rng, c.chord, 0, "pad", 0.5, c.spec.barsPerChord * STEPS_PER_BAR - 1, 0.06)
+    : [];
+
+/** A gentle chip arpeggio an octave above the pad: quarters when sparse, else eighths. */
+const bootArp: Part = (c, rng) => {
+  const pool = [...c.chord.map((n) => n + 12), c.chord[0] + 24];
+  const steps = c.energy === 0 ? [0, 4, 8, 12] : [0, 2, 4, 6, 8, 10, 12, 14];
+  const out: NoteEvent[] = [];
+  for (const s of steps) {
+    if (s !== 0 && rng() < (c.energy === 2 ? 0.08 : 0.2)) continue;
+    const vel = (s % 8 === 0 ? 0.55 : 0.42) + rng() * 0.08;
+    out.push(ev(s, "chip", arpNote(c, rng, pool), vel, 2));
+  }
+  return out;
+};
+
+const bootBass: Part = (c, rng) => {
+  if (c.chordChanged) return [ev(0, "bass", c.bass, 0.5, 14)];
+  return c.energy > 0 && rng() < 0.5 ? [ev(8, "bass", c.bass, 0.38, 6)] : [];
+};
+
+/** The loading screen's theme: on D like the Basement, but darker (aeolian, not dorian). */
+export const BOOT_THEME: StageSpec = {
+  id: "boot",
+  name: "Night shift (boot screen)",
+  bpm: 66,
+  swing: 0.12,
+  rootMidi: 50, // D aeolian
+  mode: "aeolian",
+  voicing: "seventh",
+  chordLow: 55,
+  bassLow: 38,
+  barsPerChord: 2,
+  phraseLen: 8,
+  energyWeights: [0.35, 0.45, 0.2],
+  // i, III, iv, v, VI and VII; never the diminished ii.
+  transitions: [
+    [0, 0, 1, 3, 1, 4, 2],
+    [2, 0, 0, 1, 1, 1, 0],
+    [2, 0, 0, 2, 0, 2, 1],
+    [3, 0, 1, 0, 2, 2, 1],
+    [3, 0, 0, 2, 0, 2, 0],
+    [2, 0, 1, 2, 1, 0, 3],
+    [4, 0, 2, 1, 1, 2, 0],
+  ],
+  parts: [bootPad, bootArp, bootBass, lofiDrums({ snare: "brush", hat: "hat", hatEnergy: 2 })],
 };
 
 // ---------------------------------------------------------------------------------------------

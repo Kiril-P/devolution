@@ -152,6 +152,11 @@
   color: var(--beige-2);
 }
 
+/* Why a greyed-out action can't be done (components/Tooltip.tsx → blockable). */
+.tooltip__line.tooltip__why {
+  color: var(--bad);
+}
+
 /* ---- production breakdown (Stats window) ------------------------------- */
 
 .prod {

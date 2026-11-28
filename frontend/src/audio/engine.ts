@@ -25,7 +25,7 @@ import { createMuteStore, browserStorage } from "./prefs";
 import type { MuteStore } from "./prefs";
 import { SFX } from "./sfx";
 import type { PlayOptions, SfxName } from "./sfx";
-import { STAGES, isStageId } from "./stages";
+import { BOOT_THEME, STAGES, isStageId } from "./stages";
 import { mulberry32, sfxKeyRoot } from "./theory";
 import type { Rng } from "./theory";
 import { mergeDuck } from "./timing";
@@ -37,6 +37,9 @@ export const DEFAULT_VOLUME = 0.6;
 const MUSIC_LEVEL = 0.35;
 const SFX_LEVEL = 0.8;
 const CROSSFADE = 2;
+/** The boot theme fades in slowly, and fades out completely before a stage loop starts. */
+const BOOT_FADE_IN = 3;
+const BOOT_FADE_OUT = 1.5;
 const LOOKAHEAD = 0.2;
 const TICK_MS = 25;
 const QUIET_CUTOFF = 650;
@@ -76,6 +79,8 @@ export interface AudioState {
   muted: boolean;
   quiet: boolean;
   stage: number;
+  /** The loading screen's theme is wanted (it plays while no stage is set). */
+  boot: boolean;
   volume: number;
 }
 
@@ -88,6 +93,9 @@ export class AudioEngine {
   private players: StagePlayer[] = [];
   private current: StagePlayer | null = null;
   private stage = 0;
+  private boot = false;
+  /** Context time until which the boot theme is still fading out: a stage loop waits. */
+  private bootFadeEnd = 0;
   private quiet = false;
   private volume = DEFAULT_VOLUME;
   private hidden = false;
@@ -161,6 +169,20 @@ export class AudioEngine {
     this.emit();
   }
 
+  /**
+   * The loading screen's theme on or off. It plays while no stage is set; a stage takes over
+   * once the boot theme has faded out. Turning it on tries to start audio right away: a
+   * browser that blocks autoplay keeps the context suspended, and the first pointerdown or
+   * keydown resumes it (the gesture listeners in the constructor).
+   */
+  setBoot(on: boolean): void {
+    if (on === this.boot) return;
+    this.boot = on;
+    if (on && !this.ctx && !this.store.get() && !this.hidden) this.unlock();
+    else this.startStage();
+    this.emit();
+  }
+
   setQuiet(on: boolean): void {
     if (on === this.quiet) return;
     this.quiet = on;
@@ -199,6 +221,7 @@ export class AudioEngine {
       muted: this.store.get(),
       quiet: this.quiet,
       stage: this.stage,
+      boot: this.boot,
       volume: this.volume,
     };
   }
@@ -375,16 +398,25 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx || !this.graph) return;
     const now = ctx.currentTime;
-    if (this.current) this.current.fadeOut(now, CROSSFADE);
+    const spec = isStageId(this.stage) ? STAGES[this.stage] : this.boot ? BOOT_THEME : null;
+    const old = this.current;
+    if (old && old.spec === spec) return;
+    if (old?.spec === BOOT_THEME) {
+      // A different key and tempo: let the boot theme fade out before the stage comes in,
+      // so the two never play over each other. Never heard (still suspended): just stop it.
+      const fade = ctx.state === "running" ? BOOT_FADE_OUT : 0.05;
+      old.fadeOut(now, fade);
+      this.bootFadeEnd = now + fade;
+    } else if (old) old.fadeOut(now, CROSSFADE);
     this.current = null;
-    if (isStageId(this.stage)) {
+    if (spec) {
       try {
         const p = new StagePlayer(
           this.link(),
-          STAGES[this.stage],
-          now + 0.05,
+          spec,
+          Math.max(now + 0.05, this.bootFadeEnd),
           Math.floor(this.rng() * 2 ** 31),
-          CROSSFADE,
+          spec === BOOT_THEME ? BOOT_FADE_IN : CROSSFADE,
         );
         if (this.quiet) p.setDetune(QUIET_DETUNE, now);
         this.current = p;

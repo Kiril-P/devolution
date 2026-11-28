@@ -174,3 +174,15 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Hide UI: next to the tray; just the coffee cup where the taskbar is tight. */
+.taskbar__item--hide {
+  margin-left: auto;
+}
+
+@media (max-width: 1360px) {
+  .taskbar__item--hide {
+    gap: 0;
+    font-size: 0;
+  }
+}

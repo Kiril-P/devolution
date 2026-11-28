@@ -427,6 +427,13 @@ export function earnedBetween(
 
 export type AppStatus = "launch" | "growing" | "peak" | "declining" | "sunset";
 
+/** The player's apps on the go: in development, plus released and still selling (not sunset). */
+export function appsGoing(save: Save): number {
+  const building = save.projects.filter((p) => p.kind === "app").length;
+  const selling = save.apps.filter((a) => appStatus(a, save.day) !== "sunset").length;
+  return building + selling;
+}
+
 export function appStatus(app: PublishedApp, day: number): AppStatus {
   const u = (day - app.launch_day) / app.lifespan_days;
   if (u >= 1) return "sunset";

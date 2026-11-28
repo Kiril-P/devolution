@@ -6,7 +6,7 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, Dialog, MovingDay } from "./app/overlays";
-import { spaceAction } from "./app/keys";
+import { isTextEntry, spaceAction } from "./app/keys";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { AppWizard } from "./components/AppWizard";
@@ -81,7 +81,6 @@ export default function App() {
   const flash = useFlashes(content, save);
   const [dropEvery] = useState(() => dropInOverride(window.location.search));
   const professor = useProfessor(state, Boolean(transition || quiz), { everyMs: dropEvery });
-  const talking = Boolean(professor?.talking);
 
   const { onClick } = fx;
   const writeCode = useCallback(() => {
@@ -93,24 +92,25 @@ export default function App() {
     setTab(t);
   }, []);
 
-  // Space writes code and P pauses, wherever focus is, except while typing or in a
-  // dialog. Caught in the capture phase so Space never also "clicks" the last button
-  // you used (Chrome clicks a focused button on Space's keyup). During the bug quiz and
-  // while Borja talks, Space does nothing at all (see spaceAction).
+  // Space writes code and P pauses, wherever focus is, except while typing in a text
+  // field. Caught in the capture phase so Space never also "clicks" the last button you
+  // used (Chrome clicks a focused button on Space's keyup) or skips one of Borja's lines.
+  // During the bug quiz Space does nothing at all (see spaceAction).
   useEffect(() => {
-    const typing = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      return Boolean(t?.closest?.("input, textarea, select, [contenteditable], dialog"));
-    };
-    const space = (e: KeyboardEvent) =>
-      spaceAction({ typing: typing(e), quiz: Boolean(quiz), cutscene: talking });
+    const typing = (e: KeyboardEvent) => isTextEntry(e.target as Element | null);
+    const space = (e: KeyboardEvent) => spaceAction({ typing: typing(e), quiz: Boolean(quiz) });
     const onDown = (e: KeyboardEvent) => {
       if (e.code === "Space") {
         const what = space(e);
         if (what === "pass") return;
         e.preventDefault();
-        if (what === "write" && !e.repeat) writeCode();
-      } else if (quiz || typing(e)) {
+        if (what !== "write") return;
+        // Drop focus from the last button clicked, so it doesn't light up its keyboard
+        // focus ring, but keep it inside an open dialog.
+        const el = document.activeElement;
+        if (el instanceof HTMLElement && el !== document.body && !el.closest("dialog")) el.blur();
+        if (!e.repeat) writeCode();
+      } else if (quiz || typing(e) || (e.target as Element | null)?.closest?.("dialog")) {
         return;
       } else if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
@@ -126,7 +126,7 @@ export default function App() {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
     };
-  }, [writeCode, quiz, talking, act]);
+  }, [writeCode, quiz, act]);
 
   // A sound for every headline.
   const headline = save?.news[0];

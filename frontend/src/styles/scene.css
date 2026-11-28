@@ -88,9 +88,10 @@
   transform: translateY(1px);
 }
 
+/* No focus box around the founder: Space writes code wherever focus is, so the desk
+   needs no keyboard focus to show. */
 .scene__founder:focus-visible {
-  outline: 1px solid var(--cyan-3);
-  outline-offset: 1px;
+  outline: none;
 }
 
 /* Anything just bought: drops in from a few pixels up (scene pixels, so it stays crisp). */

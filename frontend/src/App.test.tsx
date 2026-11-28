@@ -172,6 +172,25 @@ describe("App", () => {
     expect(JSON.stringify(save().projects)).toBe(before);
   });
 
+  it("writes code with Space wherever focus is, and drops focus from the last button", async () => {
+    await boot();
+    const clicks = () => save().stats?.clicks ?? 0;
+    const before = clicks();
+    const take = within(screen.getByLabelText("CONTRACTS.EXE")).getAllByRole("button", {
+      name: /take it/i,
+    })[0];
+    take.focus();
+    // Not pressed (default prevented), focus dropped, and a line of code written.
+    expect(fireEvent.keyDown(take, { code: "Space", key: " " })).toBe(false);
+    expect(fireEvent.keyUp(take, { code: "Space", key: " " })).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(clicks()).toBe(before + 1);
+    expect(screen.getByLabelText("CONTRACTS.EXE")).toBeTruthy();
+  });
+
   it("pauses with P", async () => {
     await boot();
     const day = () => save().day;

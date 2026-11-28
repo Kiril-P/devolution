@@ -79,8 +79,8 @@ export default function App() {
   const camera = useMemo(() => {
     if (stage === null) return null;
     if (compact) return compactCamera(viewport.w);
-    return desktopCamera(viewport, stage, sideOpen, JSON.parse(rectsKey), !hideUi);
-  }, [stage, rectsKey, compact, viewport, sideOpen, hideUi]);
+    return desktopCamera(viewport, stage, JSON.parse(rectsKey), !hideUi);
+  }, [stage, rectsKey, compact, viewport, hideUi]);
 
   const fx = useClickEffects(state, camera, cashRef);
   const flash = useFlashes(content, save);

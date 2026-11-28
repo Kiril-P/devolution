@@ -10,6 +10,7 @@ id: the repo stores `game_key(save_id)` with them.
 """
 
 import hashlib
+import math
 
 from app.domain.saves import level_of, month_index
 
@@ -23,7 +24,7 @@ def game_key(save_id: str) -> str:
     return hashlib.sha256(save_id.encode()).hexdigest()[:12]
 
 
-def event(c: dict, save: dict, kind: str, **detail) -> dict:
+def event(c: dict, save: dict, kind: str, /, **detail) -> dict:
     staff = save.get("staff") or {}
     return {
         "type": kind,
@@ -74,11 +75,32 @@ def save_rejected(c: dict, stored: dict, problems: list[str]) -> list[dict]:
     return [event(c, stored, "save_rejected", problems=kept, count=len(problems))]
 
 
+def _project_detail(p: dict) -> dict:
+    contract, spec = p.get("contract") or {}, p.get("app") or {}
+    tier = (contract.get("offer") or {}).get("tier") if contract else spec.get("size")
+    return {"id": p["id"], "kind": p["kind"], "tier": tier, "loc": p["loc"]}
+
+
+def _project_events(prev: dict, nxt: dict, add) -> None:
+    """Projects started (a contract taken or an app begun) and projects dropped. A project
+    leaves the list when it is delivered or shipped, which needs all its code written, or
+    when the player cancels it: one that left unfinished was cancelled."""
+    before = {p["id"]: p for p in prev["projects"]}
+    now = {p["id"] for p in nxt["projects"]}
+    for p in nxt["projects"]:
+        if p["id"] not in before:
+            add("project_started", **_project_detail(p))
+    for pid, p in before.items():
+        if pid not in now and p["done"] < p["loc"]:
+            done = round(p["done"] / p["loc"], 3) if p["loc"] else 0
+            add("project_cancelled", **_project_detail(p), done=done)
+
+
 def events_between(c: dict, prev: dict, nxt: dict) -> list[dict]:
     """Everything worth counting for balancing that happened from `prev` to `nxt`."""
     out: list[dict] = []
 
-    def add(kind: str, **detail) -> None:
+    def add(kind: str, /, **detail) -> None:
         out.append(event(c, nxt, kind, **detail))
 
     before, after = level_of(c, prev["xp"]), level_of(c, nxt["xp"])
@@ -110,6 +132,8 @@ def events_between(c: dict, prev: dict, nxt: dict) -> list[dict]:
         if app["id"] not in known:
             add("app_shipped", **_app_detail(app))
 
+    _project_events(prev, nxt, add)
+
     if nxt["strike"] != prev["strike"]:
         add("strike_started" if nxt["strike"] else "strike_ended")
 
@@ -127,6 +151,59 @@ def events_between(c: dict, prev: dict, nxt: dict) -> list[dict]:
             apps=len(nxt["apps"]),
             projects=len(nxt["projects"]),
         )
+    return out
+
+
+# ---------------------------------------------------------------- from the browser
+
+# What the game itself reports (POST /telemetry/client): what a save can't show.
+CLIENT_TYPES = frozenset(
+    {
+        "session_start",  # the game loaded: viewport size
+        "session_ping",  # every minute: seconds active, idle and hidden since the last one
+        "session_end",  # the tab closed or hid: the same totals for the whole session
+        "window_opened",  # a window, tab or dialog: `window`
+        "tutorial_step",  # the onboarding hint changed: `step`
+        "client_error",  # an uncaught error or rejection: `message`, `where`
+        "save_problem",  # a save that failed: `reason` (offline, rejected, stale)
+    }
+)
+MAX_CLIENT_EVENTS = 50
+MAX_CLIENT_KEYS = 12
+MAX_CLIENT_STRING = 200
+# How old an event in a batch may say it is (the browser sends every 30 s, and on close).
+MAX_CLIENT_AGE_MS = 10 * 60 * 1000
+
+
+def _client_value(value):
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, int | float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value[:MAX_CLIENT_STRING]
+    raise ValueError("data values must be strings, numbers, booleans or null")
+
+
+def client_events(c: dict, stored: dict, session: str, batch: list) -> list[tuple[int, dict]]:
+    """The browser's events as (milliseconds ago, event), at the stored save's day and
+    level. Raises ValueError for anything not on the list or not flat and small."""
+    if not isinstance(batch, list) or not 1 <= len(batch) <= MAX_CLIENT_EVENTS:
+        raise ValueError(f"events must be a list of 1 to {MAX_CLIENT_EVENTS}")
+    out = []
+    for item in batch:
+        if not isinstance(item, dict):
+            raise ValueError("each event must be an object")
+        kind, data, ago = item.get("type"), item.get("data", {}), item.get("ms_ago", 0)
+        if kind not in CLIENT_TYPES:
+            raise ValueError(f"unknown event type {str(kind)[:30]!r}")
+        if not isinstance(data, dict) or len(data) > MAX_CLIENT_KEYS:
+            raise ValueError(f"data must be an object with at most {MAX_CLIENT_KEYS} fields")
+        if isinstance(ago, bool) or not isinstance(ago, int) or ago < 0:
+            raise ValueError("ms_ago must be a whole number >= 0")
+        clean = {str(k)[:30]: _client_value(v) for k, v in data.items()}
+        clean.pop("session", None)  # set by the server, from the batch
+        out.append((min(ago, MAX_CLIENT_AGE_MS), event(c, stored, kind, **clean, session=session)))
     return out
 
 
@@ -242,6 +319,45 @@ def _rejections(rows: list[dict], top: int = 10) -> dict:
     return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top])
 
 
+def _sessions(rows: list[dict]) -> dict:
+    """Sessions from the browser's own reports: how many, and the minutes each spent
+    active (input in the last 30 s), idle (open but untouched) and hidden. A session that
+    never sent session_end counts up to its last ping."""
+    last: dict[tuple, dict] = {}
+    for row in rows:
+        session = row["data"].get("session")
+        if row["type"] in ("session_ping", "session_end") and isinstance(session, str):
+            key = (row["game"], session)
+            totals = last.setdefault(key, {"active": 0.0, "idle": 0.0, "hidden": 0.0})
+            for k in totals:
+                value = row["data"].get(k)
+                if isinstance(value, int | float) and not isinstance(value, bool):
+                    # A ping carries the seconds since the previous one, the end the total.
+                    totals[k] = value if row["type"] == "session_end" else totals[k] + value
+    started = {(r["game"], r["data"].get("session")) for r in rows if r["type"] == "session_start"}
+    minutes = {k: [t[k] / 60 for t in last.values()] for k in ("active", "idle", "hidden")}
+    return {"started": len(started), "measured": len(last)} | {
+        k: spread(v) for k, v in minutes.items()
+    }
+
+
+def _counts(rows: list[dict], kind: str, field: str, top: int = 20) -> dict:
+    counts: dict = {}
+    for value, group in _by(rows, kind, field).items():
+        counts[value] = len(group)
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], str(kv[0])))[:top])
+
+
+def _projects(rows: list[dict]) -> dict:
+    out: dict = {}
+    for row in rows:
+        if row["type"] in ("project_started", "project_cancelled"):
+            key = f"{row['data'].get('kind')}:{row['data'].get('tier')}"
+            entry = out.setdefault(key, {"started": 0, "cancelled": 0})
+            entry["started" if row["type"] == "project_started" else "cancelled"] += 1
+    return dict(sorted(out.items()))
+
+
 def summarize(rows: list[dict]) -> dict:
     """The balancing numbers from stored events. Each row is an event plus `game` and `at`
     (the server time it was recorded)."""
@@ -272,4 +388,10 @@ def summarize(rows: list[dict]) -> dict:
         "apps": {"by_size": _apps(rows, "size"), "by_model": _apps(rows, "model")},
         "months": _months(rows),
         "rejections": _rejections(rows),
+        "projects": _projects(rows),
+        "sessions": _sessions(rows),
+        "windows": _counts(rows, "window_opened", "window"),
+        "tutorial": _counts(rows, "tutorial_step", "step"),
+        "client_errors": _counts(rows, "client_error", "message", top=10),
+        "save_problems": _counts(rows, "save_problem", "reason"),
     }

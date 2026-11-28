@@ -51,6 +51,7 @@ def create_app(
     if event_store is None:
         event_store = NoEvents() if save_store else SqlEventStore(settings)
     app.state.event_store = event_store
+    app.state.client_limiter = telemetry.Limiter(telemetry.CLIENT_EVENTS_PER_MINUTE)
     # The server's UTC clock measures the real time between two saves.
     app.state.clock = clock or utc_now_ms
     app.state.content = content or HttpContent(

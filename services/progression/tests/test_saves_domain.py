@@ -203,7 +203,7 @@ def test_effects_and_output():
     )
     # click_team: each click also writes a share of the team's LOC/s.
     clicks = sv.effects(C, ["keyboard-shortcuts", "code-snippets"])
-    assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.05 * 1000)
+    assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.09 * 1000)
     assert sv.loc_per_click(C, clicks) == 4
     assert sv.effects(C, ["no-such-upgrade"]) == sv.Effects()
 
@@ -248,7 +248,10 @@ def test_market_curves():
     assert sv.points_at([[2008, 0.2], [2010, 1]], 2007) == 0
     assert math.isclose(sv.points_at([[2008, 0.2], [2010, 1]], 2009), 0.6)
     assert sv.points_at([[2008, 0.2], [2010, 1]], 2020) == 1
-    assert sv.platform_reach(C, "ios", 2005, "spreadsheet") == 0  # not out yet
+    # Unlocked before release (the level gates it, not the date): reach as at release.
+    at_release = sv.platform_reach(C, "ios", 2008.5, "spreadsheet")
+    assert at_release > 0
+    assert sv.platform_reach(C, "ios", 2005, "spreadsheet") == at_release
     assert sv.platform_reach(C, "windows-phone", 2019, "spreadsheet") == 0  # discontinued
     assert sv.curve_share("paid", 0) == 0 and sv.curve_share("ads", 1) == 1
     shares = [sv.curve_share(m, u) for m in sv.MODELS for u in (0.1, 0.5, 0.9)]
@@ -413,7 +416,12 @@ def test_hiring_is_paid():
 
 def test_hiring_is_gated():
     s = start(cash=1e9)
-    assert rejected(s, later(s, staff={"dev-farm": 1}), mentions="before 2004")
+    assert rejected(s, later(s, staff={"dev-farm": 1}), mentions="studio level 6")
+    # 1 Jan 2000 at level 6: a role from 2004 can be hired, the date is no gate.
+    s6 = start(cash=1e9, xp=xp(6), office=3)
+    role = {r["id"]: r for r in C["roles"]}
+    hired = later(s6, cash=1e9 - sv.hire_price(C, role["dev-farm"], 0), staff={"dev-farm": 1})
+    assert check(s6, hired) == []
     assert rejected(s, later(s, staff={"senior-dev": 1}), mentions="studio level 3")
     assert rejected(s, later(s, staff={"qa-tester": 1}), mentions="no role called qa-tester")
     assert rejected(s, later(s, staff={"mike": 1}), mentions="achievement:the-last-commit")
@@ -436,7 +444,9 @@ def test_upgrades_are_paid_and_gated():
     assert rejected(s, later(s, upgrades=["fiber-internet"]), mentions="studio level 4")
     assert rejected(s, later(s, upgrades=["qa-automation"]), mentions="studio level 4")
     s = start(cash=100000, xp=xp(6))
-    assert rejected(s, later(s, upgrades=["ultrawide"]), mentions="before 2012")
+    # Ultrawide is from 2012 but only needs level 6: on sale in 2000, just too dear here.
+    problems = check(s, later(s, upgrades=["ultrawide"]))
+    assert problems and all("before" not in p and "level" not in p for p in problems), problems
     assert rejected(s, later(s, upgrades=["qa-speed-1"]), mentions="needs qa-automation")
     assert rejected(s, later(s, upgrades=["train-intern-10"]), mentions="needs 4 intern")
     assert rejected(s, later(s, upgrades=["warp-drive"]), mentions="no upgrade called")
@@ -481,7 +491,7 @@ def test_unlocks_are_paid_and_gated():
     s = start(cash=100000, xp=xp(5))
     assert check(s, later(s, cash=100000 - 5000, unlocked=["platform:mac"])) == []
     assert rejected(s, later(s, unlocked=["platform:mac"]), mentions="cash:")
-    assert rejected(s, later(s, unlocked=["platform:ios"]), mentions="before 2008.5")
+    assert check(s, later(s, cash=100000 - 60000, unlocked=["platform:ios"])) == []
     assert rejected(s, later(s, unlocked=["platform:windows"]), mentions="free from the start")
     assert rejected(s, later(s, unlocked=["platform:psp"]), mentions="nothing called")
     assert rejected(s, later(s, unlocked=["gadget:x"]), mentions="nothing called")
@@ -505,7 +515,8 @@ def test_moving_office_is_paid_and_gated():
     s = start(cash=100000, xp=xp(5))
     assert check(s, later(s, cash=100000 - 8000, office=2)) == []
     assert rejected(s, later(s, office=2), mentions="cash:")
-    assert rejected(s, later(s, cash=100000 - 88000, office=3), mentions="before 2001.5")
+    # Coworking (2001.5 in history) opens at level 5, so the move is fine in January 2000.
+    assert check(s, later(s, cash=100000 - 88000, office=3)) == []
     assert rejected(s, later(s, office=9), mentions="no office 9")
     moved = start(office=2)
     assert rejected(moved, later(moved, office=1), mentions="smaller office")
@@ -644,10 +655,10 @@ def test_loc_flood_is_rejected():
     most += (8 - 3) * 100
     assert check(team, later(team, 100, bank=most), 100) == []
     assert rejected(team, later(team, 100, bank=most + 10), 100, mentions="loc:")
-    # With keyboard-shortcuts (click_team 0.02) each of the 30 clicks/s also writes 2% of
+    # With keyboard-shortcuts (click_team 0.04) each of the 30 clicks/s also writes 4% of
     # the team's 9 LOC/s (in the Garage, so all three have desks).
     typist = start(staff={"intern": 3}, upgrades=["keyboard-shortcuts"], office=2)
-    most = 3 * 3 * 100 + 30 * (4 + 0.02 * 9) * 105
+    most = 3 * 3 * 100 + 30 * (4 + 0.04 * 9) * 105
     assert sv.loc_budget(sv.Transition(typist, later(typist, 100), 100, C)) == pytest.approx(most)
     assert check(typist, later(typist, 100, bank=most - 1), 100) == []
 

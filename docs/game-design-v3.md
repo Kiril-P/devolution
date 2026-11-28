@@ -277,7 +277,7 @@ Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +1
 
 **Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Accounting, Project Manager and Spreadsheet from 2016, Dark Mode from 2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names the must-haves an app is missing and tags them in the feature list.
 
-All features beyond the starting four are R&D unlocks gated by their year.
+All features beyond the starting four are R&D unlocks gated by studio level and price; their release year only decides when the market starts to expect them.
 
 ### 6.6 Monetization
 
@@ -334,7 +334,7 @@ Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when th
 
 Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
 
-**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`; a `year` stays only on real history (platform releases, era features, AI-era roles, the later offices). Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
+**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 
 | Level | Title | Opens |
 |---|---|---|
@@ -555,7 +555,7 @@ Playtesters got stuck in the Coworking Space, felt the team was weak (interns ne
 - **Tech Campus:** $1M from 2003 (was $2M from 2006).
 - **Output:** Intern 3, Junior Dev 8, Senior Dev 32, Offshore Dev Farm 100 LOC/s (were 2 / 6 / 25 / 80). Salaries are unchanged.
 - **Training:** 4 / 12 / 30 / 60 hires (was 10 / 25 / 50 / 100), costs 10× / 40× / 150× / 600× the base hire (was 30× / 120× / 600× / 3000×), ×1.25 / ×1.5 / ×1.5 / ×2.
-- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036).
+- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036). (Rebalanced and moved to level gates in the click power buff below.)
 
 | Bot | Tech Campus at | Full Coworking for | Clicks' share of output at 120 min |
 |---|---|---|---|
@@ -566,6 +566,23 @@ Playtesters got stuck in the Coworking Space, felt the team was weak (interns ne
 These bot runs were made before the app ROI and feature fit change above was merged.
 
 Still open: the Tech Campus (150 people) is full from about 2008 until Orbital HQ in 2035.
+
+## Click power buff (2026-11-27)
+
+Playtest feedback: manual clicking should stay a real way to play, not just the first minutes. The bot showed the gap in the middle game: once the team grows (Coworking to Tech Campus, 30-60 min), only Keyboard Shortcuts (2%) and Code Snippets (3%) were in reach, and AI Autocomplete and Neural Keyboard were locked behind 2021 and 2036, which a 3-hour session never sees. Changes, in `content.ts` and catalog migration `0009_click_power.sql`:
+
+- The six `click_team` upgrades are gated by **studio level** instead of year: Keyboard Shortcuts 4% (level 1, $5K), Code Snippets 5% (level 3, $40K), IDE Autocomplete 8% (level 5, $300K), Macro Keyboard 10% (level 8, $3M), AI Autocomplete 11% (level 12, $200M), Neural Keyboard 12% (level 16, $5B, was $50B). All six add up to half a second of the team's output per click (was 0.4, and only 0.15 before 2009).
+- The level list now runs to level 16, the Neural Keyboard's gate.
+
+Clicks' share of all code written (bot, `SIM=1 SIM_MINUTES=180`, before → after):
+
+| Bot | 30 min | 45 min | 60 min | 120 min |
+|---|---|---|---|---|
+| active (5 clicks/s) | 26% → 49% | 21% → 46% | 34% → 58% | 43% → 66% |
+| casual (1.5 clicks/s) | 43% → 44% | 12% → 24% | 14% → 21% | 19% → 29% |
+| designer (0.3 clicks/s) | unchanged (stays in the Garage, 12%) | | | |
+
+Office moves are unchanged; the active bot ships its first large app about 4 minutes sooner (29.7 → 25.9 min). Contracts are sized for `assumed_clicks` (1.5 clicks/s), so a player who clicks faster than that finishes them sooner and takes more of them; one who never clicks takes longer on contracts as click power grows.
 
 ## Features pay for their code (2026-11-27)
 

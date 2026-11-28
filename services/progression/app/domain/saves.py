@@ -300,10 +300,12 @@ def points_at(points: list, year: float) -> float:
 
 
 def platform_reach(c: dict, pid: str, year: float, genre: str) -> float:
+    """Mirrors market.ts: before its release year a platform reaches what it does at release."""
     p = next((x for x in c["platforms"] if x["id"] == pid), None)
-    if p is None or year < p["year"] or (p["until"] is not None and year >= p["until"]):
+    if p is None or (p["until"] is not None and year >= p["until"]):
         return 0
-    return points_at(p["reach"], year) * p["boost"].get(genre, 1)
+    at = max(year, p["year"], p["reach"][0][0] if p["reach"] else year)
+    return points_at(p["reach"], at) * p["boost"].get(genre, 1)
 
 
 def active_events(c: dict, year: float) -> list[dict]:
@@ -862,8 +864,6 @@ def check_upgrades(t: Transition) -> list[str]:
         if u is None:
             problems.append(f"upgrades: no upgrade called {uid}")
             continue
-        if t.year < u["year"]:
-            problems.append(f"upgrades: {uid} isn't available before {u['year']}")
         need = max(u["level"], system_level(t.c, CATEGORY_SYSTEM.get(u["category"])))
         if t.level < need:
             problems.append(f"upgrades: {uid} needs studio level {need}")
@@ -901,8 +901,6 @@ def check_unlocks(t: Transition) -> list[str]:
             continue
         if d["start"]:
             problems.append(f"unlocked: {key} is free from the start")
-        if t.year < d["year"]:
-            problems.append(f"unlocked: {key} isn't available before {d['year']}")
         need = max(d.get("level", 1), system_level(t.c, "rnd"))
         if t.level < need:
             problems.append(f"unlocked: {key} needs studio level {need}")
@@ -1042,8 +1040,6 @@ def check_office(t: Transition) -> list[str]:
         o = office_of(t.c, number)
         if o is None:
             problems.append(f"office: there is no office {number}")
-        elif t.year < o["year"]:
-            problems.append(f"office: {o['id']} isn't available before {o['year']}")
         elif t.level < o.get("level", 1):
             problems.append(f"office: {o['id']} needs studio level {o['level']}")
     return problems
@@ -1060,8 +1056,7 @@ def _can_hire(t: Transition, role: dict) -> bool:
     """Whether the studio could hire one more of this role at some point in between."""
     owned = max(t.prev["staff"].get(role["id"], 0), t.next["staff"].get(role["id"], 0))
     return (
-        t.year >= role["year"]
-        and t.level >= role["level"]
+        t.level >= role["level"]
         and (not role["requires"] or _requirement_met(t, role["requires"]))
         and (role["max"] is None or owned < role["max"])
     )
@@ -1078,8 +1073,6 @@ def check_staff(t: Transition) -> list[str]:
         if role is None:
             problems.append(f"staff: no role called {rid}")
             continue
-        if t.year < role["year"]:
-            problems.append(f"staff: {rid} can't be hired before {role['year']}")
         if t.level < role["level"]:
             problems.append(f"staff: {rid} needs studio level {role['level']}")
         if role["requires"] and not _requirement_met(t, role["requires"]):
@@ -1192,7 +1185,7 @@ def spec_problems(t: Transition, spec: dict, where: str) -> list[str]:
     for kind, uid in picks:
         d = t.unlockables[kind].get(uid)
         owned = d is not None and (d["start"] or f"{kind}:{uid}" in t.next["unlocked"])
-        if not owned or t.year < d["year"]:
+        if not owned:
             problems.append(f"{where}: {kind} {uid} isn't available")
         elif kind == "platform" and d["genres"] and spec["genre"] not in d["genres"]:
             problems.append(f"{where}: {uid} doesn't take {spec['genre']}")
@@ -1389,10 +1382,14 @@ def loc_budget(t: Transition) -> float:
 
 def transient_hires(t: Transition) -> list[tuple[float, float]]:
     """(extra LOC, least hire price) of one person of each role hired and let go again
-    between the saves. Neither save's staff shows them, so loc_budget misses their code;
+    between the saves. Neither save's staff shows them, so loc_budget misses their code,
+    and the `click_team` share of it every click got while they were on the team;
     but their hire price was paid and never refunded, so the cash check charges it."""
     if t.sim_seconds <= 0:
         return []
+    real_seconds = min(t.elapsed, t.sim_seconds + PAUSED_CLICK_SECONDS) + CLOCK_SLACK_SECONDS
+    # Seconds of a team member's output: their own work plus what clicks borrow of it.
+    seconds = t.sim_seconds + CLICKS_PER_SECOND * t.effects.click_team * real_seconds
 
     def lps(r: dict) -> float:
         return r["lps"] * t.effects.role_mult.get(r["id"], 1) * t.effects.team_mult
@@ -1412,7 +1409,7 @@ def transient_hires(t: Transition) -> list[tuple[float, float]]:
             continue
         owned = max(t.prev["staff"].get(r["id"], 0), t.next["staff"].get(r["id"], 0))
         price = min(hire_price(t.c, r, 0), hire_price(t.c, r, owned))
-        hires.append(((lps(r) - swap) * t.sim_seconds, price))
+        hires.append(((lps(r) - swap) * seconds, price))
     return hires
 
 

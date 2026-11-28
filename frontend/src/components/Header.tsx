@@ -79,6 +79,7 @@ export function Header({
         {...tip(
           "Lines of code",
           "Clicks and your team write code into your projects.",
+          `${formatRate(d.locPerClick)} LOC per click.`,
           "With nothing to work on, it piles up in the LOC bank. Pour it into a project any time.",
         )}
       >
@@ -88,9 +89,7 @@ export function Header({
             {formatNumber(save.bank)}
           </span>
         </div>
-        <span className="hud__rate loc">
-          +{formatRate(d.teamLps)}/s · {formatRate(d.locPerClick)}/click
-        </span>
+        <span className="hud__rate loc">+{formatRate(d.teamLps)}/s</span>
       </div>
 
       <button

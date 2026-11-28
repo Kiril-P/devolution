@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { Content, Save, UpgradeCategory } from "../game/model";
 import {
   levelOf,
-  monthLabel,
   nextOffice,
   officeBlock,
   officeOf,
@@ -104,8 +103,8 @@ function Rnd(props: Props) {
       {kinds.map(([kind, title, items]) => {
         const rows = items
           .filter((i) => !i.start && !save.unlocked.includes(`${kind}:${i.id}`))
-          .filter((i) => i.year <= year + 2 && (i.level ?? 1) <= level + 1)
-          .sort((a, b) => a.year - b.year || a.cost - b.cost);
+          .filter((i) => (i.level ?? 1) <= level + 1)
+          .sort((a, b) => (a.level ?? 1) - (b.level ?? 1) || a.cost - b.cost);
         if (rows.length === 0) return null;
         return (
           <Section key={kind} title={title}>
@@ -164,11 +163,10 @@ function Rnd(props: Props) {
 
 function UpgradeList(props: Props & { category: UpgradeCategory }) {
   const { content: c, save } = props;
-  const year = yearAt(c, save.day);
   const level = levelOf(c, save.xp);
   const items = c.upgrades
     .filter((u) => u.category === props.category && !save.upgrades.includes(u.id))
-    .filter((u) => u.year <= year + 2 && u.level <= level + 1)
+    .filter((u) => u.level <= level + 1)
     .filter((u) => props.category !== "training" || (save.staff[u.target ?? ""] ?? 0) > 0)
     // Training: only the next milestone per role.
     .filter(
@@ -242,10 +240,7 @@ function OfficeCard(props: Props) {
               {next.slots} project slots
             </span>
           </span>
-          <span className="muted buyrow__note">
-            {block ??
-              (next.year > c.balance.start_year ? `open since ${monthLabel(c, next.year)}` : "")}
-          </span>
+          <span className="muted buyrow__note">{block ?? ""}</span>
           <button
             type="button"
             className="btn"

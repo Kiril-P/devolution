@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  FEATURE_PAYBACK,
   appLoc,
   appStatus,
   cannibalization,
   curveShare,
   earnedBetween,
+  fitOf,
   quote,
   specProblem,
 } from "./apps";
@@ -305,17 +307,20 @@ describe("team and money", () => {
     expect(s.strike).toBe(false);
   });
 
-  it("gates roles and upgrades by year, level and prerequisites", () => {
+  it("gates roles and upgrades by level and prerequisites, never by the date", () => {
     const s = { ...atLevel(10), cash: 1e9 };
-    expect(() => T.buyUpgrade(C, s, "ai-debugger")).toThrow(/2023/);
-    expect(() => T.hire(C, s, "dev-farm")).toThrow(/2004/);
+    // 1 Jan 2000: roles, upgrades and offices from later years are on sale once the level is there.
+    expect(() => T.hire(C, s, "dev-farm")).not.toThrow();
+    expect(() => T.buyUpgrade(C, s, "ai-debugger")).toThrow(/QA Automation/);
+    expect(() => T.hire(C, s, "ai-copilot")).toThrow(/level 11/);
+    expect(() => T.hire(C, { ...atLevel(11), cash: 1e9 }, "ai-copilot")).not.toThrow();
     expect(() => T.buyUpgrade(C, s, "qa-speed-1")).toThrow(/QA Automation/);
     expect(() => T.buyUpgrade(C, s, "train-intern-10")).toThrow(/4 Interns/);
     const t = T.buyUpgrade(C, { ...fresh(), cash: 1e9 }, "mech-keyboard");
     expect(T.derive(C, t).locPerClick).toBe(6);
   });
 
-  it("gates by studio level first, then by date", () => {
+  it("gates by studio level, not by date", () => {
     const s = { ...fresh(), cash: 1e9 };
     expect(() => T.hire(C, s, "senior-dev")).toThrow(/level 3/);
     expect(() => T.hire(C, s, "dev-farm")).toThrow(/level 6/);
@@ -324,32 +329,48 @@ describe("team and money", () => {
     expect(() => T.buyUpgrade(C, { ...atLevel(5), cash: 1e9 }, "unit-tests")).not.toThrow(); // no date any more
     expect(() => T.unlock(C, s, "topic", "travel")).toThrow(/level 3/);
     expect(() => T.unlock(C, atLevel(3), "platform", "ios")).toThrow(/level 5/);
-    expect(() => T.unlock(C, { ...atLevel(5), cash: 1e9 }, "platform", "ios")).toThrow(/2008/);
+    expect(() => T.unlock(C, { ...atLevel(5), cash: 1e9 }, "platform", "ios")).not.toThrow();
     expect(() => T.moveOffice(C, s)).toThrow(/level 2/);
     expect(() => T.research(C, atLevel(3), "spreadsheet")).toThrow(/level 4/);
     expect(specProblem(C, s, spec())).toMatch(/level 2/);
   });
 
   it("click_team upgrades add a share of the team's LOC/s to every click", () => {
-    const s = { ...fresh(), day: 720, cash: 1e9, office: 2, staff: { intern: 2, "junior-dev": 1 } };
-    // 2002 (Code Snippets' year), in the Garage so all three have desks. 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 2% + 3% of it on top of the 4-LOC click.
+    const s = { ...atLevel(3), cash: 1e9, office: 2, staff: { intern: 2, "junior-dev": 1 } };
+    // Level 3 (Code Snippets' level), in the Garage so all three have desks. 2 interns × 3 + 1 junior × 8 = 14 LOC/s; 4% + 5% of it on top of the 4-LOC click.
+    expect(() => T.buyUpgrade(C, { ...s, xp: 0 }, "code-snippets")).toThrow(/level 3/);
     const t = T.buyUpgrade(C, T.buyUpgrade(C, s, "keyboard-shortcuts"), "code-snippets");
     expect(T.derive(C, t).teamLps).toBe(14);
-    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.05 * 14);
+    expect(T.derive(C, t).locPerClick).toBeCloseTo(4 + 0.09 * 14);
     // No projects yet, so the code goes to the bank.
     expect(t.projects).toHaveLength(0);
-    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.05 * 14));
+    expect(T.writeCode(C, t, 10).bank - t.bank).toBeCloseTo(10 * (4 + 0.09 * 14));
+  });
+
+  it("gates every click_team upgrade by studio level, not by year", () => {
+    const clickTeam = C.upgrades.filter((u) => u.effect === "click_team");
+    expect(clickTeam).toHaveLength(6);
+    for (const u of clickTeam) expect(u.year).toBe(C.balance.start_year);
+    expect(clickTeam.map((u) => u.level)).toEqual([1, 3, 5, 8, 12, 16]);
+    // Half a second of the team's output per click once all six are bought.
+    expect(clickTeam.reduce((a, u) => a + u.value, 0)).toBeCloseTo(0.5);
   });
 
   it("moves office and unlocks R&D", () => {
     let s = { ...atLevel(5), cash: 1e9 };
     s = T.moveOffice(C, s);
     expect(s.office).toBe(2);
-    expect(() => T.moveOffice(C, s)).toThrow(/2001/);
+    // Coworking (2001 in history) opens at level 5, so it's on sale in January 2000.
+    s = T.moveOffice(C, s);
+    expect(s.office).toBe(3);
     expect(isAvailable(C, s, "topic", "travel")).toBe(false);
     s = T.unlock(C, s, "topic", "travel");
     expect(isAvailable(C, s, "topic", "travel")).toBe(true);
-    expect(() => T.unlock(C, s, "platform", "ios")).toThrow(/2008/);
+    s = T.unlock(C, s, "platform", "ios");
+    expect(isAvailable(C, s, "platform", "ios")).toBe(true);
+    // Windows Phone is still discontinued in 2018: the calendar can take things away.
+    const late = { ...s, day: 18.5 * 360 };
+    expect(() => T.unlock(C, late, "platform", "windows-phone")).toThrow(/Discontinued/);
   });
 
   it("lets go of staff whose role left the catalog", () => {
@@ -395,6 +416,30 @@ describe("apps", () => {
     expect(specProblem(C, s, spec({ genre: "word-processor", platforms: ["console"] }))).toMatch(
       /platform/,
     );
+  });
+
+  it("pays a feature back more than the code it adds, even without a fit", () => {
+    const s = appMaker();
+    // User Accounts is neutral for a word processor: +6% code, no appeal.
+    expect(fitOf(C, "user-accounts", "word-processor", "education")).toBe("neutral");
+    const plain = quote(C, s, spec());
+    const more = quote(C, s, spec({ features: ["user-accounts"] }));
+    const f = C.features.find((x) => x.id === "user-accounts")!;
+    expect(more.code).toBeCloseTo(1 + FEATURE_PAYBACK * f.loc);
+    expect(more.breakdown.features).toBe(1);
+    expect(more.lifetime / plain.lifetime).toBeCloseTo(more.code);
+    expect(more.lifetime / more.loc).toBeGreaterThan(plain.lifetime / plain.loc);
+    expect(plain.code).toBe(1);
+  });
+
+  it("gives a Bad-fit feature's code no payback", () => {
+    const s = appMaker();
+    // Export to PDF is a Bad fit for a video game.
+    expect(fitOf(C, "export-pdf", "video-game", "education")).toBe("bad");
+    const game = (features: string[]) =>
+      quote(C, s, spec({ genre: "video-game", features, platforms: ["windows"] }));
+    expect(game(["export-pdf"]).code).toBe(1);
+    expect(game(["export-pdf"]).lifetime).toBeLessThan(game([]).lifetime);
   });
 
   it("rewards synergy, fitting features and the right model", () => {

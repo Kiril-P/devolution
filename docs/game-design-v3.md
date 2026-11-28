@@ -250,7 +250,7 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 
 ### 6.5 Features
 
-Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +12%, Good +6%, Neutral 0, Bad −8% (`FIT` in `apps.ts`). Feature score = `1 + Σ fit`. Once the genre's fits are known, the wizard shows each feature as "Great +12%", "Good +6%", "No effect" or "Bad −8%" next to the code it adds, so a feature is only worth its slot when its sales % beats its code %.
+Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +12%, Good +6%, Neutral 0, Bad −8% (`FIT` in `apps.ts`). Feature score = `1 + Σ fit`. Once the genre's fits are known, the wizard shows each feature as "Great +12%", "Good +6%", "Neutral fit" or "Bad −8%" next to the code it adds and the revenue that code earns back. A feature's code earns `FEATURE_PAYBACK` = 1.25× what a line of the base app earns (`codeValue` in `apps.ts`, mirrored in `saves.py`), so every Neutral, Good or Great feature raises the app's money, and fit comes on top. A Bad-fit feature's code earns nothing.
 
 | Feature | Unlocks | LOC + | Bugs + | Great for | Bad for |
 |---|---|---:|---:|---|---|
@@ -277,7 +277,7 @@ Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +1
 
 **Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Accounting, Project Manager and Spreadsheet from 2016, Dark Mode from 2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names the must-haves an app is missing and tags them in the feature list.
 
-All features beyond the starting four are R&D unlocks gated by their year.
+All features beyond the starting four are R&D unlocks gated by studio level and price; their release year only decides when the market starts to expect them.
 
 ### 6.6 Monetization
 
@@ -312,13 +312,15 @@ appeal = synergy × feature_score × monetization_fit × genre_popularity(year)
 
 review = clamp(1, 10, 5 + 4 × log2(appeal) − 0.4 × open_bugs)      # appeal 1.0 → 5/10, 2.0 → 9/10
 
-lifetime_revenue = base_LOC(size, year) × rate(year) × ROI[size]
+lifetime_revenue = base_LOC(size, year) × code_value × rate(year) × ROI[size]
                  × appeal × reach
+
+code_value = 1 + 1.25 × Σ feature_LOC% (features that aren't a Bad fit) # +6% code → +7.5% revenue
 ```
 
 `competition_share` (§8.2) is applied as the money comes in, month by month, and to the paid launch week; the publish screen shows today's value next to the lifetime estimate. A platform that retires (Windows Phone) takes its share of the launch reach with it, and an app built only for retired platforms can't launch.
 
-Platform and feature LOC extras are *not* in `base_LOC`, so extra platforms only pay when their reach beats their cost, and features only pay when they fit.
+Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when their reach beats their cost. Feature LOC pays through `code_value` (each feature line earns 1.25× a base line, a Bad fit's nothing), and fit adds or takes appeal on top.
 
 **Revenue over time.** Income per in-game day = `lifetime_revenue × shape(model, t / lifespan) × fluctuation(month)`:
 
@@ -332,7 +334,7 @@ Platform and feature LOC extras are *not* in `base_LOC`, so extra platforms only
 
 Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
 
-**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`; a `year` stays only on real history (platform releases, era features, AI-era roles, the later offices). Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
+**The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 
 | Level | Title | Opens |
 |---|---|---|
@@ -553,7 +555,7 @@ Playtesters got stuck in the Coworking Space, felt the team was weak (interns ne
 - **Tech Campus:** $1M from 2003 (was $2M from 2006).
 - **Output:** Intern 3, Junior Dev 8, Senior Dev 32, Offshore Dev Farm 100 LOC/s (were 2 / 6 / 25 / 80). Salaries are unchanged.
 - **Training:** 4 / 12 / 30 / 60 hires (was 10 / 25 / 50 / 100), costs 10× / 40× / 150× / 600× the base hire (was 30× / 120× / 600× / 3000×), ×1.25 / ×1.5 / ×1.5 / ×2.
-- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036).
+- **Click power:** a new effect, `click_team`, and six office upgrades: Keyboard Shortcuts (2%, $5K), Code Snippets (3%, $40K, 2002), IDE Autocomplete (5%, $300K, 2004), Macro Keyboard (5%, $3M, 2009), AI Autocomplete (10%, $200M, mid-2021), Neural Keyboard (15%, $50B, 2036). (Rebalanced and moved to level gates in the click power buff below.)
 
 | Bot | Tech Campus at | Full Coworking for | Clicks' share of output at 120 min |
 |---|---|---|---|
@@ -564,4 +566,36 @@ Playtesters got stuck in the Coworking Space, felt the team was weak (interns ne
 These bot runs were made before the app ROI and feature fit change above was merged.
 
 Still open: the Tech Campus (150 people) is full from about 2008 until Orbital HQ in 2035.
+
+## Click power buff (2026-11-27)
+
+Playtest feedback: manual clicking should stay a real way to play, not just the first minutes. The bot showed the gap in the middle game: once the team grows (Coworking to Tech Campus, 30-60 min), only Keyboard Shortcuts (2%) and Code Snippets (3%) were in reach, and AI Autocomplete and Neural Keyboard were locked behind 2021 and 2036, which a 3-hour session never sees. Changes, in `content.ts` and catalog migration `0009_click_power.sql`:
+
+- The six `click_team` upgrades are gated by **studio level** instead of year: Keyboard Shortcuts 4% (level 1, $5K), Code Snippets 5% (level 3, $40K), IDE Autocomplete 8% (level 5, $300K), Macro Keyboard 10% (level 8, $3M), AI Autocomplete 11% (level 12, $200M), Neural Keyboard 12% (level 16, $5B, was $50B). All six add up to half a second of the team's output per click (was 0.4, and only 0.15 before 2009).
+- The level list now runs to level 16, the Neural Keyboard's gate.
+
+Clicks' share of all code written (bot, `SIM=1 SIM_MINUTES=180`, before → after):
+
+| Bot | 30 min | 45 min | 60 min | 120 min |
+|---|---|---|---|---|
+| active (5 clicks/s) | 26% → 49% | 21% → 46% | 34% → 58% | 43% → 66% |
+| casual (1.5 clicks/s) | 43% → 44% | 12% → 24% | 14% → 21% | 19% → 29% |
+| designer (0.3 clicks/s) | unchanged (stays in the Garage, 12%) | | | |
+
+Office moves are unchanged; the active bot ships its first large app about 4 minutes sooner (29.7 → 25.9 min). Contracts are sized for `assumed_clicks` (1.5 clicks/s), so a player who clicks faster than that finishes them sooner and takes more of them; one who never clicks takes longer on contracts as click power grows.
+
+## Features pay for their code (2026-11-27)
+
+Playtest: "In the features section when building an app you are paying more lines of code for no benefit." A feature's code raised the app's LOC but not its lifetime revenue, so a neutral-fit feature (+3-18% code, +0-2 bugs) only made the app slower to build, and even a Great one (+12% sales) barely beat a +15% code feature. Now each feature's code earns 1.25× what a line of the base app earns (`FEATURE_PAYBACK` in `apps.ts` and `saves.py`, `code_value` above), so every feature but a Bad one raises the app's money, and fit comes on top. A Bad-fit feature's code earns nothing (review, 2026-11-27: otherwise an 18% Bad feature still netted +12.7%), so the fit stays a real choice. The wizard shows "+N% code · +M% revenue" on each feature and a Features row in the summary. No catalog data changed, so there is no migration.
+
+`appsVsContracts.test.ts`, median app revenue per LOC against a same-tier contract (plain apps don't change):
+
+| Year, size | labelled before → after | best before → after |
+|---|---|---|
+| 2003 large | 0.97 → 1.19× | 3.20 → 3.91× |
+| 2008 medium | 1.33 → 1.87× | 3.70 → 4.93× |
+| 2015 large | 1.43 → 2.51× | 5.33 → 9.71× |
+| 2022 large | 1.32 → 2.32× | 5.58 → 10.47× |
+
+Most of the "best" jump comes from full large apps no longer being diluted by their own features (at a payback of 1.0 the 2022 large best is already 9.3×), so the test's ceiling for the best app goes from 8× to 12×. The bot (`SIM=1`, 120 min) keeps its pacing: active reaches Coworking at 18.6 min (was 18.0) and Tech Campus at 36.0 min (same), casual reaches Tech Campus at 56.4 min (was 56.7). Its cash by 2010 rises from $283M to $443M (active) and $113M to $218M (casual); the designer bot doesn't change ($53K → $53K).
 

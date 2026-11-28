@@ -50,6 +50,11 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export const money = formatMoney;
+
+/** Why something can't be bought with the cash at hand, or null: "Costs $400. You have $120." */
+export function costBlock(cash: number, price: number): string | null {
+  return cash < price ? `Costs ${formatMoney(price)}. You have ${formatMoney(cash)}.` : null;
+}
 export const loc = (n: number) => `${formatNumber(n)} LOC`;
 
 /** Exact below a million, where a cut-off "1.2K / 1.2K" would hide the last lines. */

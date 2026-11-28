@@ -47,6 +47,14 @@ def start(**changes) -> dict:
     return s
 
 
+def hiring(**changes) -> dict:
+    """A new game past the hand-coded opening: it has delivered the contracts that open
+    hiring (saves.py `HIRE_AFTER_CONTRACTS`)."""
+    s = start(**changes)
+    s["stats"]["contracts_done"] = max(s["stats"]["contracts_done"], sv.HIRE_AFTER_CONTRACTS)
+    return s
+
+
 def salaries(staff: dict) -> float:
     # Staff in a role catalog deleted draw no salary.
     return sum(
@@ -407,18 +415,37 @@ def test_a_save_that_is_not_an_object_is_rejected():
 # ---------------------------------------------------------------- purchases
 
 
+def test_hiring_opens_after_contracts_delivered_by_hand():
+    s = start(cash=1e9)
+    for done in range(sv.HIRE_AFTER_CONTRACTS):
+        s["stats"]["contracts_done"] = done
+        assert rejected(s, later(s, staff={"intern": 1}), mentions="hiring opens after 3")
+    # Delivering the third contract and hiring within the same autosave is fine.
+    s["stats"]["contracts_done"] = sv.HIRE_AFTER_CONTRACTS - 1
+    o = offer("o1", 200, 500)
+    s.update(serial=2, offers=[o])
+    nxt = later(s, offers=[], cash=1e9 + 500 - 400, staff={"intern": 1}, xp=10, bank=-200)
+    nxt["bank"] = 0
+    nxt["stats"]["contracts_done"] = sv.HIRE_AFTER_CONTRACTS
+    assert not [p for p in check(s, nxt) if p.startswith("staff:")]
+    # A team hired before the gate existed stays; it just can't grow until then.
+    old = start(staff={"intern": 2})
+    assert check(old, later(old)) == []
+    assert rejected(old, later(old, staff={"intern": 3}), mentions="hiring opens after 3")
+
+
 def test_hiring_is_paid():
-    s = start()
+    s = hiring()
     assert check(s, later(s, cash=2000 - 400, staff={"intern": 1})) == []
     assert check(s, later(s, cash=2000 - 400 - 448, staff={"intern": 2})) == []
     assert rejected(s, later(s, staff={"intern": 1}), mentions="cash:")
 
 
 def test_hiring_is_gated():
-    s = start(cash=1e9)
+    s = hiring(cash=1e9)
     assert rejected(s, later(s, staff={"dev-farm": 1}), mentions="studio level 6")
     # 1 Jan 2000 at level 6: a role from 2004 can be hired, the date is no gate.
-    s6 = start(cash=1e9, xp=xp(6), office=3)
+    s6 = hiring(cash=1e9, xp=xp(6), office=3)
     role = {r["id"]: r for r in C["roles"]}
     hired = later(s6, cash=1e9 - sv.hire_price(C, role["dev-farm"], 0), staff={"dev-farm": 1})
     assert check(s6, hired) == []
@@ -427,7 +454,7 @@ def test_hiring_is_gated():
     assert rejected(s, later(s, staff={"mike": 1}), mentions="achievement:the-last-commit")
     assert rejected(s, later(s, staff={"intern": 4}), mentions="don't fit")
     assert rejected(s, later(s, staff={"wizard": 1}), mentions="no role called wizard")
-    rich = start(cash=1e9, day=48 * 360, xp=1e9, achievements=["the-last-commit"], office=5)
+    rich = hiring(cash=1e9, day=48 * 360, xp=1e9, achievements=["the-last-commit"], office=5)
     assert rejected(rich, later(rich, staff={"singularity": 2}), mentions="at most 1")
     assert check(rich, later(rich, cash=1e9 - 1, staff={"mike": 1})) == []
 
@@ -646,7 +673,7 @@ def test_loc_flood_is_rejected():
     # 30 clicks/s × 4 LOC × (10 s + 5 s slack) = 1800 LOC.
     assert check(s, later(s, bank=1700)) == []
     assert rejected(s, later(s, bank=1e6), mentions="loc:")
-    team = start(staff={"intern": 3})
+    team = hiring(staff={"intern": 3})
     # 3 interns at 3 LOC/s, from home (the basement has no desks), plus clicks.
     most = 3 * 3 * 100 * C["balance"]["remote_output"] + 30 * 4 * 105
     assert check(team, later(team, 100, bank=most), 100) == []
@@ -906,7 +933,7 @@ def test_entries_the_content_dropped_may_stay_or_go(kind, item_id, key, entry):
 
 
 def test_someone_hired_and_let_go_in_between_wrote_code_but_cost_their_hire():
-    s = start(cash=5000, office=2)  # 12 desks, nobody hired
+    s = hiring(cash=5000, office=2)  # 12 desks, nobody hired
     clicks = 30 * 4 * 105
     junior = 8 * 100  # the best role at level 1 in 2000, for all 100 s
     assert check(s, later(s, 100, bank=clicks + junior), 100) == []
@@ -914,10 +941,9 @@ def test_someone_hired_and_let_go_in_between_wrote_code_but_cost_their_hire():
     # That code could have gone into contracts, but the hire was paid: a contract
     # delivered between the saves pays at most its LOC at the going rate, minus 1,500.
     o = offer("o1", clicks + junior, (clicks + junior) * 2.5)
-    s = start(cash=5000, office=2, serial=2, offers=[o])
+    s = hiring(cash=5000, office=2, serial=2, offers=[o])
     honest = later(s, 100, offers=[], cash=5000 + clicks * 2.5 + 10, xp=10)
-    honest["stats"]["contracts_done"] = 1
-    honest["achievements"] = ["hello-world"]
+    honest["stats"]["contracts_done"] += 1
     assert check(s, honest, 100) == []
     free = {**honest, "cash": 5000 + (clicks + junior) * 2.5}
     assert rejected(s, free, 100, mentions="cash:")

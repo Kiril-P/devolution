@@ -6,28 +6,32 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, Dialog, MovingDay } from "./app/overlays";
-import { spaceAction } from "./app/keys";
+import { hotkey, spaceAction } from "./app/keys";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { AppWizard } from "./components/AppWizard";
 import { BugQuiz } from "./components/BugQuiz";
+import { Coach } from "./components/Coach";
 import { Contracts } from "./components/Contracts";
 import { Header } from "./components/Header";
 import { Market } from "./components/Market";
 import { Portfolio } from "./components/Portfolio";
 import { Projects } from "./components/Projects";
 import { nextStep } from "./app/steps";
-import { freshParts, lockedTabs } from "./app/unlocks";
+import { useCoach } from "./app/coach";
+import { freshParts, lockedTabs, openingCalm } from "./app/unlocks";
 import { Levels } from "./components/Levels";
 import { useFlashes } from "./app/flashes";
+import { shortHeadline, useHeadlinePopup } from "./app/headlines";
 import { NewsLog, Settings, Stats } from "./components/Stats";
 import { Team } from "./components/Team";
-import { TooltipLayer } from "./components/Tooltip";
+import { TooltipLayer, hideTip } from "./components/Tooltip";
 import { UpgradesTab } from "./components/UpgradesTab";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
+import { appsGoing } from "./game/apps";
 import type { AppSpec, UpgradeCategory } from "./game/model";
-import { dateLabel, nextOffice, officeBlock } from "./game/rules";
+import { nextOffice, officeBlock } from "./game/rules";
 import { formatMoney } from "./format";
 import { sceneCatalog, sceneKey, sceneState } from "./game/sceneState";
 import * as T from "./game/tycoon";
@@ -44,17 +48,20 @@ export default function App() {
   const api = useMemo(() => createGameApi(getConfig()), []);
   const game = useTycoon(api);
   const { content, save, derived, act } = game;
-  const [tab, setTab] = useState<CompactTab | null>("jobs");
+  const [tab, setTab] = useState<CompactTab | null>(null);
   const [upgradeTab, setUpgradeTab] = useState<UpgradeCategory>("rnd");
   const [wizardSpec, setWizardSpec] = useState<{ spec: AppSpec; n: number } | null>(null);
   const [quiz, setQuiz] = useState<string | null>(null);
   const [levelsOpen, setLevelsOpen] = useState(false);
   const [confirmMove, setConfirmMove] = useState(false);
+  // Hide UI (H or the taskbar button): every window goes, the room, top bar and taskbar stay.
+  const [chill, setChill] = useState(false);
   const quizCount = useRef(0);
   const cashRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport();
   const compact = viewport.w <= COMPACT_MAX;
+  const hideUi = chill && !compact;
   const purchases = usePurchases();
 
   // The room only re-renders when something visible in it changes.
@@ -71,17 +78,25 @@ export default function App() {
 
   const stage = state?.stage ?? null;
   const rectsKey = state ? JSON.stringify(propRects(state)) : "";
-  const sideOpen = tab !== null && tab !== "projects";
+  const sideOpen = !hideUi && tab !== null && tab !== "projects";
   const camera = useMemo(() => {
     if (stage === null) return null;
     if (compact) return compactCamera(viewport.w);
-    return desktopCamera(viewport, stage, sideOpen, JSON.parse(rectsKey));
-  }, [stage, rectsKey, compact, viewport, sideOpen]);
+    return desktopCamera(viewport, stage, JSON.parse(rectsKey), !hideUi);
+  }, [stage, rectsKey, compact, viewport, hideUi]);
 
   const fx = useClickEffects(state, camera, cashRef);
   const flash = useFlashes(content, save);
+  // The tutorial's next step, which Borja reads out in the coach box (app/steps.ts).
+  const step = content && save && derived ? nextStep(content, save, derived) : null;
+  const coach = useCoach(save?.id ?? null, step);
+  // During the hand-coded opening the coach does the talking: Borja's walk-in visits
+  // (and his impossible assignment) wait until the first hire.
+  const calm = save ? openingCalm(save) : null;
   const [dropEvery] = useState(() => dropInOverride(window.location.search));
-  const professor = useProfessor(state, Boolean(transition || quiz), { everyMs: dropEvery });
+  const professor = useProfessor(state, Boolean(transition || quiz || calm?.opening), {
+    everyMs: dropEvery,
+  });
   const talking = Boolean(professor?.talking);
 
   const { onClick } = fx;
@@ -92,12 +107,18 @@ export default function App() {
   const selectTab = useCallback((t: CompactTab | null) => {
     audio.play("tick");
     setTab(t);
+    setChill(false);
+  }, []);
+  const toggleChill = useCallback(() => {
+    audio.play("tick");
+    hideTip(); // a tooltip over a window that is about to go would stay behind
+    setChill((c) => !c);
   }, []);
 
-  // Space writes code and P pauses, wherever focus is, except while typing or in a
-  // dialog. Caught in the capture phase so Space never also "clicks" the last button
-  // you used (Chrome clicks a focused button on Space's keyup). During the bug quiz and
-  // while Borja talks, Space does nothing at all (see spaceAction).
+  // Space writes code, P pauses and H hides the windows, wherever focus is, except while
+  // typing or in a dialog (app/keys.ts). Caught in the capture phase so Space never also
+  // "clicks" the last button you used (Chrome clicks a focused button on Space's keyup).
+  // During the bug quiz and while Borja talks, Space does nothing at all (see spaceAction).
   useEffect(() => {
     const typing = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -111,11 +132,12 @@ export default function App() {
         if (what === "pass") return;
         e.preventDefault();
         if (what === "write" && !e.repeat) writeCode();
-      } else if (quiz || typing(e)) {
-        return;
-      } else if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) {
+      } else {
+        const key = hotkey(e, { typing: typing(e), quiz: Boolean(quiz) });
+        if (!key) return;
         e.preventDefault();
-        act((c, s) => T.setPaused(c, s, !s.paused));
+        if (key === "pause") act((c, s) => T.setPaused(c, s, !s.paused));
+        else toggleChill();
       }
     };
     const onUp = (e: KeyboardEvent) => {
@@ -127,20 +149,11 @@ export default function App() {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
     };
-  }, [writeCode, quiz, talking, act]);
+  }, [writeCode, quiz, talking, act, toggleChill]);
 
-  // A sound for every headline.
-  const headline = save?.news[0];
-  const headlineKey = headline ? `${headline.day}:${headline.text}` : "";
-  const firstHeadline = useRef(headlineKey);
-  useEffect(() => {
-    if (!headline || headlineKey === firstHeadline.current) return;
-    firstHeadline.current = headlineKey;
-    audio.play(
-      headline.tone === "bad" ? "bounce" : headline.tone === "great" ? "milestone" : "tick",
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headlineKey]);
+  // Headlines about the player's own work pop up for a moment (app/headlines.ts); the
+  // rest only go to the News log.
+  const popup = useHeadlinePopup(save?.news);
 
   // Playtest telemetry (http engine only): sessions, windows, tutorial steps, errors and
   // failed saves. The server works out the rest from the saves.
@@ -183,7 +196,6 @@ export default function App() {
     return <Connecting status={game.status} onRetry={game.retry} />;
 
   const office = content.offices.find((o) => o.number === save.office);
-  const step = nextStep(content, save, derived);
   const stageName = office?.name ?? "";
   const next = nextOffice(content, save);
   const move = next
@@ -195,9 +207,18 @@ export default function App() {
       }
     : null;
   const quizProject = quiz ? save.projects.find((p) => p.id === quiz) : undefined;
-  const badges: Partial<Record<Tab, number>> = { jobs: save.offers.length };
+  const badges: Partial<Record<Tab, number>> = {
+    jobs: save.offers.length,
+    portfolio: appsGoing(save),
+  };
   const locked = lockedTabs(content, save);
+  const hidden = calm?.hidden ?? [];
   const fresh = freshParts(content, save).tabs;
+  // On a desktop Borja reads the step out; on a phone (or with him minimised) it stays in
+  // the Projects window. One Borja at a time: the box waits while he visits the room.
+  const coachVoice = !compact && coach !== null && !coach.minimised;
+  const showCoach = !compact && !hideUi && !professor && coach !== null;
+  const coachOpen = showCoach && !coach.minimised;
 
   const openUpgrades = (t: UpgradeCategory) => {
     setUpgradeTab(t);
@@ -225,7 +246,8 @@ export default function App() {
       onShip={ship}
       onCancel={(id) => act((c, s) => T.cancelProject(c, s, id))}
       onOpen={(t) => selectTab(t)}
-      step={step}
+      step={coachVoice ? null : step}
+      canDesign={!locked.apps && !hidden.includes("apps")}
     />
   );
 
@@ -284,6 +306,7 @@ export default function App() {
             content={content}
             save={save}
             derived={derived}
+            firstOnly={calm?.oneRole}
             onHire={(id) => {
               if (act((c, s) => T.hire(c, s, id))) {
                 const art = content.roles.find((r) => r.id === id)?.art;
@@ -335,10 +358,10 @@ export default function App() {
 
   const compactTabs = [
     { id: "projects" as const, label: "Projects", file: "PROJECTS.EXE" },
-    ...TABS.filter((t) => !locked[t.id]),
+    ...TABS.filter((t) => !locked[t.id] && !hidden.includes(t.id)),
   ];
   // A window the studio level hasn't opened yet (a sequel link, an old click) shows nothing.
-  const openTab = tab && tab !== "projects" && locked[tab] ? null : tab;
+  const openTab = tab && tab !== "projects" && (locked[tab] || hidden.includes(tab)) ? null : tab;
   const activeTab: CompactTab | null = compact ? (openTab ?? "projects") : openTab;
   const tabInfo = compactTabs.find((t) => t.id === activeTab);
   const writeKey = (
@@ -353,6 +376,8 @@ export default function App() {
     save.strike ? "game--quiet" : "",
     transition ? "game--transition" : "",
     sideOpen ? "game--side" : "",
+    hideUi ? "game--chill" : "",
+    coachOpen ? "game--coach" : "",
   ].join(" ");
 
   return (
@@ -425,7 +450,7 @@ export default function App() {
 
       {compact && writeKey}
 
-      {!compact && (
+      {!compact && !hideUi && (
         <Window
           title={`PROJECTS.EXE · ${save.projects.length}/${derived.slots}`}
           className="win--projects"
@@ -434,7 +459,7 @@ export default function App() {
         </Window>
       )}
 
-      {activeTab && (!compact ? activeTab !== "projects" : true) && (
+      {activeTab && !hideUi && (!compact ? activeTab !== "projects" : true) && (
         <Window
           title={tabInfo?.file ?? ""}
           className={compact ? "win--dock" : "win--side"}
@@ -449,31 +474,35 @@ export default function App() {
 
       {!compact && (
         <Taskbar
-          tab={tab === "projects" ? null : tab}
+          tab={tab === "projects" || hideUi ? null : tab}
           onTab={selectTab}
-          move={move}
+          uiHidden={hideUi}
+          onHideUi={toggleChill}
+          move={calm?.hideMove ? null : move}
           onMove={() => setConfirmMove(true)}
           stage={save.office}
           stageName={stageName}
           badges={badges}
           locked={locked}
+          hidden={hidden}
           fresh={fresh}
         >
           {writeKey}
         </Taskbar>
       )}
 
-      {!compact && headline && (
+      {!compact && popup && (
         <button
           type="button"
-          key={headlineKey}
-          className={`ticker ticker--${headline.tone}`}
+          key={`news${popup.id}`}
+          className={`ticker ticker--${popup.item.tone}`}
           onClick={() => selectTab("news")}
         >
-          <span className="ticker__date">{dateLabel(content, headline.day)}</span>
-          {headline.text}
+          {shortHeadline(popup.item)}
         </button>
       )}
+
+      {showCoach && <Coach coach={coach} />}
 
       <Coins coins={fx.coins} />
 
@@ -537,11 +566,11 @@ export default function App() {
         />
       )}
 
-      {(game.contentOffline || game.saveOffline) && (
+      {/* No toast when only catalog is asleep: the cached definitions play the same, and
+          useTycoon swaps the fresh ones in once it wakes up. */}
+      {game.saveOffline && (
         <p className="toast toast--sticky" role="status">
-          {game.saveOffline
-            ? "Can't reach the server: saving in this browser for now."
-            : "Catalog offline: using saved definitions."}
+          Can't reach the server. Your game is saved in this browser for now.
         </p>
       )}
       {game.notice && (

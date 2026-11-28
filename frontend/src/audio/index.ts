@@ -14,6 +14,8 @@ export interface Audio {
   play(name: SfxName, opts?: PlayOptions): void;
   /** Crossfades (~2 s) to stage 1..5's loop. 0 (or anything else) fades the music out. */
   setStage(n: number): void;
+  /** The loading screen's theme: plays until a stage is set, then fades out before it. */
+  setBoot(on: boolean): void;
   /** Payroll bounced: muffle, lower and sag the music and drop the beat. */
   setQuiet(on: boolean): void;
   setMuted(on: boolean): void;
@@ -28,6 +30,7 @@ export interface Audio {
 export const audio: Audio = {
   play: (name, opts) => engine.play(name, opts),
   setStage: (n) => engine.setStage(n),
+  setBoot: (on) => engine.setBoot(on),
   setQuiet: (on) => engine.setQuiet(on),
   setMuted: (on) => engine.setMuted(on),
   isMuted: () => engine.isMuted(),

@@ -13,9 +13,8 @@ export const COMPACT_MAX = 900;
 export const HUD_UI = 30;
 export const TASKBAR_UI = 30;
 export const DOCK_UI = 93;
-/** The projects window on the left and the tab window on the right (styles/tycoon.css). */
+/** The projects window on the left (styles/tycoon.css). */
 export const LEFT_UI = 158;
-export const SIDE_UI = 244;
 
 export interface Camera {
   scale: number;
@@ -30,62 +29,59 @@ export interface Camera {
 export const PAN_MAX = 6;
 
 /**
- * Desktop camera. The scene is shown as wide as it can be: the smallest scale at which
- * the 480×270 room still covers the window (above the taskbar), so nothing is cropped
- * that doesn't have to be. On a high-DPI screen that is usually a fractional scale.
- * The stage's content (founder + stations) is centred between the top bar and the
- * windows at the bottom; if it doesn't fit there, the floor is kept in view.
+ * Desktop camera. The room is a still stage the windows float over:
+ * - It always covers the whole window above the taskbar, at the smallest scale that does
+ *   (usually fractional on a high-DPI screen), so no bare backdrop ever shows at an edge.
+ * - It doesn't move when a tab window opens, closes or switches. Sliding the room clear of
+ *   a window either leaves an empty strip or needs a zoom, and both read as a glitch.
+ * Within that, the stage's content (founder + stations) is centred between the projects
+ * window and the right edge, and between the top bar and the taskbar; if it doesn't fit
+ * vertically, the floor is kept in view. `projectsOpen` false (Hide UI) frees the left
+ * edge too, so the room centres in the window.
  */
 export function desktopCamera(
   vp: { w: number; h: number },
   stage: number,
-  sideOpen: boolean,
   props: ReturnType<typeof propRects>,
+  projectsOpen = true,
 ): Camera {
   const ui = vp.w >= 1800 && vp.h >= 1000 ? 3 : 2;
   const top = HUD_UI * ui;
   const bottom = TASKBAR_UI * ui;
-  // Centre the room between the projects window and the tab window, when there's room.
-  const left = LEFT_UI * ui;
-  const right = (sideOpen ? SIDE_UI : 0) * ui;
-  const midX = vp.w - left - right > 360 ? (left + vp.w - right) / 2 : vp.w / 2;
+  const left = (projectsOpen ? LEFT_UI : 0) * ui;
+  const midX = vp.w - left > 360 ? (left + vp.w) / 2 : vp.w / 2;
   const freeH = vp.h - top - bottom;
   const box = contentBox(stage, props);
-  const cover = Math.max(vp.w / SCENE_W, (vp.h - TASKBAR_UI * ui) / SCENE_H);
+  const cover = Math.max(vp.w / SCENE_W, (vp.h - bottom) / SCENE_H);
   const scale = Math.max(1, Math.ceil(cover * 100) / 100);
 
   const w = SCENE_W * scale;
   const h = SCENE_H * scale;
   const cx = ((box.x0 + box.x1) / 2) * scale;
   const cy = ((box.y0 + box.y1) / 2) * scale;
-  let x = clamp(midX - cx, vp.w - w, 0);
-  // The founder's desk is what you click: keep it between the windows even when the
-  // whole room doesn't fit there.
+  // The founder's desk is what you click: keep it clear of the projects window and on
+  // screen (in a tall window the room is wider than the screen, so the content box can
+  // be too). Covering the window comes last and always wins.
   const f = (LAYOUT[stage] ?? LAYOUT[1]).founder;
-  const deskL = x + f.x * scale;
-  const deskR = x + (f.x + FOUNDER_DESK.w) * scale;
-  // It may slide the room under the windows (they hide the empty edge it leaves).
   const pad = 8 * ui;
-  if (deskR > vp.w - right - pad)
-    x = clamp(x - (deskR - (vp.w - right - pad)), vp.w - w - right, left);
-  else if (deskL < left + pad) x = clamp(x + (left + pad - deskL), vp.w - w - right, left);
+  const deskMax = vp.w - pad - (f.x + FOUNDER_DESK.w) * scale;
+  const deskMin = Math.min(left + pad - f.x * scale, deskMax);
+  const x = clamp(clamp(midX - cx, deskMin, deskMax), vp.w - w, 0);
   // If it doesn't all fit, keep the floor (founder and stations) and let wall props crop.
   const fitsY = (box.y1 - box.y0) * scale <= freeH;
   const wantY = fitsY ? top + freeH / 2 - cy : vp.h - bottom - box.y1 * scale;
-  const y = clamp(wantY, vp.h - bottom - h, 0);
+  // Rounded up: x and y are ≤ 0, so both edges stay covered (rounding down could open
+  // a 1 px gap at the right or bottom).
+  const offset = { x: Math.ceil(x), y: Math.ceil(clamp(wantY, vp.h - bottom - h, 0)) };
 
   // A very slight drift up to show a little more of the room (never past its top edge).
-  const panY = Math.max(0, Math.min(-y, PAN_MAX * scale));
-  return {
-    scale,
-    ui,
-    offset: { x: Math.round(x), y: Math.round(y) },
-    pan: { x: 0, y: Math.round(panY) },
-  };
+  const panY = Math.max(0, Math.min(-offset.y, Math.floor(PAN_MAX * scale)));
+  return { scale, ui, offset, pan: { x: 0, y: panY } };
 }
 
 export function compactCamera(width: number): Camera {
-  const scale = Math.max(1, Math.floor(width / SAFE_W));
+  // Whole steps where they fill the width; otherwise just enough to cover it (no side bars).
+  const scale = Math.max(1, Math.floor(width / SAFE_W), Math.ceil((width / SCENE_W) * 100) / 100);
   const w = SCENE_W * scale;
   return {
     scale,

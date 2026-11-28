@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useMuted } from "../audio";
 import { Icon } from "../components/Icon";
+import { blockable, tip } from "../components/Tooltip";
 import { formatMoney } from "../format";
 
 // The desktop around the scene: windows, tabs, the taskbar and its tray.
@@ -110,16 +111,25 @@ export function Taskbar(props: {
   badges?: Partial<Record<Tab, number>>;
   /** Windows the studio level hasn't opened yet, with their level (app/unlocks.ts). */
   locked?: Partial<Record<Tab, number>>;
+  /** Windows kept out of sight altogether, even greyed (the opening, app/unlocks.ts). */
+  hidden?: Tab[];
   /** Open windows not used yet: marked NEW. */
   fresh?: Tab[];
+  /** Hide UI: every window is hidden, and the button toggles that. */
+  uiHidden?: boolean;
+  onHideUi?(): void;
   children: ReactNode;
 }) {
   const clock = useClock();
   const locked = props.locked ?? {};
+  const hidden = props.hidden ?? [];
   // Only the next window to open shows (greyed, with its level); later ones stay hidden.
   const nextLevel = Math.min(...Object.values(locked));
   const tabs = TABS.filter(
-    (t) => MAIN_TABS.includes(t.id) && (locked[t.id] ?? nextLevel) <= nextLevel,
+    (t) =>
+      MAIN_TABS.includes(t.id) &&
+      !hidden.includes(t.id) &&
+      (locked[t.id] ?? nextLevel) <= nextLevel,
   );
   return (
     <nav className="taskbar" aria-label="Windows">
@@ -168,15 +178,35 @@ export function Taskbar(props: {
           <button
             type="button"
             className={`taskbar__item taskbar__item--build${props.move.block ? " taskbar__item--off" : " taskbar__item--ready"}`}
-            aria-disabled={Boolean(props.move.block)}
-            title={props.move.block ?? "Move to a bigger office"}
-            onClick={() => !props.move?.block && props.onMove()}
+            {...blockable(
+              props.move.block,
+              props.onMove,
+              undefined,
+              "A bigger office fits more staff and projects.",
+            )}
           >
             <Icon name={`stage-${Math.min(5, props.stage + 1)}`} />
             <span className="taskbar__move">
               Move office
               <span className="taskbar__cost">{formatMoney(props.move.cost)}</span>
             </span>
+          </button>
+        )}
+        {props.onHideUi && (
+          <button
+            type="button"
+            className={`taskbar__item taskbar__item--hide${props.uiHidden ? " taskbar__item--on" : ""}`}
+            aria-pressed={Boolean(props.uiHidden)}
+            onClick={props.onHideUi}
+            {...tip(
+              undefined,
+              props.uiHidden
+                ? "Bring the windows back. (H)"
+                : "Hide every window and just watch the room. (H)",
+            )}
+          >
+            <Icon name="coffee" />
+            {props.uiHidden ? "Show UI" : "Hide UI"}
           </button>
         )}
         <span className="taskbar__tray" title={props.stageName}>

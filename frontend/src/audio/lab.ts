@@ -61,6 +61,8 @@ button(stress, "hover ticks", () => burst(12, 1, () => audio.play("tick")));
 const music = section("Stage loops");
 const stageNames = ["Off", "1 Basement", "2 Garage", "3 Coworking", "4 Campus", "5 Orbital"];
 const stageButtons = stageNames.map((label, n) => button(music, label, () => audio.setStage(n)));
+// The loading screen's theme plays while the stage is "Off".
+const bootButton = button(music, "Boot screen", () => audio.setBoot(!audio.state().boot));
 
 const state = section("State");
 const quiet = button(state, "quiet (payroll bounced)", () => {
@@ -86,6 +88,7 @@ section("Status").append(status);
 function render(): void {
   const s = audio.state();
   stageButtons.forEach((b, n) => b.setAttribute("aria-pressed", String(s.stage === n)));
+  bootButton.setAttribute("aria-pressed", String(s.boot));
   quiet.setAttribute("aria-pressed", String(s.quiet));
   mute.setAttribute("aria-pressed", String(s.muted));
   status.textContent =

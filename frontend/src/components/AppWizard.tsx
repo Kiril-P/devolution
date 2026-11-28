@@ -20,8 +20,11 @@ import type { Derived } from "../game/rules";
 import { eventMults } from "../game/market";
 import { isAvailable, levelOf, rateAt, yearAt, type UnlockKind } from "../game/rules";
 import { appName, nextNameRoll } from "../game/appNames";
-import { tip } from "./Tooltip";
+import { SLOTS_FULL } from "./Contracts";
+import { blockable } from "./Tooltip";
 import { Mult, gameTime, loc, money, nameOf, realTime } from "./ui";
+
+const IN_RND = "Unlock it in R&D (Upgrades) first.";
 
 const STEPS = ["Size", "Genre & topic", "Platforms", "Features", "Business"] as const;
 
@@ -151,8 +154,9 @@ export function AppWizard(props: {
                   key={t}
                   type="button"
                   className={`choice${spec.size === t ? " choice--on" : ""}`}
-                  disabled={locked}
-                  onClick={() => set({ size: t, features: spec.features.slice(0, sz.slots) })}
+                  {...blockable(locked && `Opens at studio level ${sz.level}.`, () =>
+                    set({ size: t, features: spec.features.slice(0, sz.slots) }),
+                  )}
                 >
                   <span className="choice__name">{t[0].toUpperCase() + t.slice(1)}</span>
                   <span className="muted">
@@ -178,14 +182,16 @@ export function AppWizard(props: {
                       key={g.id}
                       type="button"
                       className={`choice${spec.genre === g.id ? " choice--on" : ""}`}
-                      disabled={Boolean(note) || sequel}
-                      onClick={() =>
-                        set({
-                          genre: g.id,
-                          platforms: spec.platforms.filter((p) => okPlatform(c, p, g.id)),
-                        })
-                      }
-                      {...tip(g.name, g.description)}
+                      {...blockable(
+                        note ? IN_RND : sequel && "A sequel keeps the original's genre.",
+                        () =>
+                          set({
+                            genre: g.id,
+                            platforms: spec.platforms.filter((p) => okPlatform(c, p, g.id)),
+                          }),
+                        g.name,
+                        g.description,
+                      )}
                     >
                       <span className="choice__name">
                         {g.name}
@@ -212,8 +218,10 @@ export function AppWizard(props: {
                       key={t.id}
                       type="button"
                       className={`choice${spec.topic === t.id ? " choice--on" : ""}`}
-                      disabled={Boolean(note) || sequel}
-                      onClick={() => set({ topic: t.id })}
+                      {...blockable(
+                        note ? IN_RND : sequel && "A sequel keeps the original's topic.",
+                        () => set({ topic: t.id }),
+                      )}
                     >
                       <span className="choice__name">
                         {t.name}
@@ -244,9 +252,9 @@ export function AppWizard(props: {
                     key={p.id}
                     type="button"
                     className={`choice${on ? " choice--on" : ""}`}
-                    disabled={Boolean(note)}
-                    onClick={() => set({ platforms: toggle(spec.platforms, p.id) })}
-                    {...tip(
+                    {...blockable(
+                      note && (note === "not for this genre" ? "Not made for this genre." : IN_RND),
+                      () => set({ platforms: toggle(spec.platforms, p.id) }),
                       p.name,
                       p.description || undefined,
                       `Each platform after the first adds +${Math.round(p.loc * 100)}% code and more bugs.`,
@@ -288,9 +296,13 @@ export function AppWizard(props: {
                     key={f.id}
                     type="button"
                     className={`choice${on ? " choice--on" : ""}`}
-                    disabled={Boolean(note) || (!on && spec.features.length >= slots)}
-                    onClick={() => set({ features: toggle(spec.features, f.id, slots) })}
-                    {...tip(
+                    {...blockable(
+                      note
+                        ? IN_RND
+                        : !on &&
+                            spec.features.length >= slots &&
+                            `All ${slots} feature slots are taken. A bigger app has more.`,
+                      () => set({ features: toggle(spec.features, f.id, slots) }),
                       f.name,
                       f.description || undefined,
                       `+${Math.round(f.loc * 100)}% code, +${f.bugs} bugs, ${payback} revenue.`,
@@ -458,9 +470,6 @@ export function AppWizard(props: {
           <span className="money">
             {known && genreKnown ? `≈ ${money(q.lifetime * q.competition)}` : "$ ?"}
           </span>
-          {(problem || d.freeSlots === 0) && (
-            <span className="bad wiz__why">{problem ?? "No free project slot."}</span>
-          )}
         </span>
         {step > 0 && (
           <button type="button" className="btn" onClick={() => setStep(step - 1)}>
@@ -475,16 +484,14 @@ export function AppWizard(props: {
           <button
             type="button"
             className="btn btn--go"
-            disabled={Boolean(problem) || d.freeSlots === 0}
-            title={d.freeSlots === 0 ? "No free project slot" : undefined}
-            onClick={() => {
+            {...blockable(problem ?? (d.freeSlots === 0 && SLOTS_FULL), () => {
               if (props.onStart(spec, name)) {
                 setStep(0);
                 setTyped(null);
                 setNameRoll(0);
                 setSpec(emptySpec(c, save));
               }
-            }}
+            })}
           >
             Start building
           </button>

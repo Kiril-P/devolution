@@ -338,7 +338,7 @@ Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80
 
 | Level | Title | Opens |
 |---|---|---|
-| 1 | Freelancer | Contracts (Small), Team (Intern, Junior Dev), office upgrades (keyboard, mouse) |
+| 1 | Freelancer | Contracts (Small), office upgrades (keyboard, mouse), Team (Intern, Junior Dev) after 3 contracts delivered by hand |
 | 2 | Side Project | **Apps** (Small), the Garage, Dual Monitors, Espresso Machine |
 | 3 | Studio | **R&D** (first genres, topics, platforms, Multiplayer), Medium contracts, Senior Dev |
 | 4 | Indie | Medium apps, QA Automation, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
@@ -347,6 +347,8 @@ Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80
 | 7 | Enterprise | Large contracts, Load Balancer, Tech Campus, Scrum Team |
 | 8–10 | Legacy Vendor, Too Big to Fail, Antitrust Case | Containerization, Automated Code Review, Kubernetes, Observability, the AI and speculative roles, Orbital HQ |
 | 8+ | | One extra discount on R&D per level (−3%) |
+
+**The opening is played by hand** (playtest 2026-11-28: "i don't love how the game starts and immediately tells you to hire an intern… it needs to be way more guided"). Prof. Borja coaches it one step at a time: take the bakery job, write it with Space, fix its bug, deliver it, buy the Mechanical Keyboard, then two more contracts alone. Only then does Team open, with the Intern alone in it; after the first hire the rest of the screen (greyed level tabs, Move office) appears and Borja walks in with his impossible assignment. Hiring before the third delivery is a rule (`HIRE_AFTER_CONTRACTS`), checked by progression too. The level 2 XP (40) is one contract past the opening, so New App opens right after the first hire's next job.
 
 The numbers are data: `system_levels`, `level_titles`, `xp_base`/`xp_power` and each definition's `level` (`content.ts`, catalog).
 

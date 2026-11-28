@@ -196,6 +196,19 @@
 }
 
 /* Projects */
+/* A grid's implicit column is "auto": it grows to the min-content width of its widest
+   child (a long nowrap project name, four priority buttons) and pushes the card's
+   content past the window, where overflow hides it. minmax(0, 1fr) keeps every
+   single-column card exactly as wide as its window: children shrink, wrap or ellipsize. */
+.proj,
+.prio,
+.app,
+.rows,
+.board,
+.sect {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .proj {
   display: grid;
   gap: calc(var(--px) * 4);
@@ -233,6 +246,8 @@
 
 /* Drop reads as a labelled, quiet danger action, not another icon button. */
 .proj__drop {
+  flex: none;
+  white-space: nowrap;
   padding: calc(var(--px) * 1) calc(var(--px) * 2);
   border: 0;
   background: none;
@@ -254,6 +269,7 @@
 
 .prio__head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: calc(var(--px) * 3);
 }
@@ -266,15 +282,19 @@
   color: var(--ivory);
 }
 
+/* Four equal columns whatever the labels: "Normal" can't push "High" out of the card. */
 .prio__seg {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border: calc(var(--px) * 1) solid var(--night-4);
   background: var(--night-1);
 }
 
 .prio__opt {
-  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: calc(var(--px) * 2) calc(var(--px) * 2);
   border: 0;
   border-left: calc(var(--px) * 1) solid var(--night-4);
@@ -308,6 +328,7 @@
 
 .proj__line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: calc(var(--px) * 4);
 }
@@ -446,7 +467,7 @@
 
 .offer {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: calc(var(--px) * 4) calc(var(--px) * 6);
   padding: calc(var(--px) * 5);
   background: color-mix(in srgb, var(--night-1) 85%, transparent);
@@ -461,6 +482,8 @@
 }
 
 .offer__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ivory);
   line-height: 1.2;
 }
@@ -659,6 +682,8 @@
 }
 
 .app__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ivory);
 }
 
@@ -675,7 +700,7 @@
 /* Team */
 .role {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: calc(var(--px) * 4);
   padding: calc(var(--px) * 3);

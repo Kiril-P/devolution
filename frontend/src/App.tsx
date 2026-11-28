@@ -27,6 +27,7 @@ import { TooltipLayer, hideTip } from "./components/Tooltip";
 import { UpgradesTab } from "./components/UpgradesTab";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
+import { appsGoing } from "./game/apps";
 import type { AppSpec, UpgradeCategory } from "./game/model";
 import { nextOffice, officeBlock } from "./game/rules";
 import { formatMoney } from "./format";
@@ -159,7 +160,10 @@ export default function App() {
       }
     : null;
   const quizProject = quiz ? save.projects.find((p) => p.id === quiz) : undefined;
-  const badges: Partial<Record<Tab, number>> = { jobs: save.offers.length };
+  const badges: Partial<Record<Tab, number>> = {
+    jobs: save.offers.length,
+    portfolio: appsGoing(save),
+  };
   const locked = lockedTabs(content, save);
   const fresh = freshParts(content, save).tabs;
 
@@ -503,11 +507,11 @@ export default function App() {
         />
       )}
 
-      {(game.contentOffline || game.saveOffline) && (
+      {/* No toast when only catalog is asleep: the cached definitions play the same, and
+          useTycoon swaps the fresh ones in once it wakes up. */}
+      {game.saveOffline && (
         <p className="toast toast--sticky" role="status">
-          {game.saveOffline
-            ? "Can't reach the server: saving in this browser for now."
-            : "Catalog offline: using saved definitions."}
+          Can't reach the server. Your game is saved in this browser for now.
         </p>
       )}
       {game.notice && (

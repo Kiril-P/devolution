@@ -27,6 +27,8 @@ export function Projects(props: Props) {
   const { content: c, save, derived: d } = props;
   const [confirm, setConfirm] = useState<{ id: string; el: HTMLElement | null } | null>(null);
   const shipping = confirm ? save.projects.find((p) => p.id === confirm.id) : undefined;
+  // With one unfinished project its share is always 100%: priority only matters with two.
+  const unfinished = save.projects.filter((p) => !isComplete(p)).length;
 
   return (
     <div className="projects">
@@ -46,6 +48,7 @@ export function Projects(props: Props) {
           c={c}
           p={p}
           lps={d.teamLps * shareOf(save, p)}
+          splitting={unfinished >= 2}
           onShip={(id, el) => {
             if (openBugs(save, p) > 0) setConfirm({ id, el });
             else props.onShip(id, el);
@@ -81,7 +84,9 @@ export function Projects(props: Props) {
   );
 }
 
-function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: number }) {
+function ProjectCard(
+  props: Props & { c: Content; save: Save; p: Project; lps: number; splitting: boolean },
+) {
   const { c, save, p } = props;
   const open = openBugs(save, p);
   const done = isComplete(p);
@@ -126,7 +131,8 @@ function ProjectCard(props: Props & { c: Content; save: Save; p: Project; lps: n
       <p className="proj__line">
         <span className="loc">{locProgress(p.done, p.loc)}</span>
       </p>
-      {!done && (
+      {/* A paused project keeps its switch even alone, or it could never be resumed. */}
+      {!done && (props.splitting || level === 0) && (
         <PrioritySwitch
           name={p.name}
           level={level}

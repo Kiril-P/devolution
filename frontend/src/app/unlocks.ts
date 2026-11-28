@@ -4,7 +4,13 @@
 // needs remembering.
 
 import type { Content, Save, UpgradeCategory } from "../game/model";
-import { CATEGORY_SYSTEM, levelOf, systemLevel } from "../game/rules";
+import {
+  CATEGORY_SYSTEM,
+  HIRE_AFTER_CONTRACTS,
+  headcount,
+  levelOf,
+  systemLevel,
+} from "../game/rules";
 import type { Tab } from "./shell";
 
 /** The level each window opens at; the rest are open from the start. */
@@ -45,4 +51,25 @@ export function freshParts(c: Content, save: Save): { tabs: Tab[]; categories: U
   if (level >= c.balance.apps.small.level && !startedApp) tabs.push("apps");
   if (categories.length) tabs.push("upgrades");
   return { tabs, categories };
+}
+
+/**
+ * What the hand-coded opening (app/steps.ts) keeps off the screen, so a new player sees
+ * the room, Contracts and the Write key, and each part arrives when Borja introduces it:
+ * Upgrades after the first delivery, Team once hiring opens, everything else (even the
+ * greyed "opens at level N" tabs and the Move office button) after the first hire. A
+ * studio that has shipped an app is past it, staff or not.
+ */
+export function openingCalm(save: Save): {
+  opening: boolean;
+  hidden: Tab[];
+  hideMove: boolean;
+  oneRole: boolean;
+} {
+  const opening = headcount(save) === 0 && save.stats.apps_shipped === 0;
+  if (!opening) return { opening, hidden: [], hideMove: false, oneRole: false };
+  const hidden: Tab[] = ["apps", "portfolio", "market"];
+  if (save.stats.contracts_done < HIRE_AFTER_CONTRACTS) hidden.push("roster");
+  if (save.stats.contracts_done === 0 && save.upgrades.length === 0) hidden.push("upgrades");
+  return { opening, hidden, hideMove: save.office === 1, oneRole: true };
 }

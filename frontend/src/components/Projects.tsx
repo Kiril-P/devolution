@@ -25,6 +25,8 @@ interface Props {
   onOpen(tab: "jobs" | "apps"): void;
   /** The tutorial's next step, shown on top. */
   step?: Step | null;
+  /** New App is open (not during the hand-coded opening or before its level). */
+  canDesign?: boolean;
 }
 
 /** Everything the studio is working on: one slim row per project, details on click. */
@@ -83,9 +85,11 @@ export function Projects(props: Props) {
           <button type="button" className="btn" onClick={() => props.onOpen("jobs")}>
             + Contract
           </button>
-          <button type="button" className="btn" onClick={() => props.onOpen("apps")}>
-            + App
-          </button>
+          {props.canDesign !== false && (
+            <button type="button" className="btn" onClick={() => props.onOpen("apps")}>
+              + App
+            </button>
+          )}
         </div>
       )}
       {shipping && confirm && (

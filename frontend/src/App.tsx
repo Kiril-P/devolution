@@ -11,13 +11,15 @@ import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { AppWizard } from "./components/AppWizard";
 import { BugQuiz } from "./components/BugQuiz";
+import { Coach } from "./components/Coach";
 import { Contracts } from "./components/Contracts";
 import { Header } from "./components/Header";
 import { Market } from "./components/Market";
 import { Portfolio } from "./components/Portfolio";
 import { Projects } from "./components/Projects";
 import { nextStep } from "./app/steps";
-import { freshParts, lockedTabs } from "./app/unlocks";
+import { useCoach } from "./app/coach";
+import { freshParts, lockedTabs, openingCalm } from "./app/unlocks";
 import { Levels } from "./components/Levels";
 import { useFlashes } from "./app/flashes";
 import { shortHeadline, useHeadlinePopup } from "./app/headlines";
@@ -84,8 +86,16 @@ export default function App() {
 
   const fx = useClickEffects(state, camera, cashRef);
   const flash = useFlashes(content, save);
+  // The tutorial's next step, which Borja reads out in the coach box (app/steps.ts).
+  const step = content && save && derived ? nextStep(content, save, derived) : null;
+  const coach = useCoach(save?.id ?? null, step);
+  // During the hand-coded opening the coach does the talking: Borja's walk-in visits
+  // (and his impossible assignment) wait until the first hire.
+  const calm = save ? openingCalm(save) : null;
   const [dropEvery] = useState(() => dropInOverride(window.location.search));
-  const professor = useProfessor(state, Boolean(transition || quiz), { everyMs: dropEvery });
+  const professor = useProfessor(state, Boolean(transition || quiz || calm?.opening), {
+    everyMs: dropEvery,
+  });
   const talking = Boolean(professor?.talking);
 
   const { onClick } = fx;
@@ -148,7 +158,6 @@ export default function App() {
     return <Connecting status={game.status} onRetry={game.retry} />;
 
   const office = content.offices.find((o) => o.number === save.office);
-  const step = nextStep(content, save, derived);
   const stageName = office?.name ?? "";
   const next = nextOffice(content, save);
   const move = next
@@ -165,7 +174,13 @@ export default function App() {
     portfolio: appsGoing(save),
   };
   const locked = lockedTabs(content, save);
+  const hidden = calm?.hidden ?? [];
   const fresh = freshParts(content, save).tabs;
+  // On a desktop Borja reads the step out; on a phone (or with him minimised) it stays in
+  // the Projects window. One Borja at a time: the box waits while he visits the room.
+  const coachVoice = !compact && coach !== null && !coach.minimised;
+  const showCoach = !compact && !hideUi && !professor && coach !== null;
+  const coachOpen = showCoach && !coach.minimised;
 
   const openUpgrades = (t: UpgradeCategory) => {
     setUpgradeTab(t);
@@ -193,7 +208,8 @@ export default function App() {
       onShip={ship}
       onCancel={(id) => act((c, s) => T.cancelProject(c, s, id))}
       onOpen={(t) => selectTab(t)}
-      step={step}
+      step={coachVoice ? null : step}
+      canDesign={!locked.apps && !hidden.includes("apps")}
     />
   );
 
@@ -252,6 +268,7 @@ export default function App() {
             content={content}
             save={save}
             derived={derived}
+            firstOnly={calm?.oneRole}
             onHire={(id) => {
               if (act((c, s) => T.hire(c, s, id))) {
                 const art = content.roles.find((r) => r.id === id)?.art;
@@ -303,10 +320,10 @@ export default function App() {
 
   const compactTabs = [
     { id: "projects" as const, label: "Projects", file: "PROJECTS.EXE" },
-    ...TABS.filter((t) => !locked[t.id]),
+    ...TABS.filter((t) => !locked[t.id] && !hidden.includes(t.id)),
   ];
   // A window the studio level hasn't opened yet (a sequel link, an old click) shows nothing.
-  const openTab = tab && tab !== "projects" && locked[tab] ? null : tab;
+  const openTab = tab && tab !== "projects" && (locked[tab] || hidden.includes(tab)) ? null : tab;
   const activeTab: CompactTab | null = compact ? (openTab ?? "projects") : openTab;
   const tabInfo = compactTabs.find((t) => t.id === activeTab);
   const writeKey = (
@@ -322,6 +339,7 @@ export default function App() {
     transition ? "game--transition" : "",
     sideOpen ? "game--side" : "",
     hideUi ? "game--chill" : "",
+    coachOpen ? "game--coach" : "",
   ].join(" ");
 
   return (
@@ -422,12 +440,13 @@ export default function App() {
           onTab={selectTab}
           uiHidden={hideUi}
           onHideUi={toggleChill}
-          move={move}
+          move={calm?.hideMove ? null : move}
           onMove={() => setConfirmMove(true)}
           stage={save.office}
           stageName={stageName}
           badges={badges}
           locked={locked}
+          hidden={hidden}
           fresh={fresh}
         >
           {writeKey}
@@ -444,6 +463,8 @@ export default function App() {
           {shortHeadline(popup.item)}
         </button>
       )}
+
+      {showCoach && <Coach coach={coach} />}
 
       <Coins coins={fx.coins} />
 

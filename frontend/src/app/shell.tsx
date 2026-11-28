@@ -111,6 +111,8 @@ export function Taskbar(props: {
   badges?: Partial<Record<Tab, number>>;
   /** Windows the studio level hasn't opened yet, with their level (app/unlocks.ts). */
   locked?: Partial<Record<Tab, number>>;
+  /** Windows kept out of sight altogether, even greyed (the opening, app/unlocks.ts). */
+  hidden?: Tab[];
   /** Open windows not used yet: marked NEW. */
   fresh?: Tab[];
   /** Hide UI: every window is hidden, and the button toggles that. */
@@ -120,10 +122,14 @@ export function Taskbar(props: {
 }) {
   const clock = useClock();
   const locked = props.locked ?? {};
+  const hidden = props.hidden ?? [];
   // Only the next window to open shows (greyed, with its level); later ones stay hidden.
   const nextLevel = Math.min(...Object.values(locked));
   const tabs = TABS.filter(
-    (t) => MAIN_TABS.includes(t.id) && (locked[t.id] ?? nextLevel) <= nextLevel,
+    (t) =>
+      MAIN_TABS.includes(t.id) &&
+      !hidden.includes(t.id) &&
+      (locked[t.id] ?? nextLevel) <= nextLevel,
   );
   return (
     <nav className="taskbar" aria-label="Windows">

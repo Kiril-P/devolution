@@ -248,11 +248,31 @@ def app_loc(c: dict, spec: dict, day: float, platform_cap: float = math.inf) -> 
         p = _find(c["platforms"], pid)
         extras.append(min(platform_cap, p["loc"] if p else 0.35))
     platforms = sum(extras) - max(extras) if len(extras) > 1 else 0.0
-    features = 0.0
+    return js_round(base_loc(c, spec["size"], day) * (1 + platforms + feature_loc(c, spec)))
+
+
+# What a line of feature code earns against a line of the base app (apps.ts `FEATURE_PAYBACK`).
+FEATURE_PAYBACK = 1.25
+
+
+def feature_loc(c: dict, spec: dict) -> float:
+    """The features' code as a share of the base app (apps.ts `featureLoc`)."""
+    total = 0.0
     for fid in spec["features"]:
         f = _find(c["features"], fid)
-        features += f["loc"] if f else 0
-    return js_round(base_loc(c, spec["size"], day) * (1 + platforms + features))
+        total += f["loc"] if f else 0
+    return total
+
+
+def code_value(c: dict, spec: dict) -> float:
+    """Lifetime multiplier from the features' code (apps.ts `codeValue`): a Bad-fit
+    feature's code earns nothing."""
+    total = 0.0
+    for fid in spec["features"]:
+        f = _find(c["features"], fid)
+        if f and feature_fit(c, fid, spec["genre"], spec["topic"]) != FIT["bad"]:
+            total += FEATURE_PAYBACK * f["loc"]
+    return 1 + total
 
 
 # ---------------------------------------------------------------- market (market.ts, apps.ts)
@@ -402,7 +422,15 @@ def lifetime_upper(
     reach = sum(platform_reach(c, p, year, spec["genre"]) for p in spec["platforms"])
     roi = c["balance"]["apps"][spec["size"]]["roi"]
     appeal = appeal_upper(c, spec, day, killer_app, open_bugs)
-    return base_loc(c, spec["size"], day) * rate_at(c, day) * roi * appeal * reach * e.revenue_mult
+    return (
+        base_loc(c, spec["size"], day)
+        * code_value(c, spec)
+        * rate_at(c, day)
+        * roi
+        * appeal
+        * reach
+        * e.revenue_mult
+    )
 
 
 PAID_TAU = 0.15
@@ -1354,10 +1382,14 @@ def loc_budget(t: Transition) -> float:
 
 def transient_hires(t: Transition) -> list[tuple[float, float]]:
     """(extra LOC, least hire price) of one person of each role hired and let go again
-    between the saves. Neither save's staff shows them, so loc_budget misses their code;
+    between the saves. Neither save's staff shows them, so loc_budget misses their code,
+    and the `click_team` share of it every click got while they were on the team;
     but their hire price was paid and never refunded, so the cash check charges it."""
     if t.sim_seconds <= 0:
         return []
+    real_seconds = min(t.elapsed, t.sim_seconds + PAUSED_CLICK_SECONDS) + CLOCK_SLACK_SECONDS
+    # Seconds of a team member's output: their own work plus what clicks borrow of it.
+    seconds = t.sim_seconds + CLICKS_PER_SECOND * t.effects.click_team * real_seconds
 
     def lps(r: dict) -> float:
         return r["lps"] * t.effects.role_mult.get(r["id"], 1) * t.effects.team_mult
@@ -1377,7 +1409,7 @@ def transient_hires(t: Transition) -> list[tuple[float, float]]:
             continue
         owned = max(t.prev["staff"].get(r["id"], 0), t.next["staff"].get(r["id"], 0))
         price = min(hire_price(t.c, r, 0), hire_price(t.c, r, owned))
-        hires.append(((lps(r) - swap) * t.sim_seconds, price))
+        hires.append(((lps(r) - swap) * seconds, price))
     return hires
 
 

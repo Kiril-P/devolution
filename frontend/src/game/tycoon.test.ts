@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  FEATURE_PAYBACK,
   appLoc,
   appStatus,
   cannibalization,
   curveShare,
   earnedBetween,
+  fitOf,
   quote,
   specProblem,
 } from "./apps";
@@ -414,6 +416,30 @@ describe("apps", () => {
     expect(specProblem(C, s, spec({ genre: "word-processor", platforms: ["console"] }))).toMatch(
       /platform/,
     );
+  });
+
+  it("pays a feature back more than the code it adds, even without a fit", () => {
+    const s = appMaker();
+    // User Accounts is neutral for a word processor: +6% code, no appeal.
+    expect(fitOf(C, "user-accounts", "word-processor", "education")).toBe("neutral");
+    const plain = quote(C, s, spec());
+    const more = quote(C, s, spec({ features: ["user-accounts"] }));
+    const f = C.features.find((x) => x.id === "user-accounts")!;
+    expect(more.code).toBeCloseTo(1 + FEATURE_PAYBACK * f.loc);
+    expect(more.breakdown.features).toBe(1);
+    expect(more.lifetime / plain.lifetime).toBeCloseTo(more.code);
+    expect(more.lifetime / more.loc).toBeGreaterThan(plain.lifetime / plain.loc);
+    expect(plain.code).toBe(1);
+  });
+
+  it("gives a Bad-fit feature's code no payback", () => {
+    const s = appMaker();
+    // Export to PDF is a Bad fit for a video game.
+    expect(fitOf(C, "export-pdf", "video-game", "education")).toBe("bad");
+    const game = (features: string[]) =>
+      quote(C, s, spec({ genre: "video-game", features, platforms: ["windows"] }));
+    expect(game(["export-pdf"]).code).toBe(1);
+    expect(game(["export-pdf"]).lifetime).toBeLessThan(game([]).lifetime);
   });
 
   it("rewards synergy, fitting features and the right model", () => {

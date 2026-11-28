@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
   MODELS,
+  FEATURE_PAYBACK,
+  featurePayback,
   FIT,
   SIZES,
   fitOf,
@@ -27,11 +29,11 @@ const SYNERGY_WORD = (v: number) =>
   v >= 1.25 ? "Great" : v >= 1.05 ? "Good" : v > 0.95 ? "OK" : v >= 0.75 ? "Poor" : "Terrible";
 const MODEL_WORD = (v: number) =>
   v >= 1.15 ? "Great" : v >= 1.05 ? "Good" : v > 0.95 ? "OK" : v >= 0.8 ? "Poor" : "Bad";
-/** A feature's fit as the wizard shows it: the sales it adds to this genre. */
+/** A feature's fit as the wizard shows it: the sales it adds to this genre, on top of its code. */
 const FIT_LABEL: Record<Fit, string> = {
   great: `Great +${Math.round(FIT.great * 100)}%`,
   good: `Good +${Math.round(FIT.good * 100)}%`,
-  neutral: "No effect",
+  neutral: "Neutral fit",
   bad: `Bad ${Math.round(FIT.bad * 100)}%`,
 };
 const FIT_CLASS: Record<Fit, string> = {
@@ -40,6 +42,7 @@ const FIT_CLASS: Record<Fit, string> = {
   neutral: "muted",
   bad: "bad",
 };
+const pct = (x: number) => `${Math.round(x * 100)}%`;
 const MODEL_TEXT: Record<Model, string> = {
   paid: "Paid upfront: a big launch week, then it fades fast. Best for utility software and games.",
   subscription: "Subscription: grows, holds steady, fades at the end. Best for ongoing services.",
@@ -262,10 +265,12 @@ export function AppWizard(props: {
         {step === 3 && (
           <>
             <p className="muted wiz__hint">
-              {spec.features.length}/{slots} slots. Each feature adds code and bugs; only a feature
-              that fits the genre adds sales.{" "}
+              {spec.features.length}/{slots} slots. Each feature adds code and bugs, and earns back
+              more than the code it costs: +{Math.round(FEATURE_PAYBACK * 100)}% revenue for every
+              +100% code, unless it's a Bad fit (then its code earns nothing). A feature that fits
+              the genre adds sales on top.{" "}
               {genreKnown
-                ? "The % is the sales it adds to this genre."
+                ? "The fit % is the extra sales in this genre."
                 : "Publish this genre once (or research it) to see how well features fit."}
             </p>
             <div className="choices choices--grid">
@@ -274,6 +279,10 @@ export function AppWizard(props: {
                 const on = spec.features.includes(f.id);
                 const fit = fitOf(c, f.id, spec.genre, spec.topic) ?? "neutral";
                 const must = missing.some((m) => m.id === f.id);
+                // The code's payback gives a Bad fit away, so it shows only once fits are known.
+                const payback = genreKnown
+                  ? `+${pct(featurePayback(c, f.id, spec.genre, spec.topic))}`
+                  : `up to +${pct(FEATURE_PAYBACK * f.loc)}`;
                 return (
                   <button
                     key={f.id}
@@ -284,14 +293,19 @@ export function AppWizard(props: {
                     {...tip(
                       f.name,
                       f.description || undefined,
-                      `+${Math.round(f.loc * 100)}% code, +${f.bugs} bugs.`,
+                      `+${Math.round(f.loc * 100)}% code, +${f.bugs} bugs, ${payback} revenue.`,
                     )}
                   >
                     <span className="choice__name">{f.name}</span>
                     <span className={genreKnown && !note ? FIT_CLASS[fit] : "muted"}>
                       {note ?? (genreKnown ? FIT_LABEL[fit] : "?")}
                     </span>
-                    {!note && <span className="muted">+{Math.round(f.loc * 100)}% code</span>}
+                    {!note && (
+                      <span className="muted">
+                        +{Math.round(f.loc * 100)}% code ·{" "}
+                        <span className="money">{payback} revenue</span>
+                      </span>
+                    )}
                     {must && !note && <span className="bad">must-have</span>}
                   </button>
                 );
@@ -401,6 +415,14 @@ export function AppWizard(props: {
               <dt>Competition</dt>
               <dd>
                 <Mult value={q.competition} /> today
+              </dd>
+            </>
+          )}
+          {q.code > 1 && genreKnown && (
+            <>
+              <dt>Features</dt>
+              <dd className="money" title="Revenue the features' code adds, before fit">
+                +{pct(q.code - 1)} revenue
               </dd>
             </>
           )}

@@ -4,7 +4,8 @@
 // purchases, projects...) from the saves themselves.
 //
 // It is a no-op until start() (the http engine only), batches events, sends every
-// FLUSH_MS and when the tab hides, and never throws into the game.
+// FLUSH_MS and when the tab hides, and never throws into the game. Each batch names the
+// build of this bundle, so a tab still running an older one shows up in the data.
 
 export type ClientEventType =
   | "session_start"
@@ -33,8 +34,17 @@ const MAX_BATCH = 50;
 const MAX_QUEUE = 200;
 const MAX_ERRORS = 20;
 
+/** The build id the server allows: the deployed commit's short SHA, or "dev". */
+const BUILD_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** This bundle's build: VITE_BUILD at build time (CD sets the short git SHA), else "dev". */
+export function buildId(raw: unknown): string {
+  return typeof raw === "string" && BUILD_PATTERN.test(raw) ? raw : "dev";
+}
+
 export interface TelemetryOptions {
   url: string;
+  build?: string;
   fetcher?: typeof fetch;
   now?: () => number;
   visible?: () => boolean;
@@ -62,11 +72,13 @@ export class Telemetry {
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
   private readonly visible: () => boolean;
+  private readonly build: string;
 
   constructor(private readonly opts: TelemetryOptions) {
     this.fetcher = opts.fetcher ?? ((...a) => fetch(...a));
     this.now = opts.now ?? (() => Date.now());
     this.visible = opts.visible ?? (() => document.visibilityState !== "hidden");
+    this.build = buildId(opts.build ?? import.meta.env.VITE_BUILD);
     this.lastInput = this.now();
     this.lastTick = this.now();
   }
@@ -185,6 +197,7 @@ export class Telemetry {
       const body = JSON.stringify({
         save_id: this.saveId,
         session: this.session,
+        build: this.build,
         events: batch.map((e) => ({
           type: e.type,
           ms_ago: Math.max(0, Math.round(now - e.at)),

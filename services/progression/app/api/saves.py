@@ -15,7 +15,10 @@ one when app.domain.saves finds it could have followed from the stored one.
 
 Each new game, accepted save and rejected save also adds balancing events
 (app.domain.telemetry) to the event store, after the save itself is done. That is
-best-effort: if it fails, the response is the same.
+best-effort: if it fails, the response is the same. Every event records the server's
+build (APP_BUILD). The deploy smoke test sends `X-Devolution-Smoke: 1` on POST /saves:
+that only marks the game's game_started event `smoke: true`, so the telemetry summary can
+leave the game out; the save itself is made exactly as any other.
 """
 
 import json
@@ -38,6 +41,7 @@ router = APIRouter()
 log = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 1_000_000
+SMOKE_HEADER = "x-devolution-smoke"
 
 
 class Refused(Exception):
@@ -65,11 +69,13 @@ def _clock(request: Request) -> Callable[[], datetime]:
     return request.app.state.clock
 
 
-def _record(request: Request, save_id: str, events: list[dict]) -> None:
-    """Store telemetry events; never raises (a save must not fail because of them)."""
+def _record(request: Request, save_id: str, events: list[dict], **extra) -> None:
+    """Store telemetry events, stamped with the server's build (and `extra` fields);
+    never raises (a save must not fail because of them)."""
     if not events:
         return
     try:
+        events = telemetry.stamped(events, request.app.state.build, **extra)
         request.app.state.event_store.add(telemetry.game_key(save_id), _clock(request)(), events)
     except Exception as exc:
         # Only the error's type: its text may name the database server.
@@ -124,7 +130,8 @@ def create_save(request: Request) -> dict:
     content = request.app.state.content.get()
     save = new_save(str(uuid.uuid4()), secrets.randbits(32), content)
     stored = _store(request).create(save["id"], save, _clock(request)())
-    _record(request, stored.id, telemetry.game_started(content, save))
+    smoke = {"smoke": True} if request.headers.get(SMOKE_HEADER) == "1" else {}
+    _record(request, stored.id, telemetry.game_started(content, save), **smoke)
     return _view(stored)
 
 

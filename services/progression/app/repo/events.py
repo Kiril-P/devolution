@@ -21,9 +21,11 @@ INSERT = (
 
 
 # Newest-first is not needed: rows come in the order they were written, from `after` on.
+# The build is in the JSON `data`, not a column: a build filter reads `data` row by row.
 SELECT = (
     "SELECT TOP (%s) id, game, type, at, day, level, data FROM save_events "
     "WHERE id > %s AND at >= %s AND (%s IS NULL OR type = %s) AND (%s IS NULL OR game = %s) "
+    "AND (%s IS NULL OR JSON_VALUE(data, '$.build') = %s) "
     "ORDER BY id"
 )
 # `since` when none is given: before any event.
@@ -42,10 +44,11 @@ class EventStore(Protocol):
         after: int,
         limit: int,
         game: str | None = None,
+        build: str | None = None,
     ) -> list[dict]:
         """Up to `limit` stored events with an id above `after`, recorded at or after
-        `since`, of one type or all, of one game or all, oldest first. Each is an event
-        plus `id`, `game` and `at` (UTC)."""
+        `since`, of one type or all, of one game or all, of one build or all, oldest
+        first. Each is an event plus `id`, `game` and `at` (UTC)."""
         ...
 
 
@@ -55,7 +58,7 @@ class NoEvents:
     def add(self, game: str, at: datetime, events: list[dict]) -> None:
         pass
 
-    def read(self, kind, since, after, limit, game=None) -> list[dict]:
+    def read(self, kind, since, after, limit, game=None, build=None) -> list[dict]:
         return []
 
 
@@ -93,6 +96,7 @@ class SqlEventStore:
         after: int,
         limit: int,
         game: str | None = None,
+        build: str | None = None,
     ) -> list[dict]:
         start = since.astimezone(UTC).replace(tzinfo=None) if since else EPOCH
         try:
@@ -101,7 +105,7 @@ class SqlEventStore:
             raise db_unavailable() from exc
         try:
             cur = conn.cursor()
-            cur.execute(SELECT, (limit, after, start, kind, kind, game, game))
+            cur.execute(SELECT, (limit, after, start, kind, kind, game, game, build, build))
             rows = cur.fetchall()
         except pymssql.Error as exc:
             if is_transient(exc):

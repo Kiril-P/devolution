@@ -7,7 +7,9 @@
 #   PROGRESSION_URL=https://… CATALOG_URL=https://… infrastructure/smoke/smoke-test.sh
 #
 # It works against docker compose too (http://localhost:8001 and :8002). Each run leaves
-# one small save row behind; that is the price of testing the real write path.
+# one small save row behind; that is the price of testing the real write path. Every
+# request says `X-Devolution-Smoke: 1`: progression then marks the new game's telemetry
+# `smoke: true` so the playtest summary leaves it out. It changes nothing else.
 set -euo pipefail
 
 : "${PROGRESSION_URL:?Set PROGRESSION_URL}"
@@ -24,10 +26,11 @@ call() {
   for attempt in $(seq 1 "$ATTEMPTS"); do
     if [ -n "$body" ]; then
       status=$(curl --silent --show-error --max-time 15 --output "$BODY_FILE" --write-out '%{http_code}' \
-        -X "$method" -H 'Content-Type: application/json' --data "$body" "$url" || true)
+        -X "$method" -H 'Content-Type: application/json' -H 'X-Devolution-Smoke: 1' \
+        --data "$body" "$url" || true)
     else
       status=$(curl --silent --show-error --max-time 15 --output "$BODY_FILE" --write-out '%{http_code}' \
-        -X "$method" "$url" || true)
+        -X "$method" -H 'X-Devolution-Smoke: 1' "$url" || true)
     fi
     if [ "$status" = "$expected" ]; then
       cat "$BODY_FILE"

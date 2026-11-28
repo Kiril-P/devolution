@@ -30,6 +30,7 @@ def create_app(
     clock: Callable[[], datetime] | None = None,
     content: ContentSource | None = None,
     event_store: EventStore | None = None,
+    build: str | None = None,
 ) -> FastAPI:
     settings = load_settings()
     configure_logging(settings.log_level)
@@ -51,6 +52,8 @@ def create_app(
     if event_store is None:
         event_store = NoEvents() if save_store else SqlEventStore(settings)
     app.state.event_store = event_store
+    # Which build of the game every telemetry event came from (APP_BUILD, "dev" locally).
+    app.state.build = build or settings.build
     app.state.client_limiter = telemetry.Limiter(telemetry.CLIENT_EVENTS_PER_MINUTE)
     # The server's UTC clock measures the real time between two saves.
     app.state.clock = clock or utc_now_ms

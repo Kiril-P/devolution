@@ -9,6 +9,12 @@ const TICK_MS = 100;
 /** Longest real gap one tick may simulate: a backgrounded tab doesn't fast-forward. */
 const MAX_TICK_S = 1;
 const NOTICE_MS = 3500;
+/**
+ * Waits between tries to reach catalog after it didn't answer at start-up. Its container
+ * scales to zero and a cold start can outlast a request's timeout, so keep trying (the
+ * last wait repeats) instead of playing the whole session on cached definitions.
+ */
+export const CONTENT_RETRY_MS = [15_000, 30_000, 60_000];
 
 export type Status = "loading" | "ready" | "error";
 
@@ -84,6 +90,33 @@ export function useTycoon(api: TycoonApi): Tycoon {
       cancelled = true;
     };
   }, [api, attempt]);
+
+  // Catalog was asleep at start-up: try again in the background and swap the fresh
+  // definitions in once it answers (the same swap as after a rejected save, below).
+  useEffect(() => {
+    if (status !== "ready" || !contentOffline) return;
+    let stopped = false;
+    let timer: number | undefined;
+    const wait = (n: number) => {
+      const ms = CONTENT_RETRY_MS[Math.min(n, CONTENT_RETRY_MS.length - 1)];
+      timer = window.setTimeout(async () => {
+        const { content: c, offline } = await api.loadContent().catch(() => ({
+          content: null,
+          offline: true,
+        }));
+        if (stopped) return;
+        if (offline || !c) return wait(n + 1);
+        contentRef.current = c;
+        setContent(c);
+        setContentOffline(false);
+      }, ms);
+    };
+    wait(0);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [status, contentOffline, api]);
 
   // The clock: the calendar only moves while this tab is open and visible.
   useEffect(() => {

@@ -3,6 +3,7 @@ import {
   FEATURE_PAYBACK,
   appLoc,
   appStatus,
+  appsGoing,
   cannibalization,
   curveShare,
   earnedBetween,
@@ -481,6 +482,21 @@ describe("apps", () => {
     expect(earned).toBeLessThan(app.lifetime * 1.6);
     expect(appStatus(s.apps[0], s.day)).toBe("sunset");
     expect(s.cash).toBeGreaterThan(cash);
+  });
+
+  it("counts apps on the go: in development, then selling until sunset", () => {
+    let s = days(appMaker(), 0.5);
+    expect(appsGoing(s)).toBe(0);
+    s = T.startApp(C, s, spec({ model: "subscription" }), "Quill");
+    expect(appsGoing(s)).toBe(1);
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, id, true);
+    s = T.ship(C, s, id);
+    expect(s.projects).toHaveLength(0);
+    expect(appsGoing(s)).toBe(1);
+    s = days(s, s.apps[0].lifespan_days + 1);
+    expect(appsGoing(s)).toBe(0);
   });
 
   it("pays a launch lump for paid apps", () => {

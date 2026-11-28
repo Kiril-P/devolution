@@ -10,6 +10,7 @@ import {
   bell,
   biquad,
   brush,
+  chip,
   clap,
   espresso,
   gainNode,
@@ -92,6 +93,7 @@ type BusName =
   | "marimba"
   | "bell"
   | "glass"
+  | "chip"
   | "bass"
   | "drums"
   | "tink"
@@ -217,6 +219,9 @@ export class StagePlayer {
         return;
       case "glass":
         if (b.glass) glass(kit, b.glass.input, note);
+        return;
+      case "chip":
+        if (b.chip) chip(kit, b.chip.input, note);
         return;
       case "bass":
         if (b.bass) bass(kit, b.bass.input, note);
@@ -391,6 +396,24 @@ function buildRig(
         drums: bus({ hp: 120, wet: 0.35, gain: 0.6 }),
       };
       bed("pink", { lp: 1100, hp: 150, gain: 0.02 });
+      break;
+    }
+    case "boot": {
+      // Night shift: a dark breathing pad, the chip arpeggio drifting left and right, a
+      // muffled beat, rain on the window and a little crackle.
+      const chipBus = bus({ lp: 3000, hp: 150, wet: 0.45, pan: 0 });
+      lfo(0.09, 0.35, chipBus.pan);
+      const padBus = bus({ lp: 1100, wet: 0.5, gain: 0.9 });
+      lfo(0.05, 300, padBus.lp?.frequency);
+      rig.padShape = [1.4, 3, 8];
+      rig.buses = {
+        chip: chipBus,
+        pad: padBus,
+        bass: bus({ lp: 400, gain: 0.8 }),
+        drums: bus({ lp: 3500, hp: 50, wet: 0.15, gain: 0.55 }),
+      };
+      bed("rain", { lp: 3000, hp: 300, gain: 0.07, wet: 0.2 });
+      bed("crackle", { hp: 800, gain: 0.03 });
       break;
     }
     default: {

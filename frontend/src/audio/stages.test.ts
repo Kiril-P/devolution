@@ -1,27 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { BEAT_VOICES, Composer, STAGES, STEPS_PER_BAR } from "./stages";
-import type { BarPlan, StageId } from "./stages";
+import { BEAT_VOICES, BOOT_THEME, Composer, STAGES, STEPS_PER_BAR } from "./stages";
+import type { BarPlan, StageId, StageSpec } from "./stages";
 import { stepDuration } from "./timing";
 
 const ids: StageId[] = [1, 2, 3, 4, 5];
 
-function bars(id: StageId, n: number, seed = 1234): BarPlan[] {
-  const c = new Composer(STAGES[id], seed);
+function bars(id: StageId | StageSpec, n: number, seed = 1234): BarPlan[] {
+  const c = new Composer(typeof id === "object" ? id : STAGES[id], seed);
   return Array.from({ length: n }, () => c.next());
 }
 
 const signature = (b: BarPlan) =>
   `${b.degree}|` + b.events.map((e) => `${e.step}${e.voice}${e.midi}`).join(",");
 
-describe.each(ids)("stage %i composer", (id) => {
-  const spec = STAGES[id];
+// Every stage loop, and the boot screen's theme, follow the same rules.
+const specs = [...ids.map((id) => STAGES[id]), BOOT_THEME].map((s) => [s.name, s] as const);
+
+describe.each(specs)("%s composer", (_name, spec) => {
   const barSeconds = stepDuration(spec.bpm) * STEPS_PER_BAR;
   const barsPerMinute = Math.ceil(60 / barSeconds);
-  const plan = bars(id, 128);
+  const plan = bars(spec, 128);
 
   it("is deterministic for a seed and varies across seeds", () => {
-    expect(bars(id, 16).map(signature)).toEqual(bars(id, 16).map(signature));
-    expect(bars(id, 16, 99).map(signature)).not.toEqual(bars(id, 16).map(signature));
+    expect(bars(spec, 16).map(signature)).toEqual(bars(spec, 16).map(signature));
+    expect(bars(spec, 16, 99).map(signature)).not.toEqual(bars(spec, 16).map(signature));
   });
 
   it("emits well-formed events", () => {
@@ -78,5 +80,35 @@ describe("stage character", () => {
     const n = bars(3, 64).filter((b) => b.events.some((e) => e.voice === "espresso")).length;
     expect(n).toBeGreaterThanOrEqual(3);
     expect(n).toBeLessThanOrEqual(12);
+  });
+});
+
+describe("boot screen theme", () => {
+  const plan = bars(BOOT_THEME, 64);
+
+  it("is slow and dark", () => {
+    expect(BOOT_THEME.bpm).toBeLessThanOrEqual(72);
+    expect(BOOT_THEME.mode).toBe("aeolian");
+  });
+
+  it("holds a pad on every chord and arpeggiates on the chip in every bar", () => {
+    for (const b of plan) {
+      if (b.index % BOOT_THEME.barsPerChord === 0)
+        expect(b.events.some((e) => e.voice === "pad")).toBe(true);
+      const arp = b.events.filter((e) => e.voice === "chip");
+      expect(arp.length).toBeGreaterThanOrEqual(1);
+      // Above the pad, and only on notes of the chord playing.
+      for (const e of arp) expect(b.chord.map((n) => n % 12)).toContain(e.midi % 12);
+      expect(Math.min(...arp.map((e) => e.midi))).toBeGreaterThan(Math.min(...b.chord));
+    }
+  });
+
+  it("stays calm: a soft beat, never busier than eighth notes on the chip", () => {
+    for (const b of plan) {
+      const chipSteps = b.events.filter((e) => e.voice === "chip").map((e) => e.step);
+      expect(chipSteps.every((s) => s % 2 === 0)).toBe(true);
+      for (const e of b.events)
+        if (BEAT_VOICES.has(e.voice)) expect(e.vel).toBeLessThanOrEqual(0.9);
+    }
   });
 });

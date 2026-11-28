@@ -55,21 +55,24 @@
   height: calc(var(--px) * 8);
 }
 
-.btn:not(:disabled):hover {
+.btn:not(:disabled, [aria-disabled="true"]):hover {
   border-image-source: url("../assets/ui/button-hover.png");
 }
 
-.btn:not(:disabled):active {
+.btn:not(:disabled, [aria-disabled="true"]):active {
   border-image-source: url("../assets/ui/button-pressed.png");
   transform: translateY(calc(var(--px) * 2));
 }
 
-.btn:disabled {
+/* aria-disabled: blocked but still hoverable, so its tooltip can say why (Tooltip.tsx). */
+.btn:disabled,
+.btn[aria-disabled="true"] {
   border-image-source: url("../assets/ui/button-disabled.png");
   color: var(--night-5);
 }
 
-.btn:disabled .icon {
+.btn:disabled .icon,
+.btn[aria-disabled="true"] .icon {
   filter: saturate(0) brightness(0.6);
 }
 

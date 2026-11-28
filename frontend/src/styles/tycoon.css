@@ -572,7 +572,7 @@
   line-height: 1.2;
 }
 
-.choice:not(:disabled):hover {
+.choice:not(:disabled, [aria-disabled="true"]):hover {
   box-shadow: 0 0 0 var(--px) var(--amber-2);
 }
 
@@ -581,11 +581,13 @@
   box-shadow: 0 0 0 var(--px) var(--amber-3);
 }
 
-.choice:disabled {
+.choice:disabled,
+.choice[aria-disabled="true"] {
   color: var(--night-5);
 }
 
-.choice:disabled .muted {
+.choice:disabled .muted,
+.choice[aria-disabled="true"] .muted {
   color: var(--night-5);
 }
 
@@ -850,7 +852,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  animation: ticker-in 0.4s steps(4);
+  /* Shown for POPUP_MS (app/headlines.ts, 5 s), fading out over its last 0.6 s. */
+  animation:
+    ticker-in 0.4s steps(4),
+    ticker-out 0.6s steps(6) 4.4s forwards;
 }
 
 .game--side .ticker {
@@ -868,11 +873,6 @@
   color: var(--bad);
 }
 
-.ticker__date {
-  margin-right: calc(var(--px) * 4);
-  color: var(--beige-2);
-}
-
 /* The tray is full of buttons now; the office name lives in the Build tooltip. */
 .taskbar__where {
   display: none;
@@ -881,6 +881,12 @@
 @keyframes ticker-in {
   from {
     transform: translateY(calc(var(--px) * 6));
+    opacity: 0;
+  }
+}
+
+@keyframes ticker-out {
+  to {
     opacity: 0;
   }
 }
@@ -1029,11 +1035,6 @@
   line-height: 1.3;
 }
 
-/* Team: a blocked hire says why under the stats, not in a squeezed button. */
-.role__why {
-  color: var(--amber-3);
-}
-
 /* Settings: services can be long URLs. */
 .settings .services {
   width: 100%;
@@ -1041,12 +1042,6 @@
 
 .service {
   word-break: break-word;
-}
-
-/* Contracts: why "Take it" is greyed out. */
-.board__full {
-  margin: 0;
-  color: var(--amber-3);
 }
 
 /* Narrow desktops: the tray keeps the mute button before the clock. */
@@ -1075,10 +1070,6 @@
   gap: calc(var(--px) * 2) calc(var(--px) * 6);
 }
 
-.wiz__why {
-  flex-basis: 100%;
-}
-
 .wiz__nav {
   align-items: center;
 }
@@ -1097,7 +1088,8 @@
 
 /* The next window to open: greyed, with its level. */
 .taskbar__item--locked,
-.tabs__tab:disabled {
+.tabs__tab:disabled,
+.tabs__tab[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;
 }

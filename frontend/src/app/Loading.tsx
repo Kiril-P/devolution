@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { audio } from "../audio";
 import * as art from "../scene/assets";
 import { hash, useTicker } from "../scene/life";
 
@@ -43,6 +44,12 @@ export function bootLine(i: number): { text: string; ok: string } {
 
 export function BootScreen(props: { status: ReactNode; children?: ReactNode }) {
   const t = useTicker(STEP_MS);
+  // A calm theme while we wait (audio/stages.ts → BOOT_THEME). Once the game is ready, the
+  // stage's loop takes over after it has faded out.
+  useEffect(() => {
+    audio.setBoot(true);
+    return () => audio.setBoot(false);
+  }, []);
   const first = Math.max(0, t + 1 - SHOWN);
   const lines = Array.from({ length: t + 1 - first }, (_, n) => first + n);
   const bg = art.stageBackground(1);

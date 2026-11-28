@@ -6,7 +6,7 @@ import { useSoundtrack, useStageTransition, useViewport } from "./app/hooks";
 import { useMilestones } from "./app/milestones";
 import { BootScreen } from "./app/Loading";
 import { Coins, Confetti, Dialog, MovingDay } from "./app/overlays";
-import { spaceAction } from "./app/keys";
+import { hotkey, spaceAction } from "./app/keys";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
 import { AppWizard } from "./components/AppWizard";
@@ -20,15 +20,16 @@ import { nextStep } from "./app/steps";
 import { freshParts, lockedTabs } from "./app/unlocks";
 import { Levels } from "./components/Levels";
 import { useFlashes } from "./app/flashes";
+import { shortHeadline, useHeadlinePopup } from "./app/headlines";
 import { NewsLog, Settings, Stats } from "./components/Stats";
 import { Team } from "./components/Team";
-import { TooltipLayer } from "./components/Tooltip";
+import { TooltipLayer, hideTip } from "./components/Tooltip";
 import { UpgradesTab } from "./components/UpgradesTab";
 import { getConfig } from "./config";
 import { createGameApi } from "./game/engine";
 import { appsGoing } from "./game/apps";
 import type { AppSpec, UpgradeCategory } from "./game/model";
-import { dateLabel, nextOffice, officeBlock } from "./game/rules";
+import { nextOffice, officeBlock } from "./game/rules";
 import { formatMoney } from "./format";
 import { sceneCatalog, sceneKey, sceneState } from "./game/sceneState";
 import * as T from "./game/tycoon";
@@ -50,11 +51,14 @@ export default function App() {
   const [quiz, setQuiz] = useState<string | null>(null);
   const [levelsOpen, setLevelsOpen] = useState(false);
   const [confirmMove, setConfirmMove] = useState(false);
+  // Hide UI (H or the taskbar button): every window goes, the room, top bar and taskbar stay.
+  const [chill, setChill] = useState(false);
   const quizCount = useRef(0);
   const cashRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const viewport = useViewport();
   const compact = viewport.w <= COMPACT_MAX;
+  const hideUi = chill && !compact;
   const purchases = usePurchases();
 
   // The room only re-renders when something visible in it changes.
@@ -71,12 +75,12 @@ export default function App() {
 
   const stage = state?.stage ?? null;
   const rectsKey = state ? JSON.stringify(propRects(state)) : "";
-  const sideOpen = tab !== null && tab !== "projects";
+  const sideOpen = !hideUi && tab !== null && tab !== "projects";
   const camera = useMemo(() => {
     if (stage === null) return null;
     if (compact) return compactCamera(viewport.w);
-    return desktopCamera(viewport, stage, sideOpen, JSON.parse(rectsKey));
-  }, [stage, rectsKey, compact, viewport, sideOpen]);
+    return desktopCamera(viewport, stage, sideOpen, JSON.parse(rectsKey), !hideUi);
+  }, [stage, rectsKey, compact, viewport, sideOpen, hideUi]);
 
   const fx = useClickEffects(state, camera, cashRef);
   const flash = useFlashes(content, save);
@@ -92,12 +96,18 @@ export default function App() {
   const selectTab = useCallback((t: CompactTab | null) => {
     audio.play("tick");
     setTab(t);
+    setChill(false);
+  }, []);
+  const toggleChill = useCallback(() => {
+    audio.play("tick");
+    hideTip(); // a tooltip over a window that is about to go would stay behind
+    setChill((c) => !c);
   }, []);
 
-  // Space writes code and P pauses, wherever focus is, except while typing or in a
-  // dialog. Caught in the capture phase so Space never also "clicks" the last button
-  // you used (Chrome clicks a focused button on Space's keyup). During the bug quiz and
-  // while Borja talks, Space does nothing at all (see spaceAction).
+  // Space writes code, P pauses and H hides the windows, wherever focus is, except while
+  // typing or in a dialog (app/keys.ts). Caught in the capture phase so Space never also
+  // "clicks" the last button you used (Chrome clicks a focused button on Space's keyup).
+  // During the bug quiz and while Borja talks, Space does nothing at all (see spaceAction).
   useEffect(() => {
     const typing = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -111,11 +121,12 @@ export default function App() {
         if (what === "pass") return;
         e.preventDefault();
         if (what === "write" && !e.repeat) writeCode();
-      } else if (quiz || typing(e)) {
-        return;
-      } else if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) {
+      } else {
+        const key = hotkey(e, { typing: typing(e), quiz: Boolean(quiz) });
+        if (!key) return;
         e.preventDefault();
-        act((c, s) => T.setPaused(c, s, !s.paused));
+        if (key === "pause") act((c, s) => T.setPaused(c, s, !s.paused));
+        else toggleChill();
       }
     };
     const onUp = (e: KeyboardEvent) => {
@@ -127,20 +138,11 @@ export default function App() {
       window.removeEventListener("keydown", onDown, true);
       window.removeEventListener("keyup", onUp, true);
     };
-  }, [writeCode, quiz, talking, act]);
+  }, [writeCode, quiz, talking, act, toggleChill]);
 
-  // A sound for every headline.
-  const headline = save?.news[0];
-  const headlineKey = headline ? `${headline.day}:${headline.text}` : "";
-  const firstHeadline = useRef(headlineKey);
-  useEffect(() => {
-    if (!headline || headlineKey === firstHeadline.current) return;
-    firstHeadline.current = headlineKey;
-    audio.play(
-      headline.tone === "bad" ? "bounce" : headline.tone === "great" ? "milestone" : "tick",
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headlineKey]);
+  // Headlines about the player's own work pop up for a moment (app/headlines.ts); the
+  // rest only go to the News log.
+  const popup = useHeadlinePopup(save?.news);
 
   if (game.status !== "ready" || !content || !save || !derived || !state || !catalog || !camera)
     return <Connecting status={game.status} onRetry={game.retry} />;
@@ -319,6 +321,7 @@ export default function App() {
     save.strike ? "game--quiet" : "",
     transition ? "game--transition" : "",
     sideOpen ? "game--side" : "",
+    hideUi ? "game--chill" : "",
   ].join(" ");
 
   return (
@@ -391,7 +394,7 @@ export default function App() {
 
       {compact && writeKey}
 
-      {!compact && (
+      {!compact && !hideUi && (
         <Window
           title={`PROJECTS.EXE · ${save.projects.length}/${derived.slots}`}
           className="win--projects"
@@ -400,7 +403,7 @@ export default function App() {
         </Window>
       )}
 
-      {activeTab && (!compact ? activeTab !== "projects" : true) && (
+      {activeTab && !hideUi && (!compact ? activeTab !== "projects" : true) && (
         <Window
           title={tabInfo?.file ?? ""}
           className={compact ? "win--dock" : "win--side"}
@@ -415,8 +418,10 @@ export default function App() {
 
       {!compact && (
         <Taskbar
-          tab={tab === "projects" ? null : tab}
+          tab={tab === "projects" || hideUi ? null : tab}
           onTab={selectTab}
+          uiHidden={hideUi}
+          onHideUi={toggleChill}
           move={move}
           onMove={() => setConfirmMove(true)}
           stage={save.office}
@@ -429,15 +434,14 @@ export default function App() {
         </Taskbar>
       )}
 
-      {!compact && headline && (
+      {!compact && popup && (
         <button
           type="button"
-          key={headlineKey}
-          className={`ticker ticker--${headline.tone}`}
+          key={`news${popup.id}`}
+          className={`ticker ticker--${popup.item.tone}`}
           onClick={() => selectTab("news")}
         >
-          <span className="ticker__date">{dateLabel(content, headline.day)}</span>
-          {headline.text}
+          {shortHeadline(popup.item)}
         </button>
       )}
 

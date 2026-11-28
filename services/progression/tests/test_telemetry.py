@@ -16,6 +16,7 @@ from tests.fakes import (
     MemoryEventStore,
     MemorySaveStore,
     load_content,
+    past_the_opening,
 )
 
 C = load_content()
@@ -168,16 +169,16 @@ def test_real_engine_saves_give_well_formed_events_without_save_ids(pair):
 
 
 def client_with(events: MemoryEventStore):
-    clock = FakeClock()
+    clock, store = FakeClock(), MemorySaveStore()
     app = create_app(
         run_migrations_on_startup=False,
         db_ping=lambda: True,
-        save_store=MemorySaveStore(),
+        save_store=store,
         clock=clock,
         content=FakeContent(),
         event_store=events,
     )
-    return TestClient(app), clock
+    return TestClient(app), clock, store
 
 
 def played(save: dict, seconds: float, **changes) -> dict:
@@ -188,10 +189,10 @@ def played(save: dict, seconds: float, **changes) -> dict:
 
 def test_endpoints_record_new_games_accepted_and_rejected_saves():
     events = MemoryEventStore()
-    client, clock = client_with(events)
+    client, clock, store = client_with(events)
     body = client.post("/saves").json()
     clock.advance(10)
-    nxt = played(body["save"], 10, cash=1600, staff={"intern": 1})
+    nxt = played(past_the_opening(store, body["id"]), 10, cash=1600, staff={"intern": 1})
     assert client.put(f"/saves/{body['id']}", json={"revision": 1, "save": nxt}).status_code == 200
     clock.advance(10)
     cheat = played(nxt, 10, cash=1e9)
@@ -207,10 +208,10 @@ def test_endpoints_record_new_games_accepted_and_rejected_saves():
 
 def test_a_stale_save_records_nothing():
     events = MemoryEventStore()
-    client, clock = client_with(events)
+    client, clock, store = client_with(events)
     body = client.post("/saves").json()
     clock.advance(10)
-    nxt = played(body["save"], 10, staff={"intern": 1}, cash=1600)
+    nxt = played(past_the_opening(store, body["id"]), 10, staff={"intern": 1}, cash=1600)
     client.put(f"/saves/{body['id']}", json={"revision": 1, "save": nxt})
     stale = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": nxt})
     assert stale.status_code == 409
@@ -218,11 +219,11 @@ def test_a_stale_save_records_nothing():
 
 
 def test_a_broken_event_store_never_breaks_saving(caplog):
-    client, clock = client_with(MemoryEventStore(broken=True))
+    client, clock, store = client_with(MemoryEventStore(broken=True))
     body = client.post("/saves").json()
     assert body["revision"] == 1
     clock.advance(10)
-    nxt = played(body["save"], 10, staff={"intern": 1}, cash=1600)
+    nxt = played(past_the_opening(store, body["id"]), 10, staff={"intern": 1}, cash=1600)
     res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": nxt})
     assert res.json() == {"id": body["id"], "revision": 2}
     assert "telemetry events not stored (ConnectionError)" in caplog.text

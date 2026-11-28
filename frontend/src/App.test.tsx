@@ -43,17 +43,25 @@ async function boot() {
     });
 }
 
+/** Opens the contract board from the taskbar (only Projects is open at start). */
+function openContracts() {
+  fireEvent.click(screen.getByRole("button", { name: /^contracts/i }));
+  return screen.getByLabelText("CONTRACTS.EXE");
+}
+
 describe("App", () => {
-  it("boots into the Basement with the calendar and the contract board", async () => {
+  it("boots into the Basement with only Projects open, and the board a click away", async () => {
     await boot();
     expect(screen.getAllByText(/Jan 2000/).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("CONTRACTS.EXE")).toBeTruthy();
+    expect(screen.getByLabelText(/PROJECTS\.EXE/)).toBeTruthy();
+    expect(screen.queryByLabelText("CONTRACTS.EXE")).toBeNull();
+    openContracts();
     expect(screen.getByText("Landing page for a neighbourhood bakery")).toBeTruthy();
   });
 
   it("takes a contract, writes it, fixes the bug and gets paid", async () => {
     await boot();
-    const board = screen.getByLabelText("CONTRACTS.EXE");
+    const board = openContracts();
     await act(async () => {
       fireEvent.click(within(board).getAllByRole("button", { name: /take it/i })[0]);
     });
@@ -153,7 +161,7 @@ describe("App", () => {
 
   it("ignores Space during the bug quiz: no answer picked, no code written", async () => {
     await boot();
-    const board = screen.getByLabelText("CONTRACTS.EXE");
+    const board = openContracts();
     await act(async () => {
       fireEvent.click(within(board).getAllByRole("button", { name: /take it/i })[0]);
     });
@@ -191,6 +199,7 @@ describe("App", () => {
     await boot();
     const projects = () => screen.queryByLabelText(/PROJECTS\.EXE/);
     const board = () => screen.queryByLabelText("CONTRACTS.EXE");
+    openContracts();
     fireEvent.keyDown(window, { code: "KeyH" });
     expect(projects()).toBeNull();
     expect(board()).toBeNull();

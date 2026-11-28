@@ -45,7 +45,7 @@ export default function App() {
   const api = useMemo(() => createGameApi(getConfig()), []);
   const game = useTycoon(api);
   const { content, save, derived, act } = game;
-  const [tab, setTab] = useState<CompactTab | null>("jobs");
+  const [tab, setTab] = useState<CompactTab | null>(null);
   const [upgradeTab, setUpgradeTab] = useState<UpgradeCategory>("rnd");
   const [wizardSpec, setWizardSpec] = useState<{ spec: AppSpec; n: number } | null>(null);
   const [quiz, setQuiz] = useState<string | null>(null);

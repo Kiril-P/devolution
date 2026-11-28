@@ -35,18 +35,20 @@ export const PAN_MAX = 6;
  * that doesn't have to be. On a high-DPI screen that is usually a fractional scale.
  * The stage's content (founder + stations) is centred between the top bar and the
  * windows at the bottom; if it doesn't fit there, the floor is kept in view.
+ * `projectsOpen` false (Hide UI) frees the left edge too, so the room centres in the window.
  */
 export function desktopCamera(
   vp: { w: number; h: number },
   stage: number,
   sideOpen: boolean,
   props: ReturnType<typeof propRects>,
+  projectsOpen = true,
 ): Camera {
   const ui = vp.w >= 1800 && vp.h >= 1000 ? 3 : 2;
   const top = HUD_UI * ui;
   const bottom = TASKBAR_UI * ui;
   // Centre the room between the projects window and the tab window, when there's room.
-  const left = LEFT_UI * ui;
+  const left = (projectsOpen ? LEFT_UI : 0) * ui;
   const right = (sideOpen ? SIDE_UI : 0) * ui;
   const midX = vp.w - left - right > 360 ? (left + vp.w - right) / 2 : vp.w / 2;
   const freeH = vp.h - top - bottom;

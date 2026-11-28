@@ -186,4 +186,42 @@ describe("App", () => {
     expect(day()).toBe(d);
     expect(screen.getAllByText(/paused/i).length).toBeGreaterThan(0);
   });
+
+  it("hides every window with H or Hide UI, and the keycap still writes code", async () => {
+    await boot();
+    const projects = () => screen.queryByLabelText(/PROJECTS\.EXE/);
+    const board = () => screen.queryByLabelText("CONTRACTS.EXE");
+    fireEvent.keyDown(window, { code: "KeyH" });
+    expect(projects()).toBeNull();
+    expect(board()).toBeNull();
+    const saved = async () => {
+      await act(async () => {
+        vi.advanceTimersByTime(2500);
+      });
+      return save().stats.clicks as number;
+    };
+    // The Space keycap stays on the taskbar and still writes code.
+    const clicks = await saved();
+    for (let i = 0; i < 3; i++) fireEvent.click(writeCode());
+    expect(await saved()).toBe(clicks + 3);
+    // H again brings back what was open.
+    fireEvent.keyDown(window, { code: "KeyH" });
+    expect(projects()).toBeTruthy();
+    expect(board()).toBeTruthy();
+    // The taskbar button does the same, and opening any window restores them all.
+    fireEvent.click(screen.getByRole("button", { name: /^hide ui$/i }));
+    expect(projects()).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /^team$/i })[0]);
+    expect(screen.getByLabelText("TEAM.EXE")).toBeTruthy();
+    expect(projects()).toBeTruthy();
+  });
+
+  it("ignores H while typing", async () => {
+    await boot();
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { code: "KeyH" });
+    expect(screen.queryByLabelText(/PROJECTS\.EXE/)).toBeTruthy();
+    input.remove();
+  });
 });

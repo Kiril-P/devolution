@@ -32,6 +32,22 @@ describe("desktopCamera", () => {
     expect(open.offset.x).toBeLessThanOrEqual(closed.offset.x);
   });
 
+  it("centres the room in the whole window when every window is hidden", () => {
+    const wide = { w: 1920, h: 900 };
+    for (const stage of [1, 3, 5]) {
+      const box = contentBox(stage);
+      const mid = (c: ReturnType<typeof desktopCamera>) =>
+        c.offset.x + ((box.x0 + box.x1) / 2) * c.scale;
+      const chill = desktopCamera(wide, stage, false, [], false);
+      const withProjects = desktopCamera(wide, stage, false, []);
+      // Closer to the middle of the screen than with the projects window on the left.
+      expect(Math.abs(mid(chill) - wide.w / 2)).toBeLessThanOrEqual(
+        Math.abs(mid(withProjects) - wide.w / 2),
+      );
+      expect(chill.scale).toBe(withProjects.scale);
+    }
+  });
+
   it("keeps the founder's desk between the windows", () => {
     for (const vp of [laptop, { w: 1280, h: 720 }, { w: 1440, h: 900 }])
       for (const stage of [1, 2, 3, 4, 5]) {

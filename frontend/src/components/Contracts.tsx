@@ -1,8 +1,11 @@
 import type { Content, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { levelOf, rateAt } from "../game/rules";
-import { tip } from "./Tooltip";
+import { blockable, tip } from "./Tooltip";
 import { Empty, gameAndRealTime, gameTime, loc, money, realTime } from "./ui";
+
+export const SLOTS_FULL =
+  "Every project slot is busy. Finish a project, or move office for more slots.";
 
 /** The job board (design §5): fixed payout, a LOC target, bugs to clear. */
 export function Contracts(props: {
@@ -30,11 +33,6 @@ export function Contracts(props: {
       </p>
       {save.offers.length === 0 && (
         <Empty>No offers right now. New ones come in every week or so.</Empty>
-      )}
-      {d.freeSlots === 0 && (
-        <p className="board__full">
-          Every project slot is busy. Finish a project, or move office for more slots.
-        </p>
       )}
       <ul className="rows">
         {save.offers.map((o) => {
@@ -69,9 +67,7 @@ export function Contracts(props: {
               <button
                 type="button"
                 className="btn"
-                disabled={d.freeSlots === 0}
-                onClick={() => props.onAccept(o.id)}
-                title={d.freeSlots === 0 ? "No free project slot" : undefined}
+                {...blockable(d.freeSlots === 0 && SLOTS_FULL, () => props.onAccept(o.id))}
               >
                 Take it
               </button>

@@ -2,8 +2,8 @@ import type { Content, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { deskSplit, effects, hireBlock, hirePrice, roleLps } from "../game/rules";
 import * as art from "../scene/assets";
-import { tip } from "./Tooltip";
-import { Section, money } from "./ui";
+import { blockable, tip } from "./Tooltip";
+import { Section, costBlock, money } from "./ui";
 import { formatRate } from "../format";
 
 /** Hiring (design §3): roles counted by type, salaries monthly, a headcount cap per office. */
@@ -98,9 +98,6 @@ export function Team(props: {
                     </span>
                   )}
                 </span>
-                {block && !locked && block !== "Already hired." && (
-                  <span className="role__why">{block}</span>
-                )}
               </div>
               <div className="role__buttons">
                 {owned > 0 && (
@@ -117,9 +114,7 @@ export function Team(props: {
                 <button
                   type="button"
                   className="btn"
-                  disabled={Boolean(block) || save.cash < price}
-                  onClick={() => props.onHire(r.id)}
-                  title={block ?? undefined}
+                  {...blockable(block ?? costBlock(save.cash, price), () => props.onHire(r.id))}
                 >
                   {block === "Already hired." ? "Hired" : `Hire ${money(price)}`}
                 </button>

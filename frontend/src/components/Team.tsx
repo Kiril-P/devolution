@@ -13,6 +13,8 @@ export function Team(props: {
   derived: Derived;
   onHire(roleId: string): void;
   onFire(roleId: string): void;
+  /** Before the first hire: only the first role, so the choice is obvious. */
+  firstOnly?: boolean;
 }) {
   const { content: c, save, derived: d } = props;
   const e = effects(c, save);
@@ -27,7 +29,10 @@ export function Team(props: {
       !hireBlock(c, save, r) ||
       hireBlock(c, save, r)?.includes("full"),
   );
-  const next = roles.find((r) => !shown.includes(r) && r.id !== "mike");
+  const next = props.firstOnly
+    ? undefined
+    : roles.find((r) => !shown.includes(r) && r.id !== "mike");
+  if (props.firstOnly) shown.splice(1);
   // Staff in a role that was since deleted from catalog still take desks: show them so
   // they can be let go.
   const gone = Object.entries(save.staff).filter(

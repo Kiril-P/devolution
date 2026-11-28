@@ -276,8 +276,17 @@ export function autofixSeconds(c: Content, save: Save, e = effects(c, save)): nu
 
 // ---------------------------------------------------------------- gates
 
+/**
+ * Contracts the founder delivers alone before anyone will work for the studio: the
+ * opening minutes teach the game by hand (app/steps.ts). progression's saves.py mirrors it.
+ */
+export const HIRE_AFTER_CONTRACTS = 3;
+
 /** Why this role can't be hired now, or null. */
 export function hireBlock(c: Content, save: Save, role: Role): string | null {
+  const done = save.stats.contracts_done;
+  if (done < HIRE_AFTER_CONTRACTS)
+    return `Deliver ${HIRE_AFTER_CONTRACTS} contracts by hand first (${done}/${HIRE_AFTER_CONTRACTS}).`;
   const low = levelBlock(c, save, role.level);
   if (low) return low;
   if (role.requires) {

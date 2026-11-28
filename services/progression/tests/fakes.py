@@ -87,3 +87,13 @@ class MemoryEventStore:
 
     def types(self) -> list[str]:
         return [e["type"] for _, _, e in self.rows]
+
+
+def past_the_opening(store: MemorySaveStore, save_id: str) -> dict:
+    """A stored new game moved past the hand-coded opening (saves.py
+    `HIRE_AFTER_CONTRACTS`), so the next save may hire; returns the save as stored."""
+    from app.domain.saves import HIRE_AFTER_CONTRACTS
+
+    stored = store.saves[save_id]
+    stored.data["stats"]["contracts_done"] = HIRE_AFTER_CONTRACTS
+    return copy.deepcopy(stored.data)

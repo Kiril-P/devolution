@@ -1,6 +1,6 @@
 # Sprites
 
-All sprites are drawn in code (Python + Pillow, pixel by pixel) with the 36-colour Night Shift palette (`art/palette.py`).
+All sprites are drawn in code (Python + Pillow, pixel by pixel) with the 36-colour Night Shift palette (`art/palette.py`). One exception: Borja's coach portrait (`fx/borja.png`) starts from a generated sheet, like the stage backgrounds; see below.
 
 ```
 python3 art/sprites/build.py              # everything (also runs art/ui/build.py)
@@ -123,3 +123,23 @@ The station is unchanged. The sheet frame goes at station **(0, -8)**: both shar
 ## Portraits
 
 `portraits/*.png` (from `portraits.py`) are unchanged in this pass.
+
+## Borja's coach portrait: `fx/borja.png`, 4 frames of 48×48 (192×48)
+
+The professor's head-and-shoulders portrait for the tutorial box (`frontend/src/components/Coach.tsx`). Like the stages, it starts from an image-model sheet kept in the repo (`borja/source-a.png`, prompt in `borja/prompts.md`, attempt 2) and everything after is scripted:
+
+```
+python3 art/sprites/borja/snap.py      # writes frontend/src/assets/fx/borja.png (sheet A)
+python3 art/sprites/borja/snap.py b    # preview of sheet B (glasses, lanyard) only
+```
+
+The script keys out the magenta, finds the model's own pixel grid per axis (the sheets come back stretched sideways, so its pixels aren't square), takes each cell's most common palette colour, drops the model's outline along the cut-off bottom, and locks the body to frame 0 so only the face and the hand move. Previews go to `borja/previews/` (not committed).
+
+| Frame | Role |
+|---|---|
+| 0 | idle: mouth shut, smug half-smile |
+| 1 | talking: mouth open, brow up (alternates with 0 while a line types out) |
+| 2 | lecturing: finger raised |
+| 3 | pointing a red marker at the step he wants done |
+
+Sheet B (round glasses, chalk dust, a lanyard) was the more "teacher" variation, but its thin glasses turn into dark smudges at 48 px, so sheet A is the one in the game.

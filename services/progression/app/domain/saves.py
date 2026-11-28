@@ -1052,11 +1052,22 @@ def _requirement_met(t: Transition, requires: str) -> bool:
     return rid in t.next["upgrades"]
 
 
+# Nobody works for a studio that hasn't delivered this many contracts by hand
+# (rules.ts `HIRE_AFTER_CONTRACTS`): the opening minutes are coded by the founder alone.
+HIRE_AFTER_CONTRACTS = 3
+
+
+def _hiring_open(t: Transition) -> bool:
+    """Contracts only ever go up, so the later save says whether hiring opened in between."""
+    return t.next["stats"]["contracts_done"] >= HIRE_AFTER_CONTRACTS
+
+
 def _can_hire(t: Transition, role: dict) -> bool:
     """Whether the studio could hire one more of this role at some point in between."""
     owned = max(t.prev["staff"].get(role["id"], 0), t.next["staff"].get(role["id"], 0))
     return (
-        t.level >= role["level"]
+        _hiring_open(t)
+        and t.level >= role["level"]
         and (not role["requires"] or _requirement_met(t, role["requires"]))
         and (role["max"] is None or owned < role["max"])
     )
@@ -1073,6 +1084,8 @@ def check_staff(t: Transition) -> list[str]:
         if role is None:
             problems.append(f"staff: no role called {rid}")
             continue
+        if not _hiring_open(t):
+            problems.append(f"staff: hiring opens after {HIRE_AFTER_CONTRACTS} delivered contracts")
         if t.level < role["level"]:
             problems.append(f"staff: {rid} needs studio level {role['level']}")
         if role["requires"] and not _requirement_met(t, role["requires"]):

@@ -60,3 +60,27 @@ describe("stage fanfare and mute", () => {
     expect(sources(calls)).toBe(0);
   });
 });
+
+describe("boot screen theme and mute", () => {
+  it("tries to start before any gesture (a suspended context resumes on the first one)", () => {
+    const calls: string[] = [];
+    vi.stubGlobal("AudioContext", stub(calls));
+    vi.stubGlobal("AudioNode", class {});
+    const engine = new AudioEngine(createMuteStore(null));
+    engine.setBoot(true);
+    expect(engine.state().unlocked).toBe(true);
+    expect(sources(calls)).toBeGreaterThan(0);
+  });
+
+  it("stays silent while muted: no audio until a gesture, and none then", () => {
+    const calls: string[] = [];
+    vi.stubGlobal("AudioContext", stub(calls));
+    vi.stubGlobal("AudioNode", class {});
+    const store = createMuteStore(null);
+    store.set(true);
+    const engine = new AudioEngine(store);
+    engine.setBoot(true);
+    expect(engine.state().unlocked).toBe(false);
+    expect(calls).toEqual([]);
+  });
+});

@@ -185,7 +185,8 @@ def test_endpoints_on_sql(store):
     created = client.post("/saves").json()
     sid = created["id"]
     clock.advance(10)
-    nxt = {**created["save"], "day": 5, "cash": 1600, "staff": {"intern": 1}}
+    # Five days of play (hiring waits for three contracts delivered by hand).
+    nxt = {**created["save"], "day": 5}
     assert client.put(f"/saves/{sid}", json={"revision": 1, "save": nxt}).json() == {
         "id": sid,
         "revision": 2,

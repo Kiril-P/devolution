@@ -5,8 +5,13 @@ import { quote } from "../game/apps";
 import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
 import { DEFAULT_PRIORITY, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
-import { PrioritySwitch } from "./PrioritySwitch";
-import { Empty, Meter, gameAndRealTime, loc, locProgress, money, nameOf, realTime } from "./ui";
+import { PrioritySwitch, SplitBar } from "./PrioritySwitch";
+import { blockable, tip } from "./Tooltip";
+import { Meter, gameTime, loc, money, nameOf, realTime } from "./ui";
+import { formatNumber } from "../format";
+
+const locShort = (done: number, total: number) =>
+  `${formatNumber(Math.min(done, total))} / ${formatNumber(total)} LOC`;
 
 interface Props {
   content: Content;
@@ -22,33 +27,45 @@ interface Props {
   step?: Step | null;
 }
 
-/** Everything the studio is working on: contracts and apps in development. */
+/** Everything the studio is working on: one slim row per project, details on click. */
 export function Projects(props: Props) {
   const { content: c, save, derived: d } = props;
   const [confirm, setConfirm] = useState<{ id: string; el: HTMLElement | null } | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const shipping = confirm ? save.projects.find((p) => p.id === confirm.id) : undefined;
   // With one unfinished project its share is always 100%: priority only matters with two.
-  const unfinished = save.projects.filter((p) => !isComplete(p)).length;
+  const unfinished = save.projects.filter((p) => !isComplete(p));
+  const splitting = unfinished.length >= 2;
+  const lane = (id: string) => save.projects.findIndex((p) => p.id === id) % LANES;
 
   return (
     <div className="projects">
       {props.step && (
         <p className="nextstep" role="status">
-          <span className="nextstep__label">Next step</span>
           {props.step.text}
         </p>
       )}
-      {save.projects.length === 0 && (
-        <Empty>Nothing on. Take a contract for quick cash, or start an app of your own.</Empty>
+      {splitting && (
+        <SplitBar
+          parts={unfinished.map((p) => ({
+            id: p.id,
+            name: p.name,
+            share: shareOf(save, p),
+            lane: lane(p.id),
+          }))}
+        />
       )}
       {save.projects.map((p) => (
-        <ProjectCard
+        <ProjectRow
           key={p.id}
           {...props}
           c={c}
           p={p}
+          lane={lane(p.id)}
           lps={d.teamLps * shareOf(save, p)}
-          splitting={unfinished >= 2}
+          splitting={splitting}
+          open={openId === p.id}
+          onToggle={() => setOpenId(openId === p.id ? null : p.id)}
           onShip={(id, el) => {
             if (openBugs(save, p) > 0) setConfirm({ id, el });
             else props.onShip(id, el);
@@ -57,14 +74,17 @@ export function Projects(props: Props) {
       ))}
       {d.freeSlots > 0 && (
         <div className="projects__free">
-          <span className="muted">
-            {d.freeSlots} free slot{d.freeSlots > 1 ? "s" : ""}
+          <span
+            className="projects__slots"
+            {...tip("Free project slots", "Bigger offices and studio levels add more.")}
+          >
+            {d.freeSlots} free
           </span>
           <button type="button" className="btn" onClick={() => props.onOpen("jobs")}>
-            + Take a contract
+            + Contract
           </button>
           <button type="button" className="btn" onClick={() => props.onOpen("apps")}>
-            + Design an app
+            + App
           </button>
         </div>
       )}
@@ -84,13 +104,24 @@ export function Projects(props: Props) {
   );
 }
 
-function ProjectCard(
-  props: Props & { c: Content; save: Save; p: Project; lps: number; splitting: boolean },
+/** How many project colours there are (styles/tycoon.css .lane-N). */
+const LANES = 4;
+
+function ProjectRow(
+  props: Props & {
+    c: Content;
+    save: Save;
+    p: Project;
+    lps: number;
+    lane: number;
+    splitting: boolean;
+    open: boolean;
+    onToggle(): void;
+  },
 ) {
-  const { c, save, p } = props;
+  const { c, save, p, open: expanded } = props;
   const open = openBugs(save, p);
   const done = isComplete(p);
-  const share = shareOf(save, p);
   const level = p.priority ?? DEFAULT_PRIORITY;
   const locked = save.day < p.locked_until;
   const left = p.loc - p.done;
@@ -102,112 +133,119 @@ function ProjectCard(
     : p.app
       ? `${nameOf(c.genres, p.app.genre)} · ${nameOf(c.topics, p.app.topic)} · ${p.app.size}`
       : "";
+  const status = done
+    ? "done"
+    : level === 0
+      ? "paused"
+      : eta < Infinity
+        ? realTime(eta)
+        : "click to code";
+  const shipLabel = p.kind === "contract" ? "Deliver" : "Publish";
+
+  const fix = (
+    <button
+      type="button"
+      className="btn proj__fix"
+      aria-label={`Fix bug (${open} open)`}
+      {...blockable(
+        locked && "Still recovering from a wrong answer.",
+        () => props.onFight(p.id),
+        "Fix a bug",
+        "Answer a quick code question to squash one bug.",
+      )}
+    >
+      🐞 {open}
+    </button>
+  );
+  const ship = (
+    <button
+      type="button"
+      className={`btn proj__ship${open === 0 ? " btn--go" : ""}`}
+      onClick={(e) => props.onShip(p.id, e.currentTarget)}
+    >
+      {shipLabel}
+    </button>
+  );
+  // One action on the row: shipping when it's clean, else the bugs in the way.
+  const primary = done && open === 0 ? ship : open > 0 ? fix : null;
 
   return (
     <article
-      className={`proj${done ? " proj--done" : ""}${level === 0 && !done ? " proj--paused" : ""}`}
+      className={`proj lane-${props.lane}${expanded ? " proj--open" : ""}${done ? " proj--done" : ""}${level === 0 && !done ? " proj--paused" : ""}`}
       data-project={p.id}
     >
-      <header className="proj__head">
-        <span className={`chip chip--${p.kind}`}>{p.kind === "contract" ? "Contract" : "App"}</span>
-        <span className="proj__name" title={p.name}>
-          {p.name}
-        </span>
+      <div className="proj__row">
         <button
           type="button"
-          className="proj__drop"
-          aria-label={`Drop ${p.name}`}
-          onClick={() => {
-            if (window.confirm(`Drop "${p.name}"? The code written so far is lost.`))
-              props.onCancel(p.id);
-          }}
-          title="Drop project: the code written so far is lost."
+          className="proj__toggle"
+          aria-expanded={expanded}
+          onClick={props.onToggle}
         >
-          Drop ✕
+          <span className="proj__dot" aria-hidden="true" />
+          <span className="proj__name">{p.name}</span>
         </button>
-      </header>
-      <p className="proj__sub muted">{subtitle}</p>
-      <Meter value={p.done} max={p.loc} label={`${p.name} progress`} />
-      <p className="proj__line">
-        <span className="loc">{locProgress(p.done, p.loc)}</span>
-      </p>
-      {/* A paused project keeps its switch even alone, or it could never be resumed. */}
-      {!done && (props.splitting || level === 0) && (
-        <PrioritySwitch
-          name={p.name}
-          level={level}
-          share={share}
-          onChange={(l) => props.onPriority(p.id, l)}
-        />
-      )}
-      <p className="proj__line muted">
-        {done
-          ? "Code complete"
-          : level === 0
-            ? "Paused: gets no code"
-            : eta < Infinity
-              ? `≈ ${realTime(eta)} left`
-              : "No coders yet: click to write code"}
-      </p>
+        {primary}
+      </div>
+      <div className="proj__bar">
+        <Meter value={p.done} max={p.loc} label={`${p.name} progress`} />
+        <span className={`proj__eta${late ? " bad" : ""}`}>{late ? "late" : status}</span>
+      </div>
 
-      <div className="proj__bugs">
-        {open > 0 ? (
-          <>
+      {expanded && (
+        <div className="proj__more">
+          <p className="proj__sub muted">{subtitle}</p>
+          <p className="proj__line">
+            <span className="loc">{locShort(p.done, p.loc)}</span>
+          </p>
+          {contract && (
+            <p className="proj__line">
+              <span className="money">{money(contractPayout(c, save, p))}</span>
+              <span className={late ? "bad" : "muted"}>
+                {late
+                  ? "late: pays 70%"
+                  : `due in ${gameTime(c, contract.deadline_day - save.day)}`}
+              </span>
+            </p>
+          )}
+          {!done && (props.splitting || level === 0) && (
+            <div className="proj__line">
+              <span className="muted">Priority</span>
+              <PrioritySwitch
+                name={p.name}
+                level={level}
+                onChange={(l) => props.onPriority(p.id, l)}
+              />
+            </div>
+          )}
+          <p className="proj__line muted">
+            🐞 {p.fixed}/{p.bugs} fixed{p.fixed < p.bugs && !done ? " · more coming" : ""}
+          </p>
+          <div className="proj__actions">
+            {!done && save.bank >= 1 && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => props.onBank(p.id)}
+                {...tip("LOC bank", `Pour ${loc(Math.min(save.bank, left))} into this project.`)}
+              >
+                Use bank
+              </button>
+            )}
+            {done && open > 0 && ship}
             <button
               type="button"
-              className="btn proj__fix"
-              disabled={locked}
-              onClick={() => props.onFight(p.id)}
-              title={
-                locked
-                  ? "Still recovering from a wrong answer."
-                  : "Answer a quick code question to squash one bug."
-              }
+              className="proj__drop"
+              aria-label={`Drop ${p.name}`}
+              onClick={() => {
+                if (window.confirm(`Drop "${p.name}"? The code written so far is lost.`))
+                  props.onCancel(p.id);
+              }}
             >
-              🐞 Fix bug ({open})
+              Drop
             </button>
-            {locked && <span className="muted">wait…</span>}
-          </>
-        ) : (
-          <span className="muted">
-            🐞 {p.fixed}/{p.bugs} fixed{p.fixed < p.bugs ? " · more coming" : ""}
-          </span>
-        )}
-      </div>
-
-      {contract && (
-        <p className="proj__line">
-          <span className="money">{money(contractPayout(c, save, p))}</span>
-          <span className={late ? "bad" : "muted"}>
-            {late
-              ? "Late: pays 70%"
-              : `Due in ${gameAndRealTime(c, contract.deadline_day - save.day)}`}
-          </span>
-        </p>
+          </div>
+        </div>
       )}
-
-      <div className="proj__actions">
-        {!done && save.bank >= 1 && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => props.onBank(p.id)}
-            title={`Pour up to ${loc(Math.min(save.bank, left))} from the LOC bank into this project.`}
-          >
-            Use bank ({loc(Math.min(save.bank, left))})
-          </button>
-        )}
-        {done && (
-          <button
-            type="button"
-            className={`btn proj__ship${open === 0 ? " btn--go" : ""}`}
-            onClick={(e) => props.onShip(p.id, e.currentTarget)}
-          >
-            {p.kind === "contract" ? "Deliver" : "Publish"}
-            {open > 0 ? ` (${open} 🐞)` : ""}
-          </button>
-        )}
-      </div>
     </article>
   );
 }

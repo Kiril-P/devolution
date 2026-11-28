@@ -73,8 +73,12 @@ describe("App", () => {
     const quiz = await screen.findByRole("dialog");
     fireEvent.click(within(quiz).getAllByRole("button")[0]);
     fireEvent.click(within(quiz).getByRole("button", { name: /next|ok/i }));
-    // Deliver, fixed or not (with an open bug the confirm dialog asks first).
-    fireEvent.click(within(projects).getByRole("button", { name: /deliver/i }));
+    // Deliver, fixed or not. With the bug fixed it's the row's one action; with a bug left
+    // it waits in the row's details, and the confirm dialog asks first.
+    const deliver = () => within(projects).queryByRole("button", { name: /deliver/i });
+    if (!deliver())
+      fireEvent.click(within(projects).getByRole("button", { name: /neighbourhood bakery/i }));
+    fireEvent.click(deliver()!);
     const confirm = screen.queryByRole("dialog");
     if (confirm) fireEvent.click(within(confirm).getByRole("button", { name: /ship anyway/i }));
     await act(async () => {

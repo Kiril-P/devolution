@@ -574,7 +574,14 @@
   color: var(--amber-3);
 }
 
+.wiz__name-row {
+  display: flex;
+  gap: calc(var(--px) * 2);
+}
+
 .wiz__name input {
+  flex: 1;
+  min-width: 0;
   padding: calc(var(--px) * 3);
   border: 0;
   background: var(--night-0);

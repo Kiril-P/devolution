@@ -28,6 +28,7 @@ describe("level roadmap", () => {
     expect(unlocksAt(C, 5).join(" ")).not.toMatch(/\d{4}\)/);
     expect(unlocksAt(C, 16).join(" ")).toMatch(/Orbital/);
     expect(unlocksAt(C, 8).join(" ")).toMatch(/3% cheaper/);
+    expect(unlocksAt(C, 12).join(" ")).toMatch(/AI Autocomplete/);
   });
 
   it("every definition above level 1 shows up on exactly one level", () => {

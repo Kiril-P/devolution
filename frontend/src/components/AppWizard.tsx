@@ -17,6 +17,7 @@ import type { AppSpec, Content, Model, Save, Tier } from "../game/model";
 import type { Derived } from "../game/rules";
 import { eventMults } from "../game/market";
 import { isAvailable, levelOf, rateAt, yearAt, type UnlockKind } from "../game/rules";
+import { appName, nextNameRoll } from "../game/appNames";
 import { tip } from "./Tooltip";
 import { Mult, gameTime, loc, money, nameOf, realTime } from "./ui";
 
@@ -84,9 +85,11 @@ export function AppWizard(props: {
     const platforms = props.initial.platforms.filter(live);
     return { ...props.initial, platforms };
   });
-  const [name, setName] = useState(() =>
-    props.initial?.sequel_of ? sequelName(save, props.initial.sequel_of) : "",
+  // null = use the generated name, which follows genre and topic until the player types.
+  const [typed, setTyped] = useState<string | null>(() =>
+    props.initial?.sequel_of ? sequelName(save, props.initial.sequel_of) : null,
   );
+  const [nameRoll, setNameRoll] = useState(0);
   const year = yearAt(c, save.day);
   const level = levelOf(c, save.xp);
   const hot = trending(c, save);
@@ -109,6 +112,12 @@ export function AppWizard(props: {
   const toggle = (list: string[], id: string, max = Infinity) =>
     list.includes(id) ? list.filter((x) => x !== id) : list.length < max ? [...list, id] : list;
   const sequel = Boolean(spec.sequel_of);
+  const suggested = appName(spec.genre, spec.topic, save.seed + save.serial, nameRoll);
+  const name = typed?.trim() || suggested;
+  const reroll = () => {
+    setTyped(null);
+    setNameRoll((n) => nextNameRoll(spec.genre, spec.topic, save.seed + save.serial, n));
+  };
 
   const lockedNote = (k: UnlockKind, item: { id: string }) =>
     isAvailable(c, save, k, item.id) ? null : "unlock in R&D";
@@ -319,12 +328,17 @@ export function AppWizard(props: {
             </div>
             <label className="wiz__name">
               Name
-              <input
-                value={name}
-                maxLength={40}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Untitled App"
-              />
+              <span className="wiz__name-row">
+                <input
+                  value={typed ?? suggested}
+                  maxLength={40}
+                  onChange={(e) => setTyped(e.target.value)}
+                  placeholder={suggested}
+                />
+                <button type="button" className="btn" onClick={reroll} title="Roll another name">
+                  Reroll
+                </button>
+              </span>
             </label>
           </>
         )}
@@ -332,7 +346,7 @@ export function AppWizard(props: {
 
       <aside className="wiz__sum">
         <p>
-          <b>{name || "Untitled App"}</b>
+          <b>{name}</b>
           {sequel && <span className="chip">sequel</span>}
         </p>
         <p className="muted">
@@ -444,7 +458,8 @@ export function AppWizard(props: {
             onClick={() => {
               if (props.onStart(spec, name)) {
                 setStep(0);
-                setName("");
+                setTyped(null);
+                setNameRoll(0);
                 setSpec(emptySpec(c, save));
               }
             }}

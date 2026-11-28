@@ -27,6 +27,7 @@ import type {
   UpgradeCategory,
 } from "./model";
 import { hash, roll } from "./rng";
+import { appName } from "./appNames";
 import {
   autofixSeconds,
   boardSize,
@@ -554,7 +555,7 @@ export function startApp(c: Content, save: Save, spec: AppSpec, name: string): S
   s.projects.push({
     id,
     kind: "app",
-    name: name.trim().slice(0, 40) || "Untitled App",
+    name: name.trim().slice(0, 40) || appName(spec.genre, spec.topic, s.seed, s.serial),
     loc: appLoc(c, s, spec),
     done: 0,
     bugs: appBugs(c, s, spec, id),

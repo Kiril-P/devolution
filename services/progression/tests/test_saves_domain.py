@@ -203,7 +203,7 @@ def test_effects_and_output():
     )
     # click_team: each click also writes a share of the team's LOC/s.
     clicks = sv.effects(C, ["keyboard-shortcuts", "code-snippets"])
-    assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.05 * 1000)
+    assert math.isclose(sv.loc_per_click(C, clicks, 1000), 4 + 0.09 * 1000)
     assert sv.loc_per_click(C, clicks) == 4
     assert sv.effects(C, ["no-such-upgrade"]) == sv.Effects()
 
@@ -632,10 +632,10 @@ def test_loc_flood_is_rejected():
     most += (8 - 3) * 100
     assert check(team, later(team, 100, bank=most), 100) == []
     assert rejected(team, later(team, 100, bank=most + 10), 100, mentions="loc:")
-    # With keyboard-shortcuts (click_team 0.02) each of the 30 clicks/s also writes 2% of
+    # With keyboard-shortcuts (click_team 0.04) each of the 30 clicks/s also writes 4% of
     # the team's 9 LOC/s (in the Garage, so all three have desks).
     typist = start(staff={"intern": 3}, upgrades=["keyboard-shortcuts"], office=2)
-    most = 3 * 3 * 100 + 30 * (4 + 0.02 * 9) * 105
+    most = 3 * 3 * 100 + 30 * (4 + 0.04 * 9) * 105
     assert sv.loc_budget(sv.Transition(typist, later(typist, 100), 100, C)) == pytest.approx(most)
     assert check(typist, later(typist, 100, bank=most - 1), 100) == []
 

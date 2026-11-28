@@ -22,7 +22,8 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--night-0);
+  /* The room always covers this (app/camera.ts); the colour only shows while it loads. */
+  background: var(--night-2);
 }
 
 .vignette {

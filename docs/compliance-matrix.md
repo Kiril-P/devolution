@@ -1,6 +1,6 @@
 # Compliance Matrix
 
-Every requirement in the assignment, where we meet it, and how far along it is. **GA** = `Group_Assignment.pdf`, **AG** = `a2-azure-deployment-guide.pdf`.
+Every requirement in the assignment, where we meet it, and how far along it is. **GA** = the course’s Group Assignment brief. **AG** = the course’s Azure deployment guide.
 
 The Status column uses five levels: `pending` → `implemented` (code merged) → `local` (checked with compose) → `ci` (checked in CI) → `deployed` (checked on Azure). Only move an item up when the check has really been done.
 
@@ -47,9 +47,9 @@ The Status column uses five levels: `pending` → `implemented` (code merged) �
 | GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) |
 | GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | pending |
 | GA §7 | `docs/scrum/` DoD + one file per sprint | | G | pending |
-| GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Everyone adds rows to it in their own PRs | all | pending |
-| GA §7 | Commit tagged `submission` on `main` before deadline | hand-in day | G | pending |
-| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse before the Sprint Review (`TODO(team)`: date once the new hand-in date is confirmed) | all | pending |
+| GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Work is logged in the originating PR. Member explanations and missing prompts still need confirmation | all | pending |
+| GA §7 | Commit tagged `submission` on `main` before deadline | Hand-in on 1 December 2026 at 23:59 ([#20](https://github.com/Kiril-P/devolution/issues/20)) | G | pending |
+| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Track rehearsal and review evidence in [#68](https://github.com/Kiril-P/devolution/issues/68) | all | pending |
 | GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending |
 | AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | pending |
 | AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/http.ts` (8 s timeout, local backup), connecting screen with Retry in `App.tsx` (#13) | D | implemented |

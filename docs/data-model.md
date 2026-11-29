@@ -30,7 +30,7 @@ erDiagram
         datetime2 at "server time it was recorded"
         float day "in-game day"
         int level "studio level"
-        nvarcharmax data "studio state + event details as JSON (ISJSON = 1)"
+        nvarcharmax data "studio state + event details + build as JSON (ISJSON = 1)"
     }
 ```
 
@@ -82,6 +82,7 @@ erDiagram
 
 - `0004_save_events.sql` (#126) creates it. `app/domain/telemetry.py` makes the rows from each accepted (or rejected) save.
 - `0005_save_events_game.sql` adds the index for one game's events (`?game=`). The browser's own events (`POST /telemetry/client`: sessions, windows, tutorial steps, errors, save problems) go in the same table.
+- `data` also records which build of the game each event came from, without a migration: `build` (the server's short git SHA, `APP_BUILD`, or `dev`) on every event; `client_build` on a browser event whose bundle is a different build (a stale tab); `smoke: true` on the `game_started` of a game the deploy smoke test made. `?build=` filters with `JSON_VALUE(data, '$.build')`, so it reads `data` row by row (no index): fine at playtest size, and other filters (`game`, `since`) narrow it first. Rows from before this have no `build` and count as `unknown`.
 
 ## What a save holds
 

@@ -6,17 +6,35 @@ passed `validate_transition` are compared, so made-up progress never becomes dat
 
 An event is `{"type", "day", "level", "data"}`. `data` always has the studio's state at the
 time (`cash`, `xp`, `office`, `team`), plus the event's own details. No event holds a save
-id: the repo stores `game_key(save_id)` with them.
+id: the repo stores `game_key(save_id)` with them. Before an event is stored, `stamped()`
+adds the build of the game it came from (`build`, the short git SHA CD deployed).
 """
 
 import hashlib
 import math
+import re
 
 from app.domain.saves import level_of, month_index
 
 # Problem strings kept per rejected save, and the length each is cut to.
 MAX_PROBLEMS = 5
 MAX_PROBLEM_CHARS = 200
+
+
+# A build id: the deployed commit's short SHA, or "dev" locally.
+BUILD_PATTERN = r"^[A-Za-z0-9._-]{1,40}$"
+# Fields the server sets, never the browser's data.
+RESERVED = ("session", "build", "client_build", "smoke")
+UNKNOWN_BUILD = "unknown"
+
+
+def valid_build(value) -> bool:
+    return isinstance(value, str) and re.fullmatch(BUILD_PATTERN, value) is not None
+
+
+def stamped(events: list[dict], build: str, **extra) -> list[dict]:
+    """The events with the server's `build` (and any `extra` fields) in their data."""
+    return [{**e, "data": {**e["data"], **extra, "build": build}} for e in events]
 
 
 def game_key(save_id: str) -> str:
@@ -202,7 +220,8 @@ def client_events(c: dict, stored: dict, session: str, batch: list) -> list[tupl
         if isinstance(ago, bool) or not isinstance(ago, int) or ago < 0:
             raise ValueError("ms_ago must be a whole number >= 0")
         clean = {str(k)[:30]: _client_value(v) for k, v in data.items()}
-        clean.pop("session", None)  # set by the server, from the batch
+        for key in RESERVED:  # set by the server
+            clean.pop(key, None)
         out.append((min(ago, MAX_CLIENT_AGE_MS), event(c, stored, kind, **clean, session=session)))
     return out
 
@@ -358,6 +377,23 @@ def _projects(rows: list[dict]) -> dict:
     return dict(sorted(out.items()))
 
 
+def smoke_games(rows: list[dict]) -> set[str]:
+    """Games the deploy smoke test made (their game_started says `smoke`)."""
+    return {r["game"] for r in rows if r["type"] == "game_started" and r["data"].get("smoke")}
+
+
+def _builds(rows: list[dict]) -> dict:
+    """Games and events per build; rows from before builds were recorded are "unknown"."""
+    out: dict[str, dict] = {}
+    for row in rows:
+        build = row["data"].get("build")
+        key = build if isinstance(build, str) else UNKNOWN_BUILD
+        entry = out.setdefault(key, {"games": set(), "events": 0})
+        entry["games"].add(row["game"])
+        entry["events"] += 1
+    return {b: {"games": len(e["games"]), "events": e["events"]} for b, e in sorted(out.items())}
+
+
 def summarize(rows: list[dict]) -> dict:
     """The balancing numbers from stored events. Each row is an event plus `game` and `at`
     (the server time it was recorded)."""
@@ -371,6 +407,7 @@ def summarize(rows: list[dict]) -> dict:
     return {
         "games": games,
         "events": dict(sorted(types.items())),
+        "builds": _builds(rows),
         "levels": _reached(rows, "level_up", "to", starts),
         "offices": _reached(rows, "office_moved", "to", starts),
         "upgrades": _bought(rows, "upgrade_bought"),

@@ -277,3 +277,22 @@ def test_events_of_one_game_with_their_own_times(settings):
     ]
     assert {r["game"] for r in rows} == {mine}
     assert [r["game"] for r in store.read("session_start", None, 0, 1000, other)] == [other]
+
+
+def test_events_of_one_build(settings):
+    from app.repo.events import SqlEventStore
+
+    store, game = SqlEventStore(settings), uuid.uuid4().hex[:12]
+    build = uuid.uuid4().hex[:7]
+    store.add(
+        game,
+        T0,
+        [
+            {"type": "game_started", "day": 0, "level": 1, "data": {"build": build}},
+            {"type": "hired", "day": 1, "level": 1, "data": {"build": "other00"}},
+            {"type": "hired", "day": 2, "level": 1, "data": {}},
+        ],
+    )
+    rows = store.read(None, None, 0, 1000, game, build)
+    assert [(r["type"], r["data"]) for r in rows] == [("game_started", {"build": build})]
+    assert len(store.read(None, None, 0, 1000, game)) == 3

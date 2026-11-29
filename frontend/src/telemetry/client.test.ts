@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IDLE_AFTER_MS, Telemetry, setTelemetry, track } from "./client";
+import { IDLE_AFTER_MS, Telemetry, buildId, setTelemetry, track } from "./client";
 
 type Call = { url: string; init: RequestInit };
 
@@ -59,6 +59,33 @@ describe("Telemetry", () => {
     });
     expect(calls[0].init.keepalive).toBe(false);
     t.stop();
+  });
+
+  it("names this bundle's build in every batch, 'dev' without VITE_BUILD", () => {
+    const { t, body } = setup();
+    t.start("save-1");
+    t.flush();
+    expect(body(0).build).toBe("dev");
+    t.stop();
+
+    const calls: Call[] = [];
+    const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(null, { status: 202 });
+    }) as unknown as typeof fetch;
+    const built = new Telemetry({ url: "https://prog.example", fetcher, build: "1a2b3c4" });
+    built.start("save-2");
+    built.flush();
+    expect(JSON.parse(String(calls[0].init.body)).build).toBe("1a2b3c4");
+    built.stop();
+  });
+
+  it("only sends build ids the server accepts", () => {
+    expect(buildId("1a2b3c4")).toBe("1a2b3c4");
+    expect(buildId("v1.2_rc-3")).toBe("v1.2_rc-3");
+    for (const bad of [undefined, "", "a b", "x".repeat(41), "<b>", 7]) {
+      expect(buildId(bad)).toBe("dev");
+    }
   });
 
   it("splits time into active, idle and hidden", () => {

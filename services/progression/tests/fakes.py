@@ -79,7 +79,7 @@ class MemoryEventStore:
             e = copy.deepcopy(e)
             self.rows.append((game, e.pop("at", None) or at, e))
 
-    def read(self, kind, since, after, limit, game=None) -> list[dict]:
+    def read(self, kind, since, after, limit, game=None, build=None) -> list[dict]:
         out = [
             {"id": i, "game": g, "at": at, **copy.deepcopy(e)}
             for i, (g, at, e) in enumerate(self.rows, start=1)
@@ -87,6 +87,7 @@ class MemoryEventStore:
             and (since is None or at >= since)
             and kind in (None, e["type"])
             and game in (None, g)
+            and build in (None, e["data"].get("build"))
         ]
         return out[:limit]
 

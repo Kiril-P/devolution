@@ -107,8 +107,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The build id telemetry records with every event: the deployed commit's short SHA.
+      # Progression gets it as APP_BUILD, the UI bundle as VITE_BUILD.
+      - name: Set build id
+        run: echo "BUILD_ID=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
       - name: Update progression Container App
-        run: az containerapp update --name "$PROGRESSION_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-progression:${{ github.sha }}"
+        run: az containerapp update --name "$PROGRESSION_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-progression:${{ github.sha }}" --set-env-vars "APP_BUILD=$BUILD_ID"
 
       - name: Update catalog Container App
         run: az containerapp update --name "$CATALOG_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-catalog:${{ github.sha }}"
@@ -123,6 +128,7 @@ jobs:
         env:
           PROGRESSION_URL: ${{ env.PROGRESSION_URL }}
           CATALOG_URL: ${{ env.CATALOG_URL }}
+          VITE_BUILD: ${{ env.BUILD_ID }}
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}

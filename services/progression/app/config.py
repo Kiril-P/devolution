@@ -19,6 +19,8 @@ class Settings:
     db_auto_create: bool
     catalog_url: str = "http://catalog:8000"
     catalog_timeout_seconds: float = 2.0
+    # The deployed commit's short SHA (CD sets APP_BUILD); stamped on telemetry events.
+    build: str = "dev"
 
 
 def _split(value: str) -> list[str]:
@@ -37,4 +39,5 @@ def load_settings() -> Settings:
         db_auto_create=os.environ.get("DB_AUTO_CREATE", "false").lower() == "true",
         catalog_url=os.environ.get("CATALOG_URL", "http://catalog:8000").rstrip("/"),
         catalog_timeout_seconds=float(os.environ.get("CATALOG_TIMEOUT_SECONDS", "2")),
+        build=os.environ.get("APP_BUILD", "").strip() or "dev",
     )

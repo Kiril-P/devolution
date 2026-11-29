@@ -29,12 +29,14 @@ import type {
 import { hash, roll } from "./rng";
 import { appName } from "./appNames";
 import {
+  BUG_DUTY_LEVELS,
   autofixSeconds,
   boardSize,
   byId,
   dateLabel,
   dayOfYear,
   deskSplit,
+  dutyFixRate,
   effects,
   fail,
   headcount,
@@ -106,6 +108,7 @@ export function newGame(id: string, seed: number, c: Content): Save {
     achievements: [],
     paid_month: 0,
     strike: false,
+    bug_duty: 0,
     autofix: 0,
     serial: 1,
     tutorial_offered: false,
@@ -161,6 +164,52 @@ export function shareOf(save: Save, p: Project): number {
     .filter((x) => !isComplete(x))
     .reduce((sum, x) => sum + Math.max(0, weight(x)), 0);
   return total > 0 ? weight(p) / total : 0;
+}
+
+/**
+ * The share of the team on bug duty right now. None while no bug is open; everyone when
+ * bugs are open but no project can take code (it would only pile up in the LOC bank);
+ * otherwise the Team window's setting.
+ */
+export function dutyNow(save: Save): number {
+  if (!save.projects.some((p) => openBugs(save, p) > 0)) return 0;
+  if (!save.projects.some((p) => !isComplete(p) && weight(p) > 0)) return 1;
+  return save.bug_duty ?? 0;
+}
+
+/** Bugs per real second the team fixes: QA Automation's fixer plus the people on duty. */
+export function fixRate(
+  c: Content,
+  save: Save,
+  e = effects(c, save),
+  duty = dutyNow(save),
+): number {
+  const every = autofixSeconds(c, save, e);
+  return (every === null ? 0 : 1 / every) + dutyFixRate(c, save, e, duty);
+}
+
+/**
+ * The open-bug projects in the order the team fixes them: highest priority first, then
+ * the order they were started.
+ */
+export function fixOrder(save: Save): Project[] {
+  return save.projects
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => openBugs(save, p) > 0)
+    .sort((a, b) => weight(b.p) - weight(a.p) || a.i - b.i)
+    .map(({ p }) => p);
+}
+
+/** Real seconds until the team has fixed this project's last bug at today's rate, or null. */
+export function bugsEta(c: Content, save: Save, projectId: string): number | null {
+  const rate = fixRate(c, save);
+  if (!(rate > 0)) return null;
+  let bugs = 0;
+  for (const p of fixOrder(save)) {
+    bugs += openBugs(save, p);
+    if (p.id === projectId) return bugs / rate;
+  }
+  return null;
 }
 
 /** Fill unfinished projects with `loc` lines, split by priority. Returns what's left. */
@@ -293,27 +342,27 @@ function step(c: Content, s: Save, dt: number, end?: number): void {
   const seconds = dt * b.seconds_per_day;
   const e = effects(c, s);
 
-  // Production: the team's LOC goes to projects, the rest to the bank.
-  const loc = teamLps(c, s, e) * seconds;
+  // Production: the team's LOC, less the people on bug duty, goes to projects; the rest
+  // to the bank.
+  const duty = dutyNow(s);
+  const loc = teamLps(c, s, e) * (1 - duty) * seconds;
   s.stats.loc_written += loc;
   s.bank += pour(s, loc);
 
-  // Automatic bug fixing.
-  const every = autofixSeconds(c, s, e);
-  const withBugs = s.projects.filter((p) => openBugs(s, p) > 0);
-  if (every !== null && withBugs.length > 0) {
+  // Bug fixing by the team: QA Automation's fixer and the people on bug duty, highest
+  // priority first. The order and the open counts are taken once: a big team on duty fixes
+  // dozens of bugs a step, and openBugs hashes every bug of a project.
+  const rate = fixRate(c, s, e, duty);
+  const queue = rate > 0 ? fixOrder(s).map((p) => ({ p, open: openBugs(s, p) })) : [];
+  if (queue.length > 0) {
+    const every = 1 / rate;
     s.autofix += seconds;
-    while (s.autofix >= every) {
-      // The open-bug project with the highest priority (the first one on a tie).
-      const target = s.projects
-        .filter((p) => openBugs(s, p) > 0)
-        .reduce<
-          Project | undefined
-        >((best, p) => (!best || weight(p) > weight(best) ? p : best), undefined);
-      if (!target) break;
-      target.fixed++;
+    for (let i = 0; i < queue.length && s.autofix >= every; ) {
+      queue[i].p.fixed++;
+      queue[i].open--;
       s.stats.bugs_auto++;
       s.autofix -= every;
+      if (queue[i].open <= 0) i++;
     }
   } else s.autofix = 0;
 
@@ -576,6 +625,13 @@ export function cancelProject(_c: Content, save: Save, projectId: string): Save 
   return s;
 }
 
+/** Bug duty: the share of every role that fixes bugs instead of writing code while bugs are open. */
+export function setBugDuty(_c: Content, save: Save, share: number): Save {
+  if (!BUG_DUTY_LEVELS.some((x) => x === share))
+    fail("bad_bug_duty", "Bug duty must be Off, 25%, 50%, 75% or All.");
+  return { ...clone(save), bug_duty: share };
+}
+
 /** How much of the new code (your clicks and the team's) goes to this project. */
 export function setPriority(_c: Content, save: Save, projectId: string, level: number): Save {
   if (!Number.isInteger(level) || level < 0 || level >= PRIORITIES.length)
@@ -699,6 +755,8 @@ export function derive(c: Content, save: Save): Derived {
   const slots = projectSlots(c, save, e);
   const office = officeOf(c, save);
   const atDesks = Object.values(deskSplit(c, save, e)).reduce((a, b) => a + b, 0);
+  const lps = teamLps(c, save, e);
+  const duty = dutyNow(save);
   return {
     year: yearAt(c, save.day),
     date: dateLabel(c, save.day),
@@ -706,7 +764,11 @@ export function derive(c: Content, save: Save): Derived {
     xpInto: save.xp - xpFor(c, level),
     xpNext: next === null ? null : next - xpFor(c, level),
     locPerClick: locPerClick(c, save, e),
-    teamLps: teamLps(c, save, e),
+    teamLps: lps,
+    codeLps: lps * (1 - duty),
+    dutyNow: duty,
+    fixRate: fixRate(c, save, e, duty),
+    dutyRates: BUG_DUTY_LEVELS.map((x) => dutyFixRate(c, save, e, x)),
     salaries: salaries(c, save),
     headcount: headcount(save),
     desks: office.desks,

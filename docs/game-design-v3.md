@@ -118,6 +118,8 @@ Bug *i* of *n* spawns when progress crosses `i / (n + 1)`, with ±5% seeded jitt
 
 With only Junior Devs that is one bug every 45 s (the founder's 30 s is faster); QA Speed I–III make it shorter, and the AI Debugger upgrade (2023, ×0.4) cuts it by 60%. Auto-fix works on the open-bug project with the highest priority first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
 
+**Bug duty (Team window).** Off / 25% / 50% / 75% / All: while bugs are open, that share of every role fixes bugs instead of writing code; when none are open, everyone codes again. Each person on duty fixes one bug every `fix_seconds` of their role (remote staff at `remote_output`), so it grows with the team: `bugs/s = share × Σ people / fix_seconds × speed`, where speed is ×0.5 before QA Automation and `1 / (QA speed upgrades × AI Debugger)` after it, ×`strike_factor` on strike. When bugs are open but no project can take code (all written, or the rest paused), the whole team is on duty, instead of the LOC piling up in the bank. Bug duty and the auto-fixer add up and work in the same order (highest priority first); a finished project with bugs shows when the team will have fixed them.
+
 ### 4.4 Shipping with open bugs
 
 The player may deliver a contract or publish an app with open bugs. The confirm dialog says what it costs, in plain words, before the click:
@@ -179,13 +181,14 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 
 ### 6.2 Size
 
-| Size | Base LOC (2000) | Feature slots | Base bugs | Lifespan | ROI (now) |
-|---|---:|---:|---|---|---:|
-| Small | 2,500 | 2 | 2–4 | 3–6 months | 1.3 |
-| Medium | 15,000 | 5 | 5–10 | 12–24 months | 1.6 |
-| Large | 80,000 | 10 | 12–24 | 36–60 months | 1.9 |
+| Size | Base LOC (2000) | At least (studio output) | Feature slots | Base bugs | Lifespan | ROI (now) | XP |
+|---|---:|---:|---:|---|---|---:|---:|
+| Small | 2,500 | 60 s | 2 | 2–4 | 3–6 months | 1.3 | 1 |
+| Medium | 15,000 | 240 s | 5 | 5–10 | 12–24 months | 1.6 | 12 |
+| Large | 80,000 | 600 s | 10 | 12–24 | 36–60 months | 1.9 | 40 |
 
 - `base LOC × 1.08^(year − 2000)`: software gets bigger over time.
+- **Apps grow with the studio** (#150): the base is `max(base LOC for the year, studioCapacity × target_seconds)`, where `studioCapacity` is what contracts size themselves to (the team's LOC/s plus 1.5 clicks a second). Early on the fixed size wins; once the team writes more than that in a minute (small), 4 minutes (medium) or 10 minutes (large), the app grows with it, and so does its revenue. Bugs don't grow. The base is fixed on the project when it starts (`base_loc`) and kept on the published app.
 - Medium unlocks at level 2, Large at level 6.
 - **ROI target:** an average app (review 5) earns `ROI × LOC cost × rate(year)` over its whole life. A contract pays `1.0–1.5 × LOC × rate`, immediately. So apps beat contracts in the long run but make you wait; contracts stay the answer when payroll is due. This is the one balance lever that keeps the two paths honest.
 - Lifespan is rolled within the range and stretched up to +25% by a high review score.
@@ -332,7 +335,7 @@ Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when th
 
 ### 6.8 App experience and studio level
 
-Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
+Publishing gives XP: `50 × size (1/12/40) × review / 5` (was 1/3/8 until apps grew with the studio, #150). Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
 
 **The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 
@@ -620,3 +623,34 @@ What a paid app earns by a share of its lifespan, as a share of its old lifetime
 Launch week stays as big (0.35 × 0.7 = 0.245 of the old lifetime, was 0.25); after it, sales stop much sooner and the total is 30% lower. Paid stays the fastest money, and subscription passes it at about 60% of the lifespan.
 
 Bot (`SIM=1 SIM_MINUTES=150`), before → after: the active bot sells 7 of 276 apps as Paid (was 238 of 303) and 251 on ads; the casual bot 4 of 118 (was 69 of 127). The bot ranks models by lifetime alone, so it now never needs Paid's early cash; a player who needs money this month still does. Offices, active: Tech Campus 31.4 → 35.5 min, Orbital HQ 59.3 → 70.3 min; casual: Orbital HQ 101.9 → 112.1 min. `paid_lifetime` is a balance value in the catalog editor, so it can be tuned on the live game without a deploy.
+
+## Bug duty after the playtest (2026-11-28)
+
+Playtest: "Have the option to set employees to only fix bugs, often I was waiting to release apps but had 40+ bugs to fix." The auto-fixer fixed one bug at a time for the whole studio (every 20 s at level 4, 3 s at best), however big the team: 150 people cleared a 50-bug app no faster than 3. In the balance bot a finished project was waiting on its bugs 57% of the time (active) and 33% (casual).
+
+Changes (`rules.ts` `dutyFixRate`, `tycoon.ts` `dutyNow`, `fixRate`, `setBugDuty`, the Team window, `saves.py`): Bug duty as in §4.3, a new save field `bug_duty` (0 in older saves; progression accepts only the five levels). Contracts and the app wizard still size work to the whole team. No catalog migration: half speed before QA Automation is `DUTY_BEFORE_QA` in `rules.ts`.
+
+What 25% duty fixes, from bot saves: about 0.2 bugs/s in 2003 (Coworking Space, 29 staff; the auto-fixer alone does 0.05), 2.6 bugs/s in 2005 (Tech Campus, 79 staff).
+
+Bot (`SIM=1 SIM_MINUTES=150`, half the team on duty while a finished project has bugs), before → after: waiting on bugs 57% → 28% of play (active), 33% → 10% (casual); offices about the same (Orbital HQ 70.3 → 72.2 min active, 112.1 → 111.9 min casual). With bugs no longer holding them back, the active bot ships 2,336 apps instead of 276 and its app income in 2012 is 8× higher: apps are still the same size whatever the team (#150), so late in the game one is written in seconds. Making apps grow with the studio (#150) is the fix for that.
+
+## Apps grow with the studio (2026-11-28 playtest, #150)
+
+Playtest: "I got stuck before moving to the Orbital HQ, bug fixing took a long time. I developed apps way too fast but they didn't earn a lot." A contract's code is the studio's output × 45 / 150 / 420 s, but an app's was a fixed size for its year (a large app 80,000 × 1.08^years). Revenue follows the code, so the bigger the team, the less an app was worth next to a contract: in 2005 a large contract was 20.4M LOC and a large app 0.3M. `appsVsContracts.test.ts` compared pay per LOC, which hid it; per launch, at the bot's 2005, 2010 and 2020 teams, a plain app earned under 20% of a same-size contract.
+
+Changes (`apps.ts` `appBase`, `rules.ts` `studioCapacity`, `tycoon.ts`, `saves.py`, catalog migration `0012_apps_grow_with_studio.sql`): `target_seconds` 60 / 240 / 600 per app size, the base fixed on the project and the app (`base_loc`; older projects and apps keep the fixed size), the validator bounding a base by the studio's best output between two saves. A plain app is now worth 0.82–1.21× a same-size contract per launch at those teams (new test), and features that pay back their code add more.
+
+Apps now take real time, so a studio ships far fewer of them (the active bot 13 by 2012, was 276), and XP per app had been tuned for apps that took seconds: the bot only reached level 10 by 2012 and never the Orbital HQ (level 16). App XP is now **1 / 12 / 40** (was 1 / 3 / 8); small apps and contracts are unchanged, so the opening plays the same.
+
+Bot (`SIM=1 SIM_MINUTES=150`), on top of bug duty (#149), before → after:
+
+| | Active | Casual |
+|---|---|---|
+| Apps' share of income from 2004 | 16% → 50% | 51% → 62% |
+| Tech Campus | 38.5 → 40.1 min | 68.8 → 66.8 min |
+| Orbital HQ | 72.2 → 75.6 min | 111.9 → 116.4 min |
+| Level 20 | 2006 → not by mid-2012 (19) | 2009 → not by mid-2012 (18) |
+| Waiting on bugs | 28% → 0% | 10% → 0% |
+
+The Orbital HQ price ($300M) stays: both bots reach it about when they did. With apps no longer finished in seconds, the active bot's 150-minute run takes 5 s again instead of almost 10 minutes (it had 2,000+ live apps). Levels come more slowly than before, which is the direction of #151 (pacing).
+

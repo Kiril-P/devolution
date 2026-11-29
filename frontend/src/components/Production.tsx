@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatCents, formatMoney, formatNumber, formatRate } from "../format";
 import type { Content, Save } from "../game/model";
 import { clickRate, production, type ClickSample } from "../game/production";
+import { perMinute } from "./ui";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const times = (x: number) => `×${formatRate(Math.round(x * 100) / 100)}`;
@@ -133,6 +134,14 @@ export function Production({ content: c, save }: { content: Content; save: Save 
             p.bugs.autofixSeconds === null
               ? "needs QA Automation"
               : `one every ${formatRate(Math.round(p.bugs.autofixSeconds * 10) / 10)} s`
+          }
+        />
+        <Row
+          k="Bug duty"
+          v={
+            p.bugs.duty > 0
+              ? `${Math.round(p.bugs.duty * 100)}% of the team · ${perMinute(p.bugs.dutyPerSecond)} bugs/min while bugs are open`
+              : "off"
           }
         />
         <Row k="Fixed by hand / by the team" v={`${p.bugs.byHand} / ${p.bugs.auto}`} />

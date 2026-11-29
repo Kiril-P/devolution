@@ -316,6 +316,7 @@ export default function App() {
               }
             }}
             onFire={(id) => act((c, s) => T.fire(c, s, id))}
+            onBugDuty={(share) => act((c, s) => T.setBugDuty(c, s, share))}
           />
         );
       case "upgrades":

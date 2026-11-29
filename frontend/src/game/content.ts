@@ -103,6 +103,7 @@ export const BALANCE: Balance = {
       roi: 1.3,
       level: 2,
       xp: 1,
+      target_seconds: 60,
     },
     medium: {
       loc: 15000,
@@ -112,7 +113,9 @@ export const BALANCE: Balance = {
       lifespan_months: [12, 24],
       roi: 1.6,
       level: 4,
-      xp: 3,
+      // XP follows the time an app takes now that it grows with the studio (#150).
+      xp: 12,
+      target_seconds: 240,
     },
     large: {
       loc: 80000,
@@ -122,7 +125,8 @@ export const BALANCE: Balance = {
       lifespan_months: [36, 60],
       roi: 1.9,
       level: 6,
-      xp: 8,
+      xp: 40,
+      target_seconds: 600,
     },
   },
 };

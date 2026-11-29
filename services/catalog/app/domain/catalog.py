@@ -471,6 +471,8 @@ BALANCE = obj({
         "roi": positive(),
         "level": integer(1),
         "xp": num(0),
+        # Seconds of the studio's output an app's base takes at least (0: a fixed size).
+        "target_seconds": num(0, 3600),
     }),
 })  # fmt: skip
 

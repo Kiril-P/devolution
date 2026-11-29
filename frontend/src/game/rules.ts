@@ -238,6 +238,13 @@ export function teamLps(
   }, 0);
 }
 
+/**
+ * LOC/s the whole studio writes: the team (strike included, bug duty not) plus
+ * `assumed_clicks` clicks a second. Contracts and apps size themselves to it.
+ */
+export const studioCapacity = (c: Content, save: Save, e = effects(c, save)) =>
+  teamLps(c, save, e) + c.balance.assumed_clicks * locPerClick(c, save, e);
+
 export const salaries = (c: Content, save: Save) =>
   c.roles.reduce((sum, r) => sum + (save.staff[r.id] ?? 0) * r.salary, 0);
 
@@ -261,6 +268,38 @@ export function teamBugRate(c: Content, save: Save): number {
     weighted += n * r.lps * r.bug_rate;
   }
   return loc > 0 ? weighted / loc : 1;
+}
+
+/** Bug duty levels (Team window): the share of every role that fixes bugs instead of coding. */
+export const BUG_DUTY_LEVELS = [0, 0.25, 0.5, 0.75, 1] as const;
+
+/** People on bug duty fix at this share of their speed until QA Automation is bought. */
+export const DUTY_BEFORE_QA = 0.5;
+
+/**
+ * Bugs per real second that `share` of the team fixes (playtest 2026-11-28: "set employees
+ * to only fix bugs"). Each person fixes one bug every `fix_seconds` (remote staff at
+ * `remote_output`), so it grows with headcount; QA speed upgrades make it faster, before QA
+ * Automation it runs at DUTY_BEFORE_QA, and on strike at `strike_factor`.
+ */
+export function dutyFixRate(
+  c: Content,
+  save: Save,
+  e = effects(c, save),
+  share = save.bug_duty ?? 0,
+): number {
+  if (!(share > 0)) return 0;
+  const atDesk = deskSplit(c, save, e);
+  let perSecond = 0;
+  for (const r of c.roles) {
+    const n = save.staff[r.id] ?? 0;
+    if (n <= 0 || r.fix_seconds == null || !(r.fix_seconds > 0)) continue;
+    const people = (atDesk[r.id] ?? 0) + (n - (atDesk[r.id] ?? 0)) * c.balance.remote_output;
+    perSecond += people / r.fix_seconds;
+  }
+  const speed = e.autofix ? 1 / e.autofixMult : DUTY_BEFORE_QA;
+  const strike = save.strike ? c.balance.strike_factor : 1;
+  return perSecond * share * speed * strike;
 }
 
 /** Real seconds per automatic bug fix, or null before QA Automation. The founder fixes one every 30 s. */
@@ -359,7 +398,16 @@ export interface Derived {
   xpInto: number;
   xpNext: number | null;
   locPerClick: number;
+  /** The whole team's LOC/s: what contracts and the app wizard size themselves to. */
   teamLps: number;
+  /** LOC/s the team writes right now: teamLps less the people on bug duty. */
+  codeLps: number;
+  /** Share of the team on bug duty right now (dutyNow in tycoon.ts). */
+  dutyNow: number;
+  /** Bugs per real second the team fixes right now: QA Automation plus bug duty. */
+  fixRate: number;
+  /** Bugs per real second each bug duty level would fix while bugs are open. */
+  dutyRates: number[];
   salaries: number;
   headcount: number;
   /** Desks in this office, and how many people sit at one. */

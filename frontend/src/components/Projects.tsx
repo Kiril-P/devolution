@@ -4,7 +4,14 @@ import type { Step } from "../app/steps";
 import { quote } from "../game/apps";
 import type { Content, Project, Save } from "../game/model";
 import type { Derived } from "../game/rules";
-import { DEFAULT_PRIORITY, contractPayout, isComplete, openBugs, shareOf } from "../game/tycoon";
+import {
+  DEFAULT_PRIORITY,
+  bugsEta,
+  contractPayout,
+  isComplete,
+  openBugs,
+  shareOf,
+} from "../game/tycoon";
 import { PrioritySwitch, SplitBar } from "./PrioritySwitch";
 import { blockable, tip } from "./Tooltip";
 import { Meter, gameTime, loc, money, nameOf, realTime } from "./ui";
@@ -64,7 +71,7 @@ export function Projects(props: Props) {
           c={c}
           p={p}
           lane={lane(p.id)}
-          lps={d.teamLps * shareOf(save, p)}
+          lps={d.codeLps * shareOf(save, p)}
           splitting={splitting}
           open={openId === p.id}
           onToggle={() => setOpenId(openId === p.id ? null : p.id)}
@@ -137,8 +144,14 @@ function ProjectRow(
     : p.app
       ? `${nameOf(c.genres, p.app.genre)} · ${nameOf(c.topics, p.app.topic)} · ${p.app.size}`
       : "";
+  // Done but buggy: when the team will have fixed it (Bug duty, QA Automation), if it can.
+  const fixIn = done && open > 0 ? bugsEta(c, save, p.id) : null;
   const status = done
-    ? "done"
+    ? open > 0
+      ? fixIn === null
+        ? "fix bugs"
+        : `bugs ${realTime(fixIn)}`
+      : "done"
     : level === 0
       ? "paused"
       : eta < Infinity
@@ -274,8 +287,8 @@ function ShipDialog(props: {
     ];
   } else {
     const spec = p.app!;
-    const buggy = quote(c, save, spec, open);
-    const clean = quote(c, save, spec, 0);
+    const buggy = quote(c, save, spec, open, save.day, p.base_loc);
+    const clean = quote(c, save, spec, 0, save.day, p.base_loc);
     const sales = Math.round((1 - buggy.appeal / clean.appeal) * 100);
     const life = Math.round((1 - buggy.lifespanDays[0] / clean.lifespanDays[0]) * 100);
     body = [

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   FEATURE_PAYBACK,
+  appBase,
   appLoc,
   appStatus,
   appsGoing,
+  baseLoc,
   cannibalization,
   curveShare,
   earnedBetween,
@@ -14,7 +16,10 @@ import {
 import { DEFAULT_CONTENT as C } from "./content";
 import { activeEvents, competition, curveAt, isSaturated, pointsAt, trending } from "./market";
 import type { AppSpec, Project, Save } from "./model";
+import { normalizeSave } from "./api";
 import {
+  BUG_DUTY_LEVELS,
+  DUTY_BEFORE_QA,
   RuleError,
   autofixSeconds,
   dateLabel,
@@ -25,7 +30,10 @@ import {
   isAvailable,
   levelOf,
   dayOfYear,
+  dutyFixRate,
   rateAt,
+  studioCapacity,
+  teamLps,
   xpFor,
   yearAt,
   HIRE_AFTER_CONTRACTS,
@@ -243,6 +251,181 @@ describe("bugs", () => {
     const open = T.openBugs(s, s.projects[0]);
     s = T.advance(C, s, 15);
     expect(T.openBugs(s, s.projects[0])).toBe(open - 1);
+  });
+});
+
+// Playtest 2026-11-28: "I developed apps way too fast but they didn't earn a lot" (#150).
+describe("apps grow with the studio", () => {
+  const big = (): Save => ({
+    ...atLevel(7),
+    cash: 1e9,
+    office: 4,
+    staff: { "scrum-team": 26, "senior-dev": 13 },
+  });
+
+  it("keeps the fixed size while the studio is small", () => {
+    const s = appMaker();
+    expect(appBase(C, s, "small")).toBe(baseLoc(C, "small", s.day));
+  });
+
+  it("takes target_seconds of the whole studio's output once that's more", () => {
+    const s = big();
+    for (const size of ["small", "medium", "large"] as const) {
+      const want = studioCapacity(C, s) * C.balance.apps[size].target_seconds!;
+      expect(want).toBeGreaterThan(baseLoc(C, size, s.day));
+      expect(appBase(C, s, size)).toBeCloseTo(want);
+    }
+    // Content from before catalog migration 0012 has no target_seconds: the fixed size.
+    const old = {
+      ...C,
+      balance: {
+        ...C.balance,
+        apps: { ...C.balance.apps, small: { ...C.balance.apps.small, target_seconds: undefined } },
+      },
+    };
+    expect(appBase(old, s, "small")).toBe(baseLoc(C, "small", s.day));
+  });
+
+  it("fixes the base when the app starts and earns on it when it ships", () => {
+    let s = T.startApp(C, big(), spec(), "Grown");
+    const p = s.projects[0];
+    expect(p.base_loc).toBeCloseTo(appBase(C, big(), "small"));
+    expect(p.loc).toBe(appLoc(C, s, p.app!, p.start_day, p.base_loc));
+    // Hiring more after the start doesn't change it.
+    s = { ...s, staff: { ...s.staff, "scrum-team": 60 } };
+    expect(appBase(C, s, "small")).toBeGreaterThan(p.base_loc!);
+    s = finish(s, p.id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, p.id, true);
+    s = T.ship(C, s, p.id);
+    const app = s.apps[0];
+    expect(app.base_loc).toBe(p.base_loc);
+    expect(app.lifetime).toBeCloseTo(quote(C, s, app.spec, 0, s.day, p.base_loc).lifetime);
+    // A grown studio's app earns far more than the fixed size would have.
+    expect(app.lifetime).toBeGreaterThan(
+      10 * quote(C, s, app.spec, 0, s.day, baseLoc(C, "small", s.day)).lifetime,
+    );
+  });
+
+  it("ships a project from before base_loc on the fixed size for its launch year", () => {
+    let s = T.startApp(C, big(), spec(), "Old");
+    s.projects[0] = { ...s.projects[0], base_loc: undefined };
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, id, true);
+    s = T.ship(C, s, id);
+    expect(s.apps[0].base_loc).toBe(baseLoc(C, "small", s.day));
+  });
+
+  it("sizes contracts and apps to the same studio", () => {
+    const s = big();
+    const o = T.makeOffer(C, s, 7);
+    const tier = C.balance.contracts[o.tier];
+    expect(o.loc).toBeGreaterThanOrEqual(studioCapacity(C, s) * tier.target_seconds * 0.8 - 10);
+    expect(o.loc).toBeLessThanOrEqual(studioCapacity(C, s) * tier.target_seconds * 1.2 + 10);
+  });
+});
+
+// Playtest 2026-11-28: "Have the option to set employees to only fix bugs, often I was
+// waiting to release apps but had 40+ bugs to fix."
+describe("bug duty", () => {
+  /** Four seniors (payroll covered), a buggy project half written, a clean one in progress. */
+  const studio = (over: Partial<Save> = {}): Save => ({
+    ...atLevel(4),
+    cash: 1e9,
+    staff: { "senior-dev": 4 },
+    projects: [{ ...proj("buggy", 1000, 2, 10), done: 500 }, proj("clean", 1e9, 2)],
+    ...over,
+  });
+  const written = (a: Save, b: Save) => b.stats.loc_written - a.stats.loc_written;
+
+  it("is off in a new game and in saves from before it", () => {
+    expect(fresh().bug_duty).toBe(0);
+    const old = JSON.parse(JSON.stringify(fresh()));
+    delete old.bug_duty;
+    expect(normalizeSave(old, C)!.bug_duty).toBe(0);
+  });
+
+  it("takes Off, 25%, 50%, 75% or All, and nothing else", () => {
+    for (const x of BUG_DUTY_LEVELS) expect(T.setBugDuty(C, fresh(), x).bug_duty).toBe(x);
+    for (const x of [0.3, -0.25, 2, NaN]) expect(() => T.setBugDuty(C, fresh(), x)).toThrow();
+  });
+
+  it("moves that share of every role from code to bugs while bugs are open", () => {
+    const s = studio();
+    expect(T.openBugs(s, s.projects[0])).toBeGreaterThan(0);
+    const full = teamLps(C, s);
+    const off = T.advance(C, s, 10);
+    const half = T.advance(C, { ...s, bug_duty: 0.5 }, 10);
+    expect(written(s, off)).toBeCloseTo(full * 10, 6);
+    expect(written(s, half)).toBeCloseTo(full * 10 * 0.5, 6);
+    // Without QA Automation nobody fixes bugs unless they're on duty.
+    expect(T.advance(C, s, 100).stats.bugs_auto).toBe(0);
+    expect(T.advance(C, { ...s, bug_duty: 0.5 }, 100).stats.bugs_auto).toBeGreaterThan(0);
+  });
+
+  it("fixes faster with more people: each fixes one bug every fix_seconds", () => {
+    const s = studio({ bug_duty: 1 });
+    const senior = C.roles.find((r) => r.id === "senior-dev")!;
+    const people = (n: number) => {
+      const t = { ...s, staff: { "senior-dev": n } };
+      const atDesk = deskSplit(C, t)["senior-dev"];
+      return atDesk + (n - atDesk) * C.balance.remote_output;
+    };
+    // Before QA Automation at half speed.
+    expect(dutyFixRate(C, s)).toBeCloseTo((people(4) / senior.fix_seconds!) * DUTY_BEFORE_QA);
+    const more = { ...s, staff: { "senior-dev": 8 } };
+    expect(dutyFixRate(C, more)).toBeGreaterThan(dutyFixRate(C, s));
+    // QA Automation brings it to full speed, and its speed upgrades make it faster.
+    const qa = { ...s, upgrades: ["qa-automation"] };
+    expect(dutyFixRate(C, qa)).toBeCloseTo(people(4) / senior.fix_seconds!);
+    const fast = { ...s, upgrades: ["qa-automation", "ai-debugger"] };
+    expect(dutyFixRate(C, fast)).toBeCloseTo(dutyFixRate(C, qa) / 0.4);
+    expect(dutyFixRate(C, { ...s, bug_duty: 0.25 })).toBeCloseTo(dutyFixRate(C, s) / 4);
+    expect(dutyFixRate(C, { ...s, strike: true })).toBeCloseTo(
+      dutyFixRate(C, s) * C.balance.strike_factor,
+    );
+  });
+
+  it("sends everyone back to code when no bug is open", () => {
+    const s = studio({ bug_duty: 1, projects: [proj("clean", 1e9, 2)] });
+    expect(T.dutyNow(s)).toBe(0);
+    expect(written(s, T.advance(C, s, 10))).toBeCloseTo(teamLps(C, s) * 10, 6);
+  });
+
+  it("puts the whole team on bugs when there's no code left to write", () => {
+    const done = { ...proj("done", 1000, 2, 10), done: 1000 };
+    const s = studio({ projects: [done] });
+    expect(T.dutyNow(s)).toBe(1);
+    const later = T.advance(C, s, 60);
+    expect(later.bank).toBe(s.bank); // nothing piles up in the LOC bank
+    expect(later.projects[0].fixed).toBe(Math.floor(60 * dutyFixRate(C, s, undefined, 1)));
+    // A paused project can't take code either.
+    const paused = studio({ projects: [done, proj("paused", 1e9, 0)] });
+    expect(T.dutyNow(paused)).toBe(1);
+  });
+
+  it("fixes the highest priority first and says when each project will be clean", () => {
+    const low = { ...proj("low", 100, 1, 4), done: 100 };
+    const high = { ...proj("high", 100, 3, 6), done: 100 };
+    const s = studio({ projects: [low, high], bug_duty: 1 });
+    expect(T.fixOrder(s).map((p) => p.id)).toEqual(["high", "low"]);
+    const rate = T.fixRate(C, s);
+    expect(T.bugsEta(C, s, "high")).toBeCloseTo(6 / rate);
+    expect(T.bugsEta(C, s, "low")).toBeCloseTo(10 / rate);
+    const later = T.advance(C, s, 6 / rate + 0.01);
+    expect(T.openBugs(later, later.projects[1])).toBe(0);
+    expect(T.openBugs(later, later.projects[0])).toBe(4);
+    expect(T.bugsEta(C, fresh(), "nope")).toBeNull();
+  });
+
+  it("shows the coding rate and the fixing rate in the view", () => {
+    const s = studio({ bug_duty: 0.25 });
+    const d = T.derive(C, s);
+    expect(d.dutyNow).toBe(0.25);
+    expect(d.codeLps).toBeCloseTo(d.teamLps * 0.75);
+    expect(d.fixRate).toBeCloseTo(dutyFixRate(C, s));
+    expect(d.dutyRates).toHaveLength(BUG_DUTY_LEVELS.length);
+    expect(d.dutyRates[4]).toBeCloseTo(dutyFixRate(C, s, undefined, 1));
   });
 });
 

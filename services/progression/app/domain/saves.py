@@ -82,6 +82,7 @@ def new_save(save_id: str, seed: int, c: dict) -> dict:
         "achievements": [],
         "paid_month": 0,
         "strike": False,
+        "bug_duty": 0,
         "autofix": 0,
         "serial": 1,
         "tutorial_offered": False,
@@ -240,15 +241,20 @@ def _find(items: list, item_id: str) -> dict | None:
     return next((x for x in items if x["id"] == item_id), None)
 
 
-def app_loc(c: dict, spec: dict, day: float, platform_cap: float = math.inf) -> int:
-    """An app's total LOC (apps.ts `appLoc`): its base, plus every platform but the
-    priciest (each at most `platform_cap`), plus every feature."""
+def app_loc(
+    c: dict, spec: dict, day: float, platform_cap: float = math.inf, base: float | None = None
+) -> int:
+    """An app's total LOC (apps.ts `appLoc`): its base (`base`, or the fixed size for the
+    year), plus every platform but the priciest (each at most `platform_cap`), plus every
+    feature."""
     extras = []
     for pid in spec["platforms"]:
         p = _find(c["platforms"], pid)
         extras.append(min(platform_cap, p["loc"] if p else 0.35))
     platforms = sum(extras) - max(extras) if len(extras) > 1 else 0.0
-    return js_round(base_loc(c, spec["size"], day) * (1 + platforms + feature_loc(c, spec)))
+    if base is None:
+        base = base_loc(c, spec["size"], day)
+    return js_round(base * (1 + platforms + feature_loc(c, spec)))
 
 
 # What a line of feature code earns against a line of the base app (apps.ts `FEATURE_PAYBACK`).
@@ -415,15 +421,22 @@ def review_of(c: dict, appeal: float, open_bugs: float) -> float:
 
 
 def lifetime_upper(
-    c: dict, spec: dict, day: float, e: Effects, killer_app: bool, open_bugs: float = 0
+    c: dict,
+    spec: dict,
+    day: float,
+    e: Effects,
+    killer_app: bool,
+    open_bugs: float = 0,
+    base: float | None = None,
 ) -> float:
-    """The most lifetime revenue an app of this spec published on this day can have."""
+    """The most lifetime revenue an app of this spec published on this day can have, on its
+    base size `base` (or the fixed size for the year, for apps from before base_loc)."""
     year = year_at(c, day)
     reach = sum(platform_reach(c, p, year, spec["genre"]) for p in spec["platforms"])
     roi = c["balance"]["apps"][spec["size"]]["roi"]
     appeal = appeal_upper(c, spec, day, killer_app, open_bugs)
     return (
-        base_loc(c, spec["size"], day)
+        (base_loc(c, spec["size"], day) if base is None else base)
         * code_value(c, spec)
         * rate_at(c, day)
         * roi
@@ -630,6 +643,9 @@ def _project_shape(p, where: str) -> list[str]:
     problems = _field_problems(p, PROJECT_FIELDS, where)
     if problems:
         return problems
+    # Optional so saves from before apps grew with the studio still pass (apps.ts appBase).
+    if "base_loc" in p and (not _is(p["base_loc"], NUM) or p["base_loc"] <= 0):
+        problems.append(f"{where}.base_loc must be a number > 0")
     # Optional so saves from before the priority slider still pass (tycoon.ts PRIORITIES).
     if "priority" in p and (not _is(p["priority"], INT) or not 0 <= p["priority"] <= MAX_PRIORITY):
         problems.append(f"{where}.priority must be a whole number from 0 to {MAX_PRIORITY}")
@@ -674,6 +690,8 @@ def shape_problems(save) -> list[str]:
         where = f"save.apps[{i}]"
         app_problems = _field_problems(app, APP_FIELDS, where)
         problems += app_problems or _spec_shape(app["spec"], f"{where}.spec")
+        if "base_loc" in app and (not _is(app["base_loc"], NUM) or app["base_loc"] <= 0):
+            problems.append(f"{where}.base_loc must be a number > 0")
     if problems:
         return problems
     for key in ("offers", "projects", "apps"):
@@ -681,6 +699,10 @@ def shape_problems(save) -> list[str]:
     for key in ("day", "xp", "serial"):
         if save[key] < 0:
             problems.append(f"save.{key} must be >= 0")
+    # Optional so saves from before bug duty still pass (rules.ts BUG_DUTY_LEVELS).
+    duty = save.get("bug_duty", 0)
+    if not _is(duty, NUM) or duty not in BUG_DUTY_LEVELS:
+        problems.append("save.bug_duty must be one of 0, 0.25, 0.5, 0.75, 1")
     # The engine's float sums leave the bank a hair below zero now and then.
     if save["bank"] < -ABS:
         problems.append("save.bank must be >= 0")
@@ -696,6 +718,9 @@ MAX_STAFF = 100_000
 MAX_OFFICE = 1_000
 # Project priority levels: 0 Pause, 1 Low, 2 Normal, 3 High.
 MAX_PRIORITY = 3
+# Bug duty: the share of the team that fixes bugs instead of coding (rules.ts BUG_DUTY_LEVELS).
+# What duty fixes needs no time bound here: bug_fixes_upper counts the bugs the projects carry.
+BUG_DUTY_LEVELS = (0, 0.25, 0.5, 0.75, 1)
 
 
 def _serial(item_id: str, letter: str) -> int | None:
@@ -1238,16 +1263,50 @@ def _unknown_picks(t: Transition, spec: dict, where: str) -> list[str]:
     ]
 
 
-def app_loc_range(t: Transition, spec: dict, day: float) -> tuple[int, int]:
+def app_loc_range(
+    t: Transition, spec: dict, day: float, base: float | None = None
+) -> tuple[int, int]:
     """An app's LOC if it was started on `day` between the saves: the platform cap comes
     from the upgrades owned then, somewhere between `prev`'s and `next`'s."""
     return (
-        app_loc(t.c, spec, day, t.effects.platform_loc),
-        app_loc(t.c, spec, day, t.prev_effects.platform_loc),
+        app_loc(t.c, spec, day, t.effects.platform_loc, base),
+        app_loc(t.c, spec, day, t.prev_effects.platform_loc, base),
     )
 
 
-PROJECT_FIXED = ("kind", "loc", "bugs", "contract", "app", "start_day")
+def capacity_upper(t: Transition) -> float:
+    """The most LOC/s the whole studio could write at any moment between the saves
+    (rules.ts `studioCapacity`): the bigger team with no strike, one more of every role it
+    could hire and let go again in between, and `assumed_clicks` clicks a second."""
+    office = office_of(t.c, max(t.prev["office"], t.next["office"]))
+    desks = office["desks"] if office is not None else math.inf
+    e = t.effects
+    lps = team_lps_upper(t.c, t.prev["staff"], t.next["staff"], e, desks)
+    lps += sum(
+        r["lps"] * e.role_mult.get(r["id"], 1) * e.team_mult
+        for r in t.c["roles"]
+        if _can_hire(t, r)
+    )
+    return lps + t.c["balance"]["assumed_clicks"] * loc_per_click(t.c, e, lps)
+
+
+def app_base_range(t: Transition, size: str, first_day: float, last_day: float) -> tuple:
+    """The base size of an app started between `first_day` and `last_day` (apps.ts
+    `appBase`): at least the fixed size for its year, at most `target_seconds` of the
+    studio's best output if that's more."""
+    target = t.c["balance"]["apps"][size].get("target_seconds", 0)
+    lo = base_loc(t.c, size, first_day)
+    return lo, max(base_loc(t.c, size, last_day), capacity_upper(t) * target)
+
+
+def _base_problems(t: Transition, size: str, base, first: float, last: float, where: str):
+    lo, hi = app_base_range(t, size, first, last)
+    if not lo * (1 - REL) - ABS <= base <= hi * (1 + REL) + ABS:
+        return [f"{where} has a base of {base:.0f} LOC; this studio's is {lo:.0f} to {hi:.0f}"]
+    return []
+
+
+PROJECT_FIXED = ("kind", "loc", "bugs", "contract", "app", "start_day", "base_loc")
 
 
 def _new_project_problems(t: Transition, p: dict) -> list[str]:
@@ -1268,7 +1327,11 @@ def _new_project_problems(t: Transition, p: dict) -> list[str]:
             problems.append(f"{where} must have the offer's loc")
     else:
         problems += spec_problems(t, p["app"], where)
-        lo, hi = app_loc_range(t, p["app"], p["start_day"])
+        base = p.get("base_loc")
+        if base is not None:
+            day = p["start_day"]
+            problems += _base_problems(t, p["app"]["size"], base, day, day, where)
+        lo, hi = app_loc_range(t, p["app"], p["start_day"], base)
         if not lo - 1 <= p["loc"] <= hi + 1:
             problems.append(f"{where} has {p['loc']:.0f} LOC, but that app needs {lo}")
     return problems
@@ -1295,7 +1358,16 @@ def check_projects(t: Transition) -> list[str]:
     return problems
 
 
-APP_FIXED = ("name", "spec", "launch_day", "lifespan_days", "lifetime", "appeal", "review")
+APP_FIXED = (
+    "name",
+    "spec",
+    "launch_day",
+    "lifespan_days",
+    "lifetime",
+    "appeal",
+    "review",
+    "base_loc",
+)
 
 
 def _new_app_quality(t: Transition, app: dict, where: str) -> list[str]:
@@ -1313,10 +1385,33 @@ def _new_app_quality(t: Transition, app: dict, where: str) -> list[str]:
     if app["review"] > review + 1e-9:
         problems.append(f"{where} has review {app['review']}, at most {review}")
     e = t.effects
-    most = lifetime_upper(t.c, spec, app["launch_day"], e, killer, bugs) * PAYOUT_SLACK + ABS
+    base = app.get("base_loc")
+    most = lifetime_upper(t.c, spec, app["launch_day"], e, killer, bugs, base) * PAYOUT_SLACK + ABS
     if app["lifetime"] < 0 or app["lifetime"] > most:
         problems.append(f"{where} has lifetime revenue {app['lifetime']:.0f}, at most {most:.0f}")
     return problems
+
+
+def _new_app_base_problems(t: Transition, app: dict, where: str) -> list[str]:
+    """A new app earns on its project's base size: the one its project showed, the fixed
+    size for the launch year when the project had none, or one this studio could have
+    given a project started and shipped between the saves."""
+    base, origin = app.get("base_loc"), t.app_origins[app["id"]]
+    if base is None:
+        return []
+    size = app["spec"]["size"]
+    if origin is not None and origin.get("base_loc") is not None:
+        if abs(base - origin["base_loc"]) > ABS:
+            return [
+                f"{where} has a base of {base:.0f} LOC; its project had {origin['base_loc']:.0f}"
+            ]
+        return []
+    if origin is not None:
+        lo = base_loc(t.c, size, app["launch_day"])
+        if abs(base - lo) > lo * REL + ABS:
+            return [f"{where} has a base of {base:.0f} LOC; an older project ships on {lo:.0f}"]
+        return []
+    return _base_problems(t, size, base, t.prev["day"], app["launch_day"], where)
 
 
 def _new_app_problems(t: Transition, app: dict) -> list[str]:
@@ -1332,6 +1427,7 @@ def _new_app_problems(t: Transition, app: dict) -> list[str]:
         problems += spec_problems(t, spec, where)
     # Otherwise its project's spec was checked when it started; a pick catalog deleted
     # since just counts for nothing (no reach, no fit), as in the engine.
+    problems += _new_app_base_problems(t, app, where)
     if problems:
         return problems
     problems += _new_app_quality(t, app, where)
@@ -1357,7 +1453,7 @@ def check_apps(t: Transition) -> list[str]:
         after = next_apps.get(aid)
         if after is None:
             problems.append(f"apps: {aid} disappeared")
-        elif any(after[k] != before[k] for k in APP_FIXED):
+        elif any(after.get(k) != before.get(k) for k in APP_FIXED):
             problems.append(f"apps: {aid} changed what was fixed at launch")
         elif after["earned"] < before["earned"] - 1e-6:
             problems.append(f"apps: {aid} earned went down")

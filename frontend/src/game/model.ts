@@ -113,6 +113,13 @@ export interface Balance {
       roi: number;
       level: number;
       xp: number;
+      /**
+       * Real seconds of the whole studio's output (`studioCapacity`) the base app takes at
+       * least, so apps grow with the studio like contracts do (playtest 2026-11-28: "I
+       * developed apps way too fast but they didn't earn a lot"). Missing in content from
+       * before catalog migration 0012 (a cached copy): read as 0, the fixed size.
+       */
+      target_seconds?: number;
     }
   >;
 }
@@ -353,6 +360,8 @@ export interface Project {
   priority: number;
   contract: { offer: Offer; deadline_day: number } | null;
   app: AppSpec | null;
+  /** An app's base size in LOC, fixed when it starts (apps.ts `appBase`). Not in older saves. */
+  base_loc?: number;
 }
 
 /** The numbers fixed at publish, shown in the app's breakdown. */
@@ -377,6 +386,8 @@ export interface PublishedApp {
   lifespan_days: number;
   /** Lifetime revenue before market swings and competition. */
   lifetime: number;
+  /** The base size its revenue was worked out from (its project's `base_loc`). Not in older saves. */
+  base_loc?: number;
   appeal: number;
   review: number;
   open_bugs: number;
@@ -440,7 +451,12 @@ export interface Save {
   /** Months already paid (payroll runs when the month index passes this). */
   paid_month: number;
   strike: boolean;
-  /** Seconds banked toward the next automatic bug fix. */
+  /**
+   * Bug duty (Team window): the share of every role that fixes bugs instead of writing code
+   * while bugs are open, one of BUG_DUTY_LEVELS (rules.ts). 0 in saves from before it.
+   */
+  bug_duty: number;
+  /** Seconds banked toward the next bug fix by the team (QA Automation and bug duty). */
   autofix: number;
   /** Next id number for offers, projects and apps. */
   serial: number;

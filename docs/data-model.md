@@ -55,6 +55,7 @@ erDiagram
 - `0007_level_gates.sql` changes the default rows in place with `JSON_MODIFY`: a `level` on every genre, topic, platform, feature and office, `system_levels` and `level_titles` on the balance, and the new levels of roles, upgrades and app sizes (spec §4 "Levels"). A value that differs from its earlier default is left alone. `services/catalog/tests/test_seed.py` replays 0004 and the later migrations and checks the result is the fixture.
 - `0008_desks_remote.sql` (hand-written, #111) changes the seed in place with `JSON_MODIFY`, touching only its own keys: each office's `cap` becomes `desks` + `remote` (an office added in the editor keeps its cap as remote seats), the balance gains `remote_output` and loses `qa_tester_speedup`, the `qa-tester` and `ai-debugger` roles are deleted and an `ai-debugger` R&D upgrade is inserted.
 - `0011_paid_upfront.sql` (generated) upserts the balance row: `paid_lifetime` 0.7 (new), `paid_launch_share` 0.35 (was 0.25).
+- `0012_apps_grow_with_studio.sql` (generated) upserts the balance row: each app size gains `target_seconds` (60 / 240 / 600) and medium and large apps give 12 and 40 XP (were 3 and 8).
 
 ## progression: `saves`
 

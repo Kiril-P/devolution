@@ -13,6 +13,7 @@ import {
   salaries,
   teamBugRate,
   autofixSeconds,
+  dutyFixRate,
 } from "./rules";
 import { openBugs, spawnedBugs } from "./tycoon";
 
@@ -78,6 +79,9 @@ export interface Production {
     auto: number;
     /** Seconds per automatic fix, or null before QA Automation. */
     autofixSeconds: number | null;
+    /** Bug duty: the share of the team set to fix bugs, and what they fix per second. */
+    duty: number;
+    dutyPerSecond: number;
   };
   money: {
     salariesPerMonth: number;
@@ -182,6 +186,8 @@ export function production(c: Content, save: Save, clicksPerSecond = 0): Product
       byHand: save.stats.bugs_by_hand,
       auto: save.stats.bugs_auto,
       autofixSeconds: autofixSeconds(c, save, e),
+      duty: save.bug_duty ?? 0,
+      dutyPerSecond: dutyFixRate(c, save, e),
     },
     money: {
       salariesPerMonth: salaries(c, save),

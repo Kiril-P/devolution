@@ -74,6 +74,12 @@ export function Mult({ value }: { value: number }) {
 }
 
 /** Real seconds as "45 s" / "3 min". */
+/** Bugs (or anything) per second as a per-minute figure: "0.4", "12", "1,340". */
+export function perMinute(perSecond: number): string {
+  const m = perSecond * 60;
+  return m >= 10 ? formatNumber(Math.round(m)) : (Math.round(m * 10) / 10).toString();
+}
+
 export function realTime(seconds: number): string {
   if (!Number.isFinite(seconds)) return "never";
   if (seconds < 90) return `${Math.max(1, Math.round(seconds))} s`;

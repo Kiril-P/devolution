@@ -429,11 +429,18 @@ def lifetime_upper(
         * roi
         * appeal
         * reach
+        * model_lifetime(c, spec["model"])
         * e.revenue_mult
     )
 
 
-PAID_TAU = 0.15
+def model_lifetime(c: dict, model: str) -> float:
+    """Lifetime revenue of this model against the same app sold another way (apps.ts
+    `modelLifetime`). Content from before catalog migration 0011 has no paid_lifetime: 1."""
+    return c["balance"].get("paid_lifetime", 1) if model == "paid" else 1
+
+
+PAID_TAU = 0.07
 
 
 def curve_share(model: str, u: float, start: float = 0.3) -> float:

@@ -458,6 +458,11 @@ describe("team and money", () => {
     expect(T.hire(C, s, "intern").staff.intern).toBe(1);
   });
 
+  it("refuses to buy anything while cash is below zero (#143)", () => {
+    const s = { ...hiring(), cash: -864, strike: true };
+    expect(() => T.hire(C, s, "intern")).toThrow(/costs/);
+  });
+
   it("hires within the office cap and pays salaries monthly", () => {
     let s = { ...hiring(), cash: 1e6 };
     s = T.hire(C, s, "intern");

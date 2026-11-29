@@ -2,8 +2,10 @@
 // player action. All pure: each function returns a new save and never touches the old.
 
 import {
+  appBase,
   appBugs,
   appLoc,
+  baseLoc,
   appStatus,
   bugMultiplier,
   earnedBetween,
@@ -53,6 +55,7 @@ import {
   rateAt,
   rndPrice,
   salaries,
+  studioCapacity,
   teamLps,
   unlockBlock,
   unlockables,
@@ -252,7 +255,7 @@ export function makeOffer(c: Content, save: Save, serial: number, tutorial = fal
   const spec = b.contracts[tier];
   const e = effects(c, save);
   // What the team really writes now: a striking team gets jobs sized for its 25%.
-  const capacity = teamLps(c, save, e) + b.assumed_clicks * locPerClick(c, save, e);
+  const capacity = studioCapacity(c, save, e);
   const loc = tutorial
     ? 200
     : Math.round(
@@ -601,11 +604,12 @@ export function startApp(c: Content, save: Save, spec: AppSpec, name: string): S
   needSlot(c, save);
   const s = clone(save);
   const id = `p${s.serial++}`;
+  const base = appBase(c, s, spec.size);
   s.projects.push({
     id,
     kind: "app",
     name: name.trim().slice(0, 40) || appName(spec.genre, spec.topic, s.seed, s.serial),
-    loc: appLoc(c, s, spec),
+    loc: appLoc(c, s, spec, s.day, base),
     done: 0,
     bugs: appBugs(c, s, spec, id),
     fixed: 0,
@@ -614,6 +618,7 @@ export function startApp(c: Content, save: Save, spec: AppSpec, name: string): S
     priority: DEFAULT_PRIORITY,
     contract: null,
     app: { ...spec, platforms: [...spec.platforms], features: [...spec.features] },
+    base_loc: base,
   });
   return s;
 }
@@ -714,7 +719,8 @@ export function ship(c: Content, save: Save, projectId: string): Save {
     );
   } else if (p.app) {
     const id = `a${s.serial++}`;
-    const app = publish(c, s, id, p.name, p.app, open);
+    // Projects from before base_loc earn on the size for the launch year, as they did.
+    const app = publish(c, s, id, p.name, p.app, open, p.base_loc ?? baseLoc(c, p.app.size, s.day));
     const lump = launchPay(c, s, app);
     app.earned = lump;
     s.cash += lump;

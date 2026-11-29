@@ -287,8 +287,8 @@ function ShipDialog(props: {
     ];
   } else {
     const spec = p.app!;
-    const buggy = quote(c, save, spec, open);
-    const clean = quote(c, save, spec, 0);
+    const buggy = quote(c, save, spec, open, save.day, p.base_loc);
+    const clean = quote(c, save, spec, 0, save.day, p.base_loc);
     const sales = Math.round((1 - buggy.appeal / clean.appeal) * 100);
     const life = Math.round((1 - buggy.lifespanDays[0] / clean.lifespanDays[0]) * 100);
     body = [

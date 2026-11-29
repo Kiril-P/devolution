@@ -8,7 +8,7 @@ import { MODELS, SIZES, featureFit, featurePayback, quote, specProblem } from ".
 import { DEFAULT_CONTENT as C } from "./content";
 import { eventMults, mustHaves } from "./market";
 import type { AppSpec, Genre, Save, Tier } from "./model";
-import { dayOfYear, isAvailable, rateAt } from "./rules";
+import { dayOfYear, isAvailable, rateAt, studioCapacity } from "./rules";
 import { newGame } from "./tycoon";
 
 function studio(year: number): Save {
@@ -107,6 +107,76 @@ describe("apps against contracts, per LOC of work", () => {
   it("prints the table (vitest --reporter=verbose shows it)", () => {
     console.log(rows.join("\n"));
   });
+});
+
+// Playtest 2026-11-28: "I got stuck before moving to the Orbital HQ … I developed apps way
+// too fast but they didn't earn a lot." Contracts grow with the team; apps were a fixed size,
+// so a big studio's app was done in seconds and earned next to a contract's pay.
+describe("apps against contracts, per launch at a grown studio", () => {
+  // Teams like the balance bot's in those years (all in the office, no upgrades).
+  const TEAMS: Record<number, Record<string, number>> = {
+    2005: { "senior-dev": 13, "dev-farm": 10, "scrum-team": 26, "ai-copilot": 27 },
+    2010: { "scrum-team": 26, "ai-copilot": 30, "agent-swarm": 23, "quantum-farm": 19 },
+    2020: { "agent-swarm": 40, "quantum-farm": 60, alien: 30, singularity: 10 },
+  };
+  const grown = (c: typeof C, year: number): Save => ({
+    ...studio(year),
+    office: Math.max(...c.offices.map((o) => o.number)),
+    staff: TEAMS[year],
+  });
+  /** Median over plain specs: an app's lifetime against a same-tier contract's pay. */
+  function perLaunch(c: typeof C, year: number, size: Tier) {
+    const s = grown(c, year);
+    const capacity = studioCapacity(c, s);
+    const tier = c.balance.contracts[size];
+    const contract =
+      capacity *
+      tier.target_seconds *
+      rateAt(c, s.day) *
+      tier.premium *
+      eventMults(c, year).contracts;
+    const ratios: number[] = [];
+    let seconds = 0;
+    for (const g of c.genres.filter((x) => isAvailable(c, s, "genre", x.id)))
+      for (const model of MODELS) {
+        const spec: AppSpec = {
+          size,
+          genre: g.id,
+          topic: c.topics[0].id,
+          platforms: [platformFor(s, g, year)],
+          features: [],
+          model,
+          sequel_of: null,
+        };
+        if (specProblem(c, s, spec)) continue;
+        const q = quote(c, s, spec);
+        ratios.push((q.lifetime * q.competition) / contract);
+        seconds = Math.max(seconds, q.loc / capacity);
+      }
+    ratios.sort((a, b) => a - b);
+    return { median: ratios[ratios.length >> 1], seconds };
+  }
+
+  for (const year of [2005, 2010, 2020])
+    for (const size of SIZES)
+      it(`${year} ${size}: an app is worth about a same-size contract and takes real time`, () => {
+        const r = perLaunch(C, year, size);
+        // Measured: 0.82-1.21 (a plain app; features that pay back their code add more).
+        expect(r.median).toBeGreaterThan(0.75);
+        expect(r.median).toBeLessThan(4);
+        expect(r.seconds).toBeGreaterThanOrEqual(C.balance.apps[size].target_seconds! * 0.999);
+        // With the old fixed sizes the same app earned a few percent of the contract.
+        const fixed = {
+          ...C,
+          balance: {
+            ...C.balance,
+            apps: Object.fromEntries(
+              SIZES.map((t) => [t, { ...C.balance.apps[t], target_seconds: undefined }]),
+            ) as typeof C.balance.apps,
+          },
+        };
+        expect(perLaunch(fixed, year, size).median).toBeLessThan(0.2);
+      });
 });
 
 describe("must-haves", () => {

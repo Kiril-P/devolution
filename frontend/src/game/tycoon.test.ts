@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   FEATURE_PAYBACK,
+  appBase,
   appLoc,
   appStatus,
   appsGoing,
+  baseLoc,
   cannibalization,
   curveShare,
   earnedBetween,
@@ -30,6 +32,7 @@ import {
   dayOfYear,
   dutyFixRate,
   rateAt,
+  studioCapacity,
   teamLps,
   xpFor,
   yearAt,
@@ -248,6 +251,77 @@ describe("bugs", () => {
     const open = T.openBugs(s, s.projects[0]);
     s = T.advance(C, s, 15);
     expect(T.openBugs(s, s.projects[0])).toBe(open - 1);
+  });
+});
+
+// Playtest 2026-11-28: "I developed apps way too fast but they didn't earn a lot" (#150).
+describe("apps grow with the studio", () => {
+  const big = (): Save => ({
+    ...atLevel(7),
+    cash: 1e9,
+    office: 4,
+    staff: { "scrum-team": 26, "senior-dev": 13 },
+  });
+
+  it("keeps the fixed size while the studio is small", () => {
+    const s = appMaker();
+    expect(appBase(C, s, "small")).toBe(baseLoc(C, "small", s.day));
+  });
+
+  it("takes target_seconds of the whole studio's output once that's more", () => {
+    const s = big();
+    for (const size of ["small", "medium", "large"] as const) {
+      const want = studioCapacity(C, s) * C.balance.apps[size].target_seconds!;
+      expect(want).toBeGreaterThan(baseLoc(C, size, s.day));
+      expect(appBase(C, s, size)).toBeCloseTo(want);
+    }
+    // Content from before catalog migration 0012 has no target_seconds: the fixed size.
+    const old = {
+      ...C,
+      balance: {
+        ...C.balance,
+        apps: { ...C.balance.apps, small: { ...C.balance.apps.small, target_seconds: undefined } },
+      },
+    };
+    expect(appBase(old, s, "small")).toBe(baseLoc(C, "small", s.day));
+  });
+
+  it("fixes the base when the app starts and earns on it when it ships", () => {
+    let s = T.startApp(C, big(), spec(), "Grown");
+    const p = s.projects[0];
+    expect(p.base_loc).toBeCloseTo(appBase(C, big(), "small"));
+    expect(p.loc).toBe(appLoc(C, s, p.app!, p.start_day, p.base_loc));
+    // Hiring more after the start doesn't change it.
+    s = { ...s, staff: { ...s.staff, "scrum-team": 60 } };
+    expect(appBase(C, s, "small")).toBeGreaterThan(p.base_loc!);
+    s = finish(s, p.id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, p.id, true);
+    s = T.ship(C, s, p.id);
+    const app = s.apps[0];
+    expect(app.base_loc).toBe(p.base_loc);
+    expect(app.lifetime).toBeCloseTo(quote(C, s, app.spec, 0, s.day, p.base_loc).lifetime);
+    // A grown studio's app earns far more than the fixed size would have.
+    expect(app.lifetime).toBeGreaterThan(
+      10 * quote(C, s, app.spec, 0, s.day, baseLoc(C, "small", s.day)).lifetime,
+    );
+  });
+
+  it("ships a project from before base_loc on the fixed size for its launch year", () => {
+    let s = T.startApp(C, big(), spec(), "Old");
+    s.projects[0] = { ...s.projects[0], base_loc: undefined };
+    const id = s.projects[0].id;
+    s = finish(s, id);
+    while (T.openBugs(s, s.projects[0]) > 0) s = T.answerBug(C, s, id, true);
+    s = T.ship(C, s, id);
+    expect(s.apps[0].base_loc).toBe(baseLoc(C, "small", s.day));
+  });
+
+  it("sizes contracts and apps to the same studio", () => {
+    const s = big();
+    const o = T.makeOffer(C, s, 7);
+    const tier = C.balance.contracts[o.tier];
+    expect(o.loc).toBeGreaterThanOrEqual(studioCapacity(C, s) * tier.target_seconds * 0.8 - 10);
+    expect(o.loc).toBeLessThanOrEqual(studioCapacity(C, s) * tier.target_seconds * 1.2 + 10);
   });
 });
 

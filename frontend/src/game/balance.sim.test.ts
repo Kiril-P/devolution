@@ -111,6 +111,10 @@ function play(p: Profile, minutes: number) {
   const fullMinutes: Record<string, number> = {};
   // Real seconds with a finished project waiting on its bugs (playtest 2026-11-28).
   let waiting = 0;
+  // Income from 2004 on (playtest 2026-11-28: apps "didn't earn a lot"): contracts' pay,
+  // and everything earned (contracts and apps), from the first day of 2004.
+  let contractPay = 0;
+  let earnedAt2004: number | null = null;
   const useDuty = !process.env.SIM_NO_DUTY;
   const snaps: string[] = [];
   for (let t = 0; t < minutes * 60; t += 1) {
@@ -131,6 +135,8 @@ function play(p: Profile, minutes: number) {
     clickDebt -= n;
     if (n > 0) s = T.writeCode(C, s, n);
 
+    if (earnedAt2004 === null && yearAt(C, s.day) >= 2004) earnedAt2004 = s.stats.earned;
+
     // Bug duty: half the team on bugs while a finished project waits on them.
     const stuck = s.projects.some((x) => T.isComplete(x) && T.openBugs(s, x) > 0);
     if (stuck) waiting++;
@@ -150,7 +156,9 @@ function play(p: Profile, minutes: number) {
       if (!T.isComplete(pr)) continue;
       const waited = s.day - pr.start_day;
       if (T.openBugs(s, pr) === 0 || (p.quiz === 0 && waited > 5)) {
+        const cash = s.cash;
         s = T.ship(C, s, pr.id);
+        if (pr.kind === "contract" && earnedAt2004 !== null) contractPay += s.cash - cash;
         if (pr.kind === "app") {
           const a = s.apps[s.apps.length - 1];
           mark(`first ${pr.app!.size} app`);
@@ -222,6 +230,11 @@ function play(p: Profile, minutes: number) {
   }
   for (const [office, m] of Object.entries(fullMinutes))
     marks[`full in ${office}`] = `${m.toFixed(1)} min`;
+  if (earnedAt2004 !== null) {
+    const total = s.stats.earned - earnedAt2004;
+    marks["income from 2004"] =
+      `apps ${Math.round((100 * (total - contractPay)) / Math.max(1, total))}%, contracts ${Math.round((100 * contractPay) / Math.max(1, total))}%`;
+  }
   marks["waiting on bugs"] =
     `${(waiting / 60).toFixed(1)} min (${Math.round((100 * waiting) / (minutes * 60))}% of play)`;
   return { s, log: [...snaps, ...log], marks };

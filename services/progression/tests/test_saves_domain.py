@@ -762,6 +762,58 @@ def test_starting_an_app():
     assert rejected(s, locked, mentions="genre dating-app isn't available")
 
 
+# Playtest 2026-11-28 (#150): "I developed apps way too fast but they didn't earn a lot".
+def test_an_app_grows_with_the_studio_up_to_what_it_could_write():
+    s = start(serial=2, xp=xp(6), office=3, staff={"senior-dev": 13}, cash=1e7)
+    lo, hi = sv.app_base_range(sv.Transition(s, later(s), 10, C), "small", 0, 0)
+    assert lo == sv.base_loc(C, "small", 0)
+    assert hi > lo  # 13 seniors write more in a minute than a small app's fixed size
+
+    def started(base: float, loc: float | None = None) -> dict:
+        loc = sv.app_loc(C, SPEC, 0, base=base) if loc is None else loc
+        return later(s, serial=3, projects=[{**app_project("p2", loc), "base_loc": base}])
+
+    assert check(s, started(lo)) == []
+    assert check(s, started(hi)) == []
+    assert rejected(s, started(hi * 1.01), mentions="has a base of")
+    assert rejected(s, started(lo * 0.9), mentions="has a base of")
+    # The project's LOC follows its base.
+    assert rejected(s, started(hi, loc=sv.app_loc(C, SPEC, 0)), mentions="that app needs")
+    # Once started, the base is fixed.
+    p = {**app_project("p2", sv.app_loc(C, SPEC, 0, base=hi)), "base_loc": hi}
+    going = start(serial=3, xp=xp(6), office=3, staff={"senior-dev": 13}, cash=1e7, projects=[p])
+    grew = later(going, projects=[{**p, "base_loc": hi * 2}])
+    assert rejected(going, grew, mentions="changed its size")
+
+
+@pytest.mark.parametrize("base", [0, -5, "big", True])
+def test_a_base_loc_is_a_positive_number(base):
+    p = {**app_project("p2", 3000), "base_loc": base}
+    assert rejected(start(), later(start(), projects=[p]), mentions="base_loc must be")
+
+
+def test_a_published_app_earns_on_its_projects_base():
+    base = 3 * sv.base_loc(C, "small", 0)
+    s0, _ = publish_transition(base=base)
+    day = s0["day"] + 5  # publish_transition's launch day
+    upper = sv.lifetime_upper(C, SPEC, day, sv.Effects(), False, 0, base)
+    fixed = sv.lifetime_upper(C, SPEC, day, sv.Effects(), False)
+    assert upper == pytest.approx(fixed * base / sv.base_loc(C, "small", day))
+    # About three times the fixed size's best: fine on its project's base, not without it.
+    rich = 0.9 * upper
+    s, nxt = publish_transition(lifetime=rich, base=base, base_loc=base)
+    assert check(s, nxt) == []
+    s, nxt = publish_transition(lifetime=rich, base=base)
+    assert rejected(s, nxt, mentions="lifetime revenue")
+    s, nxt = publish_transition(lifetime=rich, base=base, base_loc=2 * base)
+    assert rejected(s, nxt, mentions="its project had")
+    # A project from before base_loc ships on the fixed size for the launch year.
+    s, nxt = publish_transition(base_loc=sv.base_loc(C, "small", 5))
+    assert check(s, nxt) == []
+    s, nxt = publish_transition(base_loc=base)
+    assert rejected(s, nxt, mentions="an older project ships on")
+
+
 @pytest.mark.parametrize(
     ("change", "mentions"),
     [
@@ -793,9 +845,17 @@ def test_a_platform_that_only_takes_some_genres():
     assert rejected(s, nxt, mentions="doesn't take")
 
 
-def publish_transition(lifetime: float | None = None, done: float = 2625, **app_changes):
+def publish_transition(
+    lifetime: float | None = None, done: float = 2625, base: float | None = None, **app_changes
+):
+    """A small app project shipped between the saves; `base` gives the project a grown
+    base size (apps.ts `appBase`), fully written."""
     loc = 2625
-    s = start(serial=3, projects=[app_project("p2", loc, done)], focus="p2")
+    project = app_project("p2", loc, done)
+    if base is not None:
+        loc = sv.app_loc(C, SPEC, 0, base=base)
+        project = {**app_project("p2", loc, loc), "base_loc": base}
+    s = start(serial=3, projects=[project], focus="p2")
     day = s["day"] + 5
     lifetime = legit_lifetime(day) if lifetime is None else lifetime
     app = published("a3", day, lifetime, **app_changes)

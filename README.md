@@ -159,7 +159,7 @@ The [GitHub Project](https://github.com/users/Kiril-P/projects/4) tracks the tea
 | Nicolas | [nicolas-gls](https://github.com/nicolas-gls)    | A Azure + CD, F CI |
 | Declan  | [Declamski](https://github.com/Declamski)        | D game screen, F CI + monitoring |
 | Georgy  | [G-Lifshitz](https://github.com/G-Lifshitz)      | C catalog, E editor |
-| Rodrigo | [RdrgBlnc](https://github.com/RdrgBlnc)          | Merged the backend UI integration ([#57](https://github.com/Kiril-P/devolution/pull/57)) and telemetry build attribution ([#140](https://github.com/Kiril-P/devolution/pull/140)) |
+| Rodrigo Blanco | [RdrgBlnc](https://github.com/RdrgBlnc)          | Rebalanced upfront app revenue ([#147](https://github.com/Kiril-P/devolution/pull/147)). Merged the backend UI integration ([#57](https://github.com/Kiril-P/devolution/pull/57)) and telemetry build attribution ([#140](https://github.com/Kiril-P/devolution/pull/140)) |
 | Will    | [kaspersen-will](https://github.com/kaspersen-will) | B progression, D game screen, E editor |
 
 ## Repository docs

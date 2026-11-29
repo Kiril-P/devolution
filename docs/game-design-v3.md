@@ -283,7 +283,7 @@ All features beyond the starting four are R&D unlocks gated by studio level and 
 
 | Model | Shape of income | Genre fit (P / S / A per genre below) | Era and topic rules |
 |---|---|---|---|
-| Paid upfront | 25% of lifetime revenue as a **launch-week lump**, the rest decays fast (`e^(−t/0.15)`) | | |
+| Paid upfront | 35% of lifetime revenue as a **launch-week lump**, the rest decays fast (`e^(−t/0.07)`: 76% of it by a tenth of the lifespan, 99% by a third). Lifetime is **×0.7** (`paid_lifetime`) against the same app sold another way: the fastest money, the least in total | | |
 | Subscription | Ramps up to 25% of the lifespan, plateaus, tapers over the last 30% | | ×0.7 before 2008 ("nobody rents software yet"), ×1.15 from 2012 |
 | Ad-supported | Same shape as subscription; reach counts as for the other models (the `reach^1.3` idea is not in this build) | | ×0.6 with Healthcare or Finance topic; ×0.8 before 2004 |
 
@@ -601,3 +601,22 @@ Playtest: "In the features section when building an app you are paying more line
 
 Most of the "best" jump comes from full large apps no longer being diluted by their own features (at a payback of 1.0 the 2022 large best is already 9.3×), so the test's ceiling for the best app goes from 8× to 12×. The bot (`SIM=1`, 120 min) keeps its pacing: active reaches Coworking at 18.6 min (was 18.0) and Tech Campus at 36.0 min (same), casual reaches Tech Campus at 56.4 min (was 56.7). Its cash by 2010 rises from $283M to $443M (active) and $113M to $218M (casual); the designer bot doesn't change ($53K → $53K).
 
+## Paid Upfront nerf after the playtest (2026-11-28)
+
+Playtest: "Paid Upfront is too OP, nerf it by lowering revenue much faster (initial purchases really high)". A paid app earned the same lifetime as the same app on subscription or ads, but 62% of it by a tenth of its life and 86% by a quarter, and subscription and ads carry era penalties before 2008 and 2004. The active bot sold 238 of its 303 apps as Paid (78%), the casual bot 69 of 127.
+
+Changes (`content.ts`, `apps.ts`, `saves.py`, catalog migration `0011_paid_upfront.sql`): `paid_lifetime` **0.7** (new; a paid app's lifetime against the same app sold another way), `paid_launch_share` **0.25 → 0.35**, `PAID_TAU` **0.15 → 0.07**. The review, and the XP it gives, don't change: only the money does. Content without `paid_lifetime` (a browser's cached copy from before 0011) reads it as 1.
+
+What a paid app earns by a share of its lifespan, as a share of its old lifetime:
+
+| Lifespan | Paid before | Paid now | Subscription |
+|---:|---:|---:|---:|
+| 5% | 0.46 | 0.48 | 0.02 |
+| 10% | 0.62 | 0.59 | 0.06 |
+| 25% | 0.86 | 0.69 | 0.21 |
+| 50% | 0.97 | 0.70 | 0.54 |
+| 100% | 1.00 | 0.70 | 1.00 |
+
+Launch week stays as big (0.35 × 0.7 = 0.245 of the old lifetime, was 0.25); after it, sales stop much sooner and the total is 30% lower. Paid stays the fastest money, and subscription passes it at about 60% of the lifespan.
+
+Bot (`SIM=1 SIM_MINUTES=150`), before → after: the active bot sells 7 of 276 apps as Paid (was 238 of 303) and 251 on ads; the casual bot 4 of 118 (was 69 of 127). The bot ranks models by lifetime alone, so it now never needs Paid's early cash; a player who needs money this month still does. Offices, active: Tech Campus 31.4 → 35.5 min, Orbital HQ 59.3 → 70.3 min; casual: Orbital HQ 101.9 → 112.1 min. `paid_lifetime` is a balance value in the catalog editor, so it can be tuned on the live game without a deploy.

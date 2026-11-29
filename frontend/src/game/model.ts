@@ -56,7 +56,14 @@ export interface Balance {
   remote_output: number;
   devops_bug_floor: number;
   app_loc_growth: number;
+  /** Share of a paid app's lifetime revenue that comes in launch week. */
   paid_launch_share: number;
+  /**
+   * A paid app's lifetime revenue against the same app sold another way: a big launch that
+   * fades fast, but less in total (playtest 2026-11-28: "Paid Upfront is too OP"). Missing in
+   * content from before catalog migration 0011 (a cached copy): read as 1.
+   */
+  paid_lifetime?: number;
   noise: number;
   trend_bonus: number;
   trend_both_bonus: number;

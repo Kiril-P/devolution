@@ -2,54 +2,56 @@
 
 Every requirement in the assignment, where we meet it, and how far along it is. **GA** = the course’s Group Assignment brief. **AG** = the course’s Azure deployment guide.
 
-The Status column uses five levels: `pending` → `implemented` (code merged) → `local` (checked with compose) → `ci` (checked in CI) → `deployed` (checked on Azure). Only move an item up when the check has really been done.
+The Status column uses five levels: `pending` → `implemented` (code merged) → `local` (checked with compose) → `ci` (checked in CI) → `deployed` (checked on Azure). Only move an item up when the check has really been done. For GitHub settings (branch protection, packages), `deployed` means checked on the live repository.
 
-| Ref | Requirement | How we meet it | WS | Status |
-|---|---|---|---|---|
-| GA §1 | `main` deployable at all times | Branch protection + CI required + CD health gate | A/F | pending |
-| GA §2 | PO + SM rotate each sprint, recorded | `docs/scrum/sprint-N.md` header | G | pending |
-| GA §2 | Backlog in GitHub Projects, user stories + acceptance criteria | Issues use the user-story template and are added to the Project | G | pending |
-| GA §2 | Planning/Review/Retro written up | `docs/scrum/sprint-{0,1,2}.md` | G | pending |
-| GA §2 | DoD: reviewed PR, CI green, deployed | `docs/scrum/definition-of-done.md`, PR template | G | implemented |
-| GA §2 | Every change via PR approved by another member; no direct push | Branch protection: 1 approval, required checks, no bypass | A | pending |
-| GA §3a | Static UI on Azure Static Web Apps | `frontend/` → SWA `<prefix>-ui` | D/A | pending |
-| GA §3a | One entity with full CRUD | Catalog `upgrades` + editor page | C/E | pending |
-| GA §3a | One feature beyond CRUD | Server-side save validation (`services/progression/app/domain/saves.py`): every save is checked against the game rules (prices, gates, time, LOC and cash bounds) using definitions fetched from catalog | B | pending |
-| GA §3a | Python FastAPI backend, static frontend | spec §2 | B/C/D | pending |
-| GA §3a | Exactly two services, own container + own DB, HTTP between them | spec §1 | B/C | pending |
-| GA §3a | CORS restricted to UI origin, in code | `CORS_ORIGINS` env + FastAPI CORSMiddleware (AG step 5: **not** ingress CORS) | B/C | pending |
-| GA §3a | Dockerfile per container: no `COPY . .`, no secrets, pinned deps, non-root | spec §3 | B/C | pending |
-| GA §3a | `docker-compose.yml` brings the system up from a clean clone | compose + `.env.example` | C | local |
-| GA §3a | Versioned migrations applied on startup | `migrations/NNNN_*.sql` + `migrate.py` | B/C | local |
-| GA §3a | `GET /health` on each service | spec §3 | B/C | local |
-| GA §3a | One log line per request (method, path, status, duration) | JSON middleware, spec §3 | B/C | pending |
-| GA §3a | No secrets in repo; leaked-secret procedure | `.gitignore`, GitHub secrets, secret scanning on | all | pending |
-| GA §3b | `docs/decisions.md` justifies the choices | 6 ADRs | G | implemented (draft) |
-| GA §3c | No auth beyond simple mechanism, no 3rd container, no brokers | Admin key on catalog writes only | C | pending |
-| GA §4 | ACA Consumption, min 0 / max 1 replica | `infrastructure/azure/provision.sh` | A | pending |
-| GA §4 / AG | 2 serverless SQL DBs, auto-pause 15 min, 2 GB, no free offer | provision script | A | pending |
-| GA §4 | Images in GHCR | CD pushes `:<sha>` | A | pending |
-| GA §4 | One SWA `<prefix>-ui` | provision script | A | pending |
-| GA §4 | Only env vars/secrets for config; nothing manual after setup | provision script + CD | A | pending |
-| GA §4 | Setup scripted (az CLI) or IaC | `provision.sh` (Bicep is a credited extra) | A | pending |
-| GA §4 | Own RG `rg-sdd-<class>-g<N>`, max 2 ACA / 2 DB / 1 SWA, prefix naming | provision script variables | A | pending |
-| GA §4 / AG | Pipeline uses the group identity (OIDC federated credential) | `azure/login` with client/tenant/subscription IDs | A | pending |
-| GA §4 | Log Analytics of the ACA environment; INFO, no bodies | env created with a workspace | A/F | pending |
-| GA §5 | CI on every PR + push: lint, format, tests, coverage ≥70% **per service core**, image build | `ci.yml`: one job per service with `--cov-fail-under=70` | F | ci |
-| GA §5 | (Recommended) dependency/security scan | pip-audit, npm audit, Bandit SAST | F | ci |
-| GA §5 | CD on main: SHA-tagged images, deploy only if CI passed, migrations, `/health` gate | `cd.yml` calls `ci.yml` via `workflow_call` | A | pending |
-| GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test: `infrastructure/smoke/smoke-test.sh`, CD step after the health gate (#18); the rest only if there's time | A/F | implemented (smoke test; not yet run on Azure) |
-| GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` (table `ContainerAppConsoleLogs_CL`) | F | implemented (not yet run against a workspace) |
-| GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh`; CD doesn't update it, so re-run `provision.sh` after a route change (v3 moved the SLO to `/saves`) | F | implemented (not yet created in Azure) |
-| GA §6 | One SLO + measuring query | 99% of `GET /saves/{save_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | implemented |
-| GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6: progression reads catalog with a 2 s timeout and falls back to its last good copy (or the bundled defaults), so saving keeps working; the browser plays on its cached definitions and shows an offline banner | B/E | pending |
-| GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented |
-| GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) |
-| GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | pending |
-| GA §7 | `docs/scrum/` DoD + one file per sprint | | G | pending |
-| GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Work is logged in the originating PR. Member explanations and missing prompts still need confirmation | all | pending |
-| GA §7 | Commit tagged `submission` on `main` before deadline | Hand-in on 1 December 2026 at 23:59 ([#20](https://github.com/Kiril-P/devolution/issues/20)) | G | pending |
-| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Track rehearsal and review evidence in [#68](https://github.com/Kiril-P/devolution/issues/68) | all | pending |
-| GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending |
-| AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | pending |
-| AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/http.ts` (8 s timeout, local backup), connecting screen with Retry in `App.tsx` (#13) | D | implemented |
+The last column says what was checked on 2026-11-29 against the live system (deployed commit `8bd982e`, CD run 46172523109), CI logs, GitHub settings and the code on `main`, for #59. Nothing on Azure was changed. The group's Azure resources can't be listed from a member's own `az` login, so rows that need that stay at `implemented` or `ci`.
+
+| Ref | Requirement | How we meet it | WS | Status | Checked (2026-11-29) |
+|---|---|---|---|---|---|
+| GA §1 | `main` deployable at all times | Branch protection + CI required + CD health gate | A/F | deployed | Protection on `main` (admins included, no force push); CD deploys only after CI passes, then health gate + smoke test. A failed CI run (27 Nov) skipped publish and deploy. |
+| GA §2 | PO + SM rotate each sprint, recorded | `docs/scrum/sprint-N.md` header | G | pending | Role table in each sprint file, but filled in only for sprint 0; sprints 1–2 say `TODO(team)`, no `sprint-3.md`. |
+| GA §2 | Backlog in GitHub Projects, user stories + acceptance criteria | Issues use the user-story template and are added to the Project | G | implemented | Project board has 40 items; 26 of 57 issues use the user-story template. |
+| GA §2 | Planning/Review/Retro written up | `docs/scrum/sprint-{0,1,2}.md` | G | pending | Sprint 0 written up; sprints 1–2 are still `TODO(team)`. |
+| GA §2 | DoD: reviewed PR, CI green, deployed | `docs/scrum/definition-of-done.md`, PR template | G | implemented | `definition-of-done.md` and PR template on `main`. |
+| GA §2 | Every change via PR approved by another member; no direct push | Branch protection: 1 approval, required checks, no bypass | A | deployed | Branch protection: 1 approval, stale reviews dismissed, 5 required checks, `enforce_admins` on, no force push. The last 30 merged PRs each have an approval. |
+| GA §3a | Static UI on Azure Static Web Apps | `frontend/` → SWA `<prefix>-ui` | D/A | deployed | UI and `/editor` return 200 on SWA; live `config.js` points at both services with `engine: "http"`. |
+| GA §3a | One entity with full CRUD | Catalog `upgrades` + editor page | C/E | ci | On Azure: list, get, 404s and `401 admin_key_required` for writes without the key. Create/update/delete are covered by catalog API tests in CI, not run live (no writes to the live catalog). |
+| GA §3a | One feature beyond CRUD | Server-side save validation (`services/progression/app/domain/saves.py`): every save is checked against the game rules (prices, gates, time, LOC and cash bounds) using definitions fetched from catalog | B | deployed | On Azure: a throwaway save with cash raised by 1e12 got `422 rejected_save` ("cash ... is more than 2000"). |
+| GA §3a | Python FastAPI backend, static frontend | spec §2 | B/C/D | deployed | Both services answer with FastAPI (`/openapi.json`); UI is a static build on SWA. |
+| GA §3a | Exactly two services, own container + own DB, HTTP between them | spec §1 | B/C | deployed | Two Container Apps, each `/health` → `db: ok`; progression has `CATALOG_URL`. One DB per service per `provision.sh` (DB servers not inspected: no az rights). |
+| GA §3a | CORS restricted to UI origin, in code | `CORS_ORIGINS` env + FastAPI CORSMiddleware (AG step 5: **not** ingress CORS) | B/C | deployed | On Azure, both services: UI origin gets `Access-Control-Allow-Origin`, a foreign origin gets none (preflight 400). Ingress `corsPolicy: null`. |
+| GA §3a | Dockerfile per container: no `COPY . .`, no secrets, pinned deps, non-root | spec §3 | B/C | ci | Read: `COPY` of `requirements.txt`, `app/`, `migrations/` only, base image by digest, all deps `==`, `USER app`. Images built in CI and run on Azure. |
+| GA §3a | `docker-compose.yml` brings the system up from a clean clone | compose + `.env.example` | C | local | Not re-run for this check (no Docker on the shared Mac). |
+| GA §3a | Versioned migrations applied on startup | `migrations/NNNN_*.sql` + `migrate.py` | B/C | deployed | Migrations run in each service's startup; live catalog serves the seeded v3 definitions and both `/health` report `db: ok`. |
+| GA §3a | `GET /health` on each service | spec §3 | B/C | deployed | Both return 200 `{"status":"ok","db":"ok"}` on Azure, also checked by every CD run. |
+| GA §3a | One log line per request (method, path, status, duration) | JSON middleware, spec §3 | B/C | ci | Middleware writes one JSON line (method, path, route, status, duration_ms), no bodies or headers; tested in CI. Not seen in Log Analytics (no az rights). |
+| GA §3a | No secrets in repo; leaked-secret procedure | `.gitignore`, GitHub secrets, secret scanning on | all | implemented | `.env` gitignored, only `.env.example` tracked, CD reads GitHub secrets, ACA uses `secretRef`. **Gap:** secret scanning and push protection are off; no written procedure yet (#63). |
+| GA §3b | `docs/decisions.md` justifies the choices | 6 ADRs | G | implemented (draft) | 7 ADRs, all still **Proposed**. |
+| GA §3c | No auth beyond simple mechanism, no 3rd container, no brokers | Admin key on catalog writes only | C | deployed | Two apps only; catalog writes return 401 without `X-Admin-Key` on Azure; reads are public. |
+| GA §4 | ACA Consumption, min 0 / max 1 replica | `infrastructure/azure/provision.sh` | A | deployed | CD's `az containerapp update` output (28 Nov): `workloadProfileName: Consumption`, `minReplicas: 0`, `maxReplicas: 1` for both apps. |
+| GA §4 / AG | 2 serverless SQL DBs, auto-pause 15 min, 2 GB, no free offer | provision script | A | implemented | `provision.sh`: Serverless, auto-pause 15, 2 GB, no free offer. Not checked on Azure (no az rights); the slow first request (catalog 86 s) fits auto-pause but doesn't prove it. |
+| GA §4 | Images in GHCR | CD pushes `:<sha>` | A | deployed | Both apps run `ghcr.io/kiril-p/devolution-*:<sha>` (8bd982e…, CD run 46172523109). |
+| GA §4 | One SWA `<prefix>-ui` | provision script | A | deployed | One SWA serves the UI; its name comes from `provision.sh` (not listed: no az rights). |
+| GA §4 | Only env vars/secrets for config; nothing manual after setup | provision script + CD | A | deployed | Live apps: config only in env vars, DB password and admin key as `secretRef`; last change made by the pipeline identity. |
+| GA §4 | Setup scripted (az CLI) or IaC | `provision.sh` (Bicep is a credited extra) | A | implemented | `provision.sh` on `main`; not re-run (only the A owner runs it). |
+| GA §4 | Own RG `rg-sdd-<class>-g<N>`, max 2 ACA / 2 DB / 1 SWA, prefix naming | provision script variables | A | implemented | Live names follow the prefix (`sdd-3a-g1-aca`, `sdd-3a-g1-progression`, `sdd-3a-g1-catalog`); RG name and resource count not checked (no az rights). |
+| GA §4 / AG | Pipeline uses the group identity (OIDC federated credential) | `azure/login` with client/tenant/subscription IDs | A | deployed | CD log: "Azure CLI login succeeds by using OIDC" with client/tenant/subscription IDs from secrets. |
+| GA §4 | Log Analytics of the ACA environment; INFO, no bodies | env created with a workspace | A/F | implemented | `provision.sh` creates the environment with a workspace and `LOG_LEVEL=INFO`; the workspace link and logs not checked (no az rights). |
+| GA §5 | CI on every PR + push: lint, format, tests, coverage ≥70% **per service core**, image build | `ci.yml`: one job per service with `--cov-fail-under=70` | F | ci | CD run 46172523109: lint, format, tests, coverage 99% per service, image build. |
+| GA §5 | (Recommended) dependency/security scan | pip-audit, npm audit, Bandit SAST | F | ci | pip-audit, npm audit (prod deps blocking), Bandit are required checks. |
+| GA §5 | CD on main: SHA-tagged images, deploy only if CI passed, migrations, `/health` gate | `cd.yml` calls `ci.yml` via `workflow_call` | A | deployed | CD run 46172523109: CI via `workflow_call`, `:<sha>` images, both apps updated, both `/health` 200, smoke test passed. Migrations run at startup (no separate CD step). |
+| GA §5 | (Credited) IaC / release tags / revisions canary / smoke test | Smoke test: `infrastructure/smoke/smoke-test.sh`, CD step after the health gate (#18); the rest only if there's time | A/F | deployed (smoke test only) | "Smoke test passed" in CD run 46172523109. No release tags or canary. |
+| GA §6 | Request logs queryable in Log Analytics | `monitoring/queries.kql` (table `ContainerAppConsoleLogs_CL`) | F | implemented | Queries not run against the workspace (no az rights). |
+| GA §6 | Dashboard: request count, error rate, response time | Workbook "DEVOLUTION" built from `queries.kql` by `monitoring/build_workbook.py`, created by `provision.sh`; CD doesn't update it, so re-run `provision.sh` after a route change (v3 moved the SLO to `/saves`) | F | ci | Workbook build from `queries.kql` tested in CI (monitoring checks). Not checked in Azure. |
+| GA §6 | One SLO + measuring query | 99% of `GET /saves/{save_id}` < 500 ms / 7 d; "SLO" query in `queries.kql` | F | ci | CI checks the workbook has the SLO query. A warm `GET /saves/{id}` took 0.28 s on Azure; SLO query not run. |
+| GA §6 | Partial failure: other service keeps working, clear message + timeout | spec §1, §6: progression reads catalog with a 2 s timeout and falls back to its last good copy (or the bundled defaults), so saving keeps working; the browser plays on its cached definitions and shows an offline banner | B/E | ci | Catalog client timeout and last-good fallback tested in CI; catalog not stopped on Azure (not allowed). **Note:** the UI no longer shows a catalog-offline banner (removed on 28 Nov); only the editor says "Can't reach the catalog service". |
+| GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented | On `main` with live URL, architecture, run/test, Azure, team. Says every CD run since 25 Nov was green, but runs on 27 Nov failed (billing outage). |
+| GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented (draft) | 7 ADRs (ADR-1–6, ADR-9), one over the 4–6 range; all **Proposed**. |
+| GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | implemented | Mermaid ER diagram matches the tables the migrations leave (`definitions`, `saves`, `save_events`). |
+| GA §7 | `docs/scrum/` DoD + one file per sprint | | G | implemented | DoD and sprint records 0–3 are in the repository (#141). Sprint roles and meetings still need team confirmation. |
+| GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Work is logged in the originating PR | all | implemented | 82 rows, including workflows, Dockerfiles and `provision.sh`. Members still need to confirm outstanding explanations and personal checks. |
+| GA §7 | Commit tagged `submission` on `main` before deadline | Hand-in on 1 December 2026 at 23:59 ([#20](https://github.com/Kiril-P/devolution/issues/20)) | G | pending | No tags in the repo yet. |
+| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Track rehearsal and review evidence in [#68](https://github.com/Kiril-P/devolution/issues/68) | all | pending | Not rehearsed yet (#68). |
+| GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending | Done by each member outside the repo. |
+| AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | deployed | Both `:<sha>` manifests pull anonymously from ghcr.io and are single OCI manifests (no attestation index); `provenance: false` in `cd.yml`. |
+| AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/http.ts` (8 s timeout, local backup), connecting screen with Retry in `App.tsx` (#13) | D | implemented | Not seen in a browser for this check. |

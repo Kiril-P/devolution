@@ -28,6 +28,7 @@ import {
   monthIndex,
   monthOfYear,
   rateAt,
+  studioCapacity,
   systemLevel,
   teamBugRate,
   yearAt,
@@ -42,16 +43,33 @@ export function baseLoc(c: Content, size: Tier, day: number): number {
 }
 
 /**
+ * The base size of an app started now: the size for its year, or `target_seconds` of the
+ * whole studio's output if that's more. Apps grow with the studio like contracts do, so
+ * a big team's app takes real time and earns like one (revenue follows the code). Bugs
+ * don't grow with it. Fixed on the project when it starts (`Project.base_loc`).
+ */
+export function appBase(c: Content, save: Save, size: Tier, day = save.day): number {
+  const target = c.balance.apps[size].target_seconds ?? 0;
+  return Math.max(baseLoc(c, size, day), studioCapacity(c, save) * target);
+}
+
+/**
  * Total LOC: base, plus every platform after the first, plus every feature. The priciest
  * platform counts as the first, so the order you pick platforms in doesn't matter.
  */
-export function appLoc(c: Content, save: Save, spec: AppSpec, day = save.day): number {
+export function appLoc(
+  c: Content,
+  save: Save,
+  spec: AppSpec,
+  day = save.day,
+  base = appBase(c, save, spec.size, day),
+): number {
   const cap = effects(c, save).platformLoc;
   const extras = spec.platforms.map((id) =>
     Math.min(cap, c.platforms.find((p) => p.id === id)?.loc ?? 0.35),
   );
   const platforms = extras.length > 1 ? extras.reduce((s, x) => s + x, 0) - Math.max(...extras) : 0;
-  return Math.round(baseLoc(c, spec.size, day) * (1 + platforms + featureLoc(c, spec.features)));
+  return Math.round(base * (1 + platforms + featureLoc(c, spec.features)));
 }
 
 /**
@@ -198,8 +216,18 @@ export interface Quote {
   lifespanDays: [number, number];
 }
 
-/** Everything the publish screen shows, for `openBugs` bugs left at launch. */
-export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day = save.day): Quote {
+/**
+ * Everything the publish screen shows, for `openBugs` bugs left at launch. `base` is the
+ * app's base size: a project's `base_loc`, or by default what an app started now gets.
+ */
+export function quote(
+  c: Content,
+  save: Save,
+  spec: AppSpec,
+  openBugs = 0,
+  day = save.day,
+  base = appBase(c, save, spec.size, day),
+): Quote {
   const b = c.balance;
   const year = yearAt(c, day);
   const g = c.genres.find((x) => x.id === spec.genre);
@@ -250,7 +278,7 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
   const sz = b.apps[spec.size];
   const code = codeValue(c, spec);
   const lifetime =
-    baseLoc(c, spec.size, day) *
+    base *
     code *
     rateAt(c, day) *
     sz.roi *
@@ -267,7 +295,7 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
     competition:
       competition(c, spec.genre, spec.topic, review, year, year) *
       cannibalization(c, save, { id: null, spec, review, launch_day: day }, day),
-    loc: appLoc(c, save, spec, day),
+    loc: appLoc(c, save, spec, day, base),
     code,
     bugRange: rawBugRange(c, spec).map((n) =>
       Math.max(1, Math.round(n * bugMultiplier(c, save))),
@@ -294,8 +322,9 @@ export function publish(
   name: string,
   spec: AppSpec,
   openBugs: number,
+  base = baseLoc(c, spec.size, save.day),
 ): PublishedApp {
-  const q = quote(c, save, spec, openBugs);
+  const q = quote(c, save, spec, openBugs, save.day, base);
   const [lo, hi] = q.lifespanDays;
   return {
     id,
@@ -304,6 +333,7 @@ export function publish(
     launch_day: save.day,
     lifespan_days: lo + (hi - lo) * hash(save.seed, "lifespan", id),
     lifetime: q.lifetime,
+    base_loc: base,
     appeal: q.appeal,
     review: q.review,
     open_bugs: openBugs,

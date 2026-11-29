@@ -238,6 +238,13 @@ export function teamLps(
   }, 0);
 }
 
+/**
+ * LOC/s the whole studio writes: the team (strike included, bug duty not) plus
+ * `assumed_clicks` clicks a second. Contracts and apps size themselves to it.
+ */
+export const studioCapacity = (c: Content, save: Save, e = effects(c, save)) =>
+  teamLps(c, save, e) + c.balance.assumed_clicks * locPerClick(c, save, e);
+
 export const salaries = (c: Content, save: Save) =>
   c.roles.reduce((sum, r) => sum + (save.staff[r.id] ?? 0) * r.salary, 0);
 

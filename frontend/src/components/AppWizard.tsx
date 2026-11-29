@@ -155,8 +155,12 @@ export function AppWizard(props: {
                   key={t}
                   type="button"
                   className={`choice${spec.size === t ? " choice--on" : ""}`}
-                  {...blockable(locked && `Opens at studio level ${sz.level}.`, () =>
-                    set({ size: t, features: spec.features.slice(0, sz.slots) }),
+                  {...blockable(
+                    locked && `Opens at studio level ${sz.level}.`,
+                    () => set({ size: t, features: spec.features.slice(0, sz.slots) }),
+                    `${t[0].toUpperCase() + t.slice(1)} app`,
+                    (sz.target_seconds ?? 0) > 0 &&
+                      `Grows with your studio: at least ${realTime(sz.target_seconds!)} of your whole team's work, so a bigger team's app earns more. Bugs don't grow with it.`,
                   )}
                 >
                   <span className="choice__name">{t[0].toUpperCase() + t.slice(1)}</span>

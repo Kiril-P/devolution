@@ -407,6 +407,10 @@ def test_time_travel_is_rejected():
         ({"projects": [{**app_project("p1", 3000), "priority": 4}]}, "priority must be"),
         ({"projects": [{**app_project("p1", 3000), "priority": 1.5}]}, "priority must be"),
         ({"projects": [{**app_project("p1", 3000), "priority": "high"}]}, "priority must be"),
+        ({"bug_duty": 0.3}, "save.bug_duty must be one of"),
+        ({"bug_duty": 2}, "save.bug_duty must be one of"),
+        ({"bug_duty": True}, "save.bug_duty must be one of"),
+        ({"bug_duty": "all"}, "save.bug_duty must be one of"),
         ({"apps": [{**published("a1", 0, 1), "spec": {**SPEC, "model": "free"}}]}, "model"),
         ({"apps": [{"id": "a1"}]}, "save.apps[0].name"),
     ],
@@ -422,6 +426,17 @@ def test_a_project_priority_is_optional_and_0_to_3(level):
     if level is not None:
         p["priority"] = level
     assert sv.shape_problems(later(start(), projects=[p])) == []
+
+
+@pytest.mark.parametrize("duty", [0, 0.25, 0.5, 0.75, 1, None])
+def test_bug_duty_is_optional_and_one_of_five_levels(duty):
+    # Playtest 2026-11-28: "set employees to only fix bugs" (rules.ts BUG_DUTY_LEVELS).
+    s = start()
+    nxt = later(s, bug_duty=duty) if duty is not None else later(s)
+    if duty is None:
+        nxt.pop("bug_duty", None)
+    assert sv.shape_problems(nxt) == []
+    assert check(s, nxt) == []
 
 
 def test_a_save_that_is_not_an_object_is_rejected():

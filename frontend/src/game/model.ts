@@ -440,7 +440,12 @@ export interface Save {
   /** Months already paid (payroll runs when the month index passes this). */
   paid_month: number;
   strike: boolean;
-  /** Seconds banked toward the next automatic bug fix. */
+  /**
+   * Bug duty (Team window): the share of every role that fixes bugs instead of writing code
+   * while bugs are open, one of BUG_DUTY_LEVELS (rules.ts). 0 in saves from before it.
+   */
+  bug_duty: number;
+  /** Seconds banked toward the next bug fix by the team (QA Automation and bug duty). */
   autofix: number;
   /** Next id number for offers, projects and apps. */
   serial: number;

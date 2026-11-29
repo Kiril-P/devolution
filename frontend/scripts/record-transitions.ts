@@ -1,6 +1,7 @@
 // Records real autosave transitions from the TS engine for progression's validator tests
 // (services/progression/tests/fixtures/engine_transitions.json). A greedy bot plays with
-// 30 clicks/s and saves every 60 s; the transitions it records must all be accepted.
+// 30 clicks/s, puts half the team on bug duty while a finished project waits on its bugs,
+// starts at most one app a minute and saves every 60 s; every transition must be accepted.
 //
 //   npx esbuild scripts/record-transitions.ts --bundle --platform=node --format=esm \
 //     --outfile=/tmp/rec.mjs && node /tmp/rec.mjs <out.json>
@@ -67,21 +68,34 @@ function bestSpec(s: Save, size: Tier): AppSpec | null {
   return best?.spec ?? null;
 }
 
-/** One real second of play: 30 clicks, the quiz, shipping, buying. */
+/**
+ * The real second the bot last started an app. Like a person going through the wizard, it
+ * starts at most one a minute: with bug duty nothing else slows apps down, and thousands of
+ * live apps would make a 3-hour recording take hours.
+ */
+let lastApp = -60;
+
+/** One real second of play: 30 clicks, the quiz, bug duty, shipping, buying. */
 function second(s: Save, t: number): Save {
   s = T.advance(C, s, 1);
   s = T.writeCode(C, s, 30);
   const bug = s.projects.find((p) => T.openBugs(s, p) > 0 && s.day >= p.locked_until);
   if (bug && t % 3 === 0) s = T.answerBug(C, s, bug.id, t % 7 !== 0);
+  // Bug duty: half the team on bugs while a finished project waits on them.
+  const duty = s.projects.some((p) => T.isComplete(p) && T.openBugs(s, p) > 0) ? 0.5 : 0;
+  if (s.bug_duty !== duty) s = T.setBugDuty(C, s, duty);
   for (const p of [...s.projects])
     if (T.isComplete(p) && T.openBugs(s, p) === 0) s = T.ship(C, s, p.id);
   if (T.derive(C, s).freeSlots > 0) {
     const level = levelOf(C, s.xp);
     const size: Tier =
       level >= 6 && s.cash > 2e5 ? "large" : level >= 2 && s.cash > 15000 ? "medium" : "small";
-    const spec = s.stats.contracts_done >= 3 ? bestSpec(s, size) : null;
-    if (spec) s = tries(s, (x) => T.startApp(C, x, spec, `App ${x.serial}`));
-    else if (s.offers.length) s = tries(s, (x) => T.acceptOffer(C, x, x.offers[0].id));
+    const spec = s.stats.contracts_done >= 3 && t - lastApp >= 60 ? bestSpec(s, size) : null;
+    if (spec) {
+      const before = s.projects.length;
+      s = tries(s, (x) => T.startApp(C, x, spec, `App ${x.serial}`));
+      if (s.projects.length > before) lastApp = t;
+    } else if (s.offers.length) s = tries(s, (x) => T.acceptOffer(C, x, x.offers[0].id));
   }
   const reserve = salaries(C, s) * 3;
   const next = nextOffice(C, s);

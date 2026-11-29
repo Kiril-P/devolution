@@ -82,6 +82,7 @@ def new_save(save_id: str, seed: int, c: dict) -> dict:
         "achievements": [],
         "paid_month": 0,
         "strike": False,
+        "bug_duty": 0,
         "autofix": 0,
         "serial": 1,
         "tutorial_offered": False,
@@ -681,6 +682,10 @@ def shape_problems(save) -> list[str]:
     for key in ("day", "xp", "serial"):
         if save[key] < 0:
             problems.append(f"save.{key} must be >= 0")
+    # Optional so saves from before bug duty still pass (rules.ts BUG_DUTY_LEVELS).
+    duty = save.get("bug_duty", 0)
+    if not _is(duty, NUM) or duty not in BUG_DUTY_LEVELS:
+        problems.append("save.bug_duty must be one of 0, 0.25, 0.5, 0.75, 1")
     # The engine's float sums leave the bank a hair below zero now and then.
     if save["bank"] < -ABS:
         problems.append("save.bank must be >= 0")
@@ -696,6 +701,9 @@ MAX_STAFF = 100_000
 MAX_OFFICE = 1_000
 # Project priority levels: 0 Pause, 1 Low, 2 Normal, 3 High.
 MAX_PRIORITY = 3
+# Bug duty: the share of the team that fixes bugs instead of coding (rules.ts BUG_DUTY_LEVELS).
+# What duty fixes needs no time bound here: bug_fixes_upper counts the bugs the projects carry.
+BUG_DUTY_LEVELS = (0, 0.25, 0.5, 0.75, 1)
 
 
 def _serial(item_id: str, letter: str) -> int | None:

@@ -77,3 +77,52 @@
   font: var(--t-label) / 1 var(--font-label);
   align-self: center;
 }
+
+/* Bug duty: [name | Off 25% 50% 75% All | what it's doing now], above the roles. */
+.duty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  margin-bottom: calc(var(--px) * 2);
+}
+.duty__name {
+  cursor: help;
+  white-space: nowrap;
+}
+.duty__seg {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  border: var(--px) solid var(--night-4);
+  background: var(--night-1);
+}
+.duty__opt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: calc(var(--px) * 2);
+  border: 0;
+  border-left: var(--px) solid var(--night-4);
+  background: none;
+  color: var(--beige-1);
+  font: inherit;
+  cursor: pointer;
+}
+.duty__opt:first-child {
+  border-left: 0;
+}
+.duty__opt:hover,
+.duty__opt:focus-visible {
+  color: var(--ivory);
+  background: var(--night-3);
+}
+.duty__opt--on,
+.duty__opt--on:hover {
+  background: var(--cyan-1);
+  color: var(--ivory);
+}
+.duty__now {
+  white-space: nowrap;
+}

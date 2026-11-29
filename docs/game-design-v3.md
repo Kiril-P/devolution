@@ -118,6 +118,8 @@ Bug *i* of *n* spawns when progress crosses `i / (n + 1)`, with ±5% seeded jitt
 
 With only Junior Devs that is one bug every 45 s (the founder's 30 s is faster); QA Speed I–III make it shorter, and the AI Debugger upgrade (2023, ×0.4) cuts it by 60%. Auto-fix works on the open-bug project with the highest priority first. It is always slower than an active player, as the brief asks, but it means a player who designs apps instead of quizzing still ships.
 
+**Bug duty (Team window).** Off / 25% / 50% / 75% / All: while bugs are open, that share of every role fixes bugs instead of writing code; when none are open, everyone codes again. Each person on duty fixes one bug every `fix_seconds` of their role (remote staff at `remote_output`), so it grows with the team: `bugs/s = share × Σ people / fix_seconds × speed`, where speed is ×0.5 before QA Automation and `1 / (QA speed upgrades × AI Debugger)` after it, ×`strike_factor` on strike. When bugs are open but no project can take code (all written, or the rest paused), the whole team is on duty, instead of the LOC piling up in the bank. Bug duty and the auto-fixer add up and work in the same order (highest priority first); a finished project with bugs shows when the team will have fixed them.
+
 ### 4.4 Shipping with open bugs
 
 The player may deliver a contract or publish an app with open bugs. The confirm dialog says what it costs, in plain words, before the click:
@@ -620,3 +622,14 @@ What a paid app earns by a share of its lifespan, as a share of its old lifetime
 Launch week stays as big (0.35 × 0.7 = 0.245 of the old lifetime, was 0.25); after it, sales stop much sooner and the total is 30% lower. Paid stays the fastest money, and subscription passes it at about 60% of the lifespan.
 
 Bot (`SIM=1 SIM_MINUTES=150`), before → after: the active bot sells 7 of 276 apps as Paid (was 238 of 303) and 251 on ads; the casual bot 4 of 118 (was 69 of 127). The bot ranks models by lifetime alone, so it now never needs Paid's early cash; a player who needs money this month still does. Offices, active: Tech Campus 31.4 → 35.5 min, Orbital HQ 59.3 → 70.3 min; casual: Orbital HQ 101.9 → 112.1 min. `paid_lifetime` is a balance value in the catalog editor, so it can be tuned on the live game without a deploy.
+
+## Bug duty after the playtest (2026-11-28)
+
+Playtest: "Have the option to set employees to only fix bugs, often I was waiting to release apps but had 40+ bugs to fix." The auto-fixer fixed one bug at a time for the whole studio (every 20 s at level 4, 3 s at best), however big the team: 150 people cleared a 50-bug app no faster than 3. In the balance bot a finished project was waiting on its bugs 57% of the time (active) and 33% (casual).
+
+Changes (`rules.ts` `dutyFixRate`, `tycoon.ts` `dutyNow`, `fixRate`, `setBugDuty`, the Team window, `saves.py`): Bug duty as in §4.3, a new save field `bug_duty` (0 in older saves; progression accepts only the five levels). Contracts and the app wizard still size work to the whole team. No catalog migration: half speed before QA Automation is `DUTY_BEFORE_QA` in `rules.ts`.
+
+What 25% duty fixes, from bot saves: about 0.2 bugs/s in 2003 (Coworking Space, 29 staff; the auto-fixer alone does 0.05), 2.6 bugs/s in 2005 (Tech Campus, 79 staff).
+
+Bot (`SIM=1 SIM_MINUTES=150`, half the team on duty while a finished project has bugs), before → after: waiting on bugs 57% → 28% of play (active), 33% → 10% (casual); offices about the same (Orbital HQ 70.3 → 72.2 min active, 112.1 → 111.9 min casual). With bugs no longer holding them back, the active bot ships 2,336 apps instead of 276 and its app income in 2012 is 8× higher: apps are still the same size whatever the team (#150), so late in the game one is written in seconds. Making apps grow with the studio (#150) is the fix for that.
+

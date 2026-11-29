@@ -181,13 +181,14 @@ Five steps, one screen each, with a live summary on the side (LOC, bugs, develop
 
 ### 6.2 Size
 
-| Size | Base LOC (2000) | Feature slots | Base bugs | Lifespan | ROI (now) |
-|---|---:|---:|---|---|---:|
-| Small | 2,500 | 2 | 2–4 | 3–6 months | 1.3 |
-| Medium | 15,000 | 5 | 5–10 | 12–24 months | 1.6 |
-| Large | 80,000 | 10 | 12–24 | 36–60 months | 1.9 |
+| Size | Base LOC (2000) | At least (studio output) | Feature slots | Base bugs | Lifespan | ROI (now) | XP |
+|---|---:|---:|---:|---|---|---:|---:|
+| Small | 2,500 | 60 s | 2 | 2–4 | 3–6 months | 1.3 | 1 |
+| Medium | 15,000 | 240 s | 5 | 5–10 | 12–24 months | 1.6 | 12 |
+| Large | 80,000 | 600 s | 10 | 12–24 | 36–60 months | 1.9 | 40 |
 
 - `base LOC × 1.08^(year − 2000)`: software gets bigger over time.
+- **Apps grow with the studio** (#150): the base is `max(base LOC for the year, studioCapacity × target_seconds)`, where `studioCapacity` is what contracts size themselves to (the team's LOC/s plus 1.5 clicks a second). Early on the fixed size wins; once the team writes more than that in a minute (small), 4 minutes (medium) or 10 minutes (large), the app grows with it, and so does its revenue. Bugs don't grow. The base is fixed on the project when it starts (`base_loc`) and kept on the published app.
 - Medium unlocks at level 2, Large at level 6.
 - **ROI target:** an average app (review 5) earns `ROI × LOC cost × rate(year)` over its whole life. A contract pays `1.0–1.5 × LOC × rate`, immediately. So apps beat contracts in the long run but make you wait; contracts stay the answer when payroll is due. This is the one balance lever that keeps the two paths honest.
 - Lifespan is rolled within the range and stretched up to +25% by a high review score.
@@ -334,7 +335,7 @@ Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when th
 
 ### 6.8 App experience and studio level
 
-Publishing gives XP: `50 × size (1/3/8) × review / 5`. Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
+Publishing gives XP: `50 × size (1/12/40) × review / 5` (was 1/3/8 until apps grew with the studio, #150). Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
 
 **The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 
@@ -632,4 +633,24 @@ Changes (`rules.ts` `dutyFixRate`, `tycoon.ts` `dutyNow`, `fixRate`, `setBugDuty
 What 25% duty fixes, from bot saves: about 0.2 bugs/s in 2003 (Coworking Space, 29 staff; the auto-fixer alone does 0.05), 2.6 bugs/s in 2005 (Tech Campus, 79 staff).
 
 Bot (`SIM=1 SIM_MINUTES=150`, half the team on duty while a finished project has bugs), before → after: waiting on bugs 57% → 28% of play (active), 33% → 10% (casual); offices about the same (Orbital HQ 70.3 → 72.2 min active, 112.1 → 111.9 min casual). With bugs no longer holding them back, the active bot ships 2,336 apps instead of 276 and its app income in 2012 is 8× higher: apps are still the same size whatever the team (#150), so late in the game one is written in seconds. Making apps grow with the studio (#150) is the fix for that.
+
+## Apps grow with the studio (2026-11-28 playtest, #150)
+
+Playtest: "I got stuck before moving to the Orbital HQ, bug fixing took a long time. I developed apps way too fast but they didn't earn a lot." A contract's code is the studio's output × 45 / 150 / 420 s, but an app's was a fixed size for its year (a large app 80,000 × 1.08^years). Revenue follows the code, so the bigger the team, the less an app was worth next to a contract: in 2005 a large contract was 20.4M LOC and a large app 0.3M. `appsVsContracts.test.ts` compared pay per LOC, which hid it; per launch, at the bot's 2005, 2010 and 2020 teams, a plain app earned under 20% of a same-size contract.
+
+Changes (`apps.ts` `appBase`, `rules.ts` `studioCapacity`, `tycoon.ts`, `saves.py`, catalog migration `0012_apps_grow_with_studio.sql`): `target_seconds` 60 / 240 / 600 per app size, the base fixed on the project and the app (`base_loc`; older projects and apps keep the fixed size), the validator bounding a base by the studio's best output between two saves. A plain app is now worth 0.82–1.21× a same-size contract per launch at those teams (new test), and features that pay back their code add more.
+
+Apps now take real time, so a studio ships far fewer of them (the active bot 13 by 2012, was 276), and XP per app had been tuned for apps that took seconds: the bot only reached level 10 by 2012 and never the Orbital HQ (level 16). App XP is now **1 / 12 / 40** (was 1 / 3 / 8); small apps and contracts are unchanged, so the opening plays the same.
+
+Bot (`SIM=1 SIM_MINUTES=150`), on top of bug duty (#149), before → after:
+
+| | Active | Casual |
+|---|---|---|
+| Apps' share of income from 2004 | 16% → 50% | 51% → 62% |
+| Tech Campus | 38.5 → 40.1 min | 68.8 → 66.8 min |
+| Orbital HQ | 72.2 → 75.6 min | 111.9 → 116.4 min |
+| Level 20 | 2006 → not by mid-2012 (19) | 2009 → not by mid-2012 (18) |
+| Waiting on bugs | 28% → 0% | 10% → 0% |
+
+The Orbital HQ price ($300M) stays: both bots reach it about when they did. With apps no longer finished in seconds, the active bot's 150-minute run takes 5 s again instead of almost 10 minutes (it had 2,000+ live apps). Levels come more slowly than before, which is the direction of #151 (pacing).
 

@@ -81,6 +81,7 @@ export function Header({
           "Clicks and your team write code into your projects.",
           `${formatRate(d.locPerClick)} LOC per click.`,
           "With nothing to work on, it piles up in the LOC bank. Pour it into a project any time.",
+          d.dutyNow > 0 && `${Math.round(d.dutyNow * 100)}% of the team is on bug duty.`,
         )}
       >
         <Icon name="loc" />
@@ -89,7 +90,7 @@ export function Header({
             {formatNumber(save.bank)}
           </span>
         </div>
-        <span className="hud__rate loc">+{formatRate(d.teamLps)}/s</span>
+        <span className="hud__rate loc">+{formatRate(d.codeLps)}/s</span>
       </div>
 
       <button

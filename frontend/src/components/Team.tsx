@@ -1,9 +1,17 @@
 import type { Content, Save } from "../game/model";
 import type { Derived } from "../game/rules";
-import { deskSplit, effects, hireBlock, hirePrice, roleLps } from "../game/rules";
+import {
+  BUG_DUTY_LEVELS,
+  DUTY_BEFORE_QA,
+  deskSplit,
+  effects,
+  hireBlock,
+  hirePrice,
+  roleLps,
+} from "../game/rules";
 import * as art from "../scene/assets";
 import { blockable, tip } from "./Tooltip";
-import { Section, costBlock, money } from "./ui";
+import { Section, costBlock, money, perMinute } from "./ui";
 import { formatRate } from "../format";
 
 /** Hiring (design §3): roles counted by type, salaries monthly, a headcount cap per office. */
@@ -13,6 +21,7 @@ export function Team(props: {
   derived: Derived;
   onHire(roleId: string): void;
   onFire(roleId: string): void;
+  onBugDuty(share: number): void;
   /** Before the first hire: only the first role, so the choice is obvious. */
   firstOnly?: boolean;
 }) {
@@ -55,6 +64,9 @@ export function Team(props: {
         </span>
       }
     >
+      {d.headcount > 0 && !props.firstOnly && (
+        <BugDuty content={c} save={save} derived={d} onChange={props.onBugDuty} />
+      )}
       <ul className="rows">
         {[...shown, ...(next ? [next] : [])].map((r) => {
           const owned = save.staff[r.id] ?? 0;
@@ -147,5 +159,71 @@ export function Team(props: {
         ))}
       </ul>
     </Section>
+  );
+}
+
+const DUTY_LABELS = ["Off", "25%", "50%", "75%", "All"];
+
+/**
+ * Bug duty (playtest 2026-11-28: "set employees to only fix bugs"): the share of every role
+ * that fixes bugs instead of writing code while bugs are open. Shown once someone is hired;
+ * the live numbers are what the setting costs and buys right now.
+ */
+function BugDuty(props: {
+  content: Content;
+  save: Save;
+  derived: Derived;
+  onChange(share: number): void;
+}) {
+  const { content: c, save, derived: d } = props;
+  const set = save.bug_duty ?? 0;
+  const qa = effects(c, save).autofix;
+  // What each level fixes in all, with QA Automation's own fixer, as "fixing …/min" shows it.
+  const auto = d.autofixSeconds === null ? 0 : 1 / d.autofixSeconds;
+  const now =
+    d.openBugs === 0
+      ? "no bugs open"
+      : d.fixRate > 0
+        ? `fixing ${perMinute(d.fixRate)}/min`
+        : `🐞 ${d.openBugs} open`;
+  return (
+    <div className="duty">
+      <span
+        className="duty__name"
+        {...tip(
+          "Bug duty",
+          "While bugs are open, this share of every role fixes them instead of writing code. When they're all fixed, everyone codes again.",
+          "With no code left to write, the whole team fixes bugs.",
+          !qa && `Half speed (${Math.round(DUTY_BEFORE_QA * 100)}%) until QA Automation.`,
+          d.autofixSeconds !== null &&
+            `QA Automation also fixes one every ${Math.round(d.autofixSeconds)} s on its own.`,
+        )}
+      >
+        Bug duty
+      </span>
+      <div className="duty__seg" role="radiogroup" aria-label="Bug duty">
+        {BUG_DUTY_LEVELS.map((x, i) => (
+          <button
+            key={x}
+            type="button"
+            role="radio"
+            aria-checked={x === set}
+            className={`duty__opt${x === set ? " duty__opt--on" : ""}`}
+            onClick={() => {
+              if (x !== set) props.onChange(x);
+            }}
+            {...tip(
+              x === 0 ? "Bug duty off" : `${DUTY_LABELS[i]} on bug duty`,
+              x === 0
+                ? "Everyone writes code; bugs wait for QA Automation or for you."
+                : `${perMinute(d.dutyRates[i] + auto)} bugs/min, ${formatRate(d.teamLps * x)} LOC/s less, while bugs are open.`,
+            )}
+          >
+            {DUTY_LABELS[i]}
+          </button>
+        ))}
+      </div>
+      <span className="duty__now muted">{now}</span>
+    </div>
   );
 }

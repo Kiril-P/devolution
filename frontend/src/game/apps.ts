@@ -256,6 +256,7 @@ export function quote(c: Content, save: Save, spec: AppSpec, openBugs = 0, day =
     sz.roi *
     appeal *
     breakdown.reach *
+    modelLifetime(c, spec.model) *
     e.revenueMult;
   const stretch =
     (1 + 0.25 * Math.min(1, Math.max(0, (review - 5) / 5))) *
@@ -315,8 +316,17 @@ export function publish(
 
 // ---------------------------------------------------------------- revenue curve
 
-const PAID_TAU = 0.15;
+/**
+ * Paid sales after launch week fall as exp(-u / PAID_TAU) over the lifespan fraction u: at
+ * 0.07 a paid app has earned 76% of its after-launch revenue by a tenth of its life and 99%
+ * by a third (playtest 2026-11-28: "lower revenue much faster").
+ */
+export const PAID_TAU = 0.07;
 const PAID_NORM = 1 - Math.exp(-1 / PAID_TAU);
+
+/** Lifetime revenue of this model against the same app sold another way (`paid_lifetime`). */
+export const modelLifetime = (c: Content, model: Model): number =>
+  model === "paid" ? (c.balance.paid_lifetime ?? 1) : 1;
 
 /** Share of the after-launch revenue earned by lifespan fraction u (0..1). */
 export function curveShare(model: Model, u: number, start = 0.3): number {

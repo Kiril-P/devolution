@@ -266,6 +266,25 @@ def test_market_curves():
     assert all(0 < s < 1 for s in shares)
 
 
+def test_paid_apps_sell_fast_and_earn_less_in_total():
+    # Playtest 2026-11-28: "Paid Upfront is too OP" (apps.ts PAID_TAU and modelLifetime).
+    assert sv.curve_share("paid", 0.1) > 0.75
+    assert sv.curve_share("paid", 1 / 3) > 0.99
+    paid_lifetime = C["balance"]["paid_lifetime"]
+    assert 0 < paid_lifetime < 1
+    day = 5 * 360
+
+    def per_fit(c: dict, model: str) -> float:
+        spec = {**SPEC, "model": model}
+        bound = sv.lifetime_upper(c, spec, day, sv.Effects(), False)
+        return bound / sv.model_fit(c, spec, sv.year_at(c, day))
+
+    assert per_fit(C, "paid") / per_fit(C, "subscription") == pytest.approx(paid_lifetime)
+    # Content from before catalog migration 0011 has no paid_lifetime: read as 1.
+    old = {**C, "balance": {k: v for k, v in C["balance"].items() if k != "paid_lifetime"}}
+    assert per_fit(old, "paid") / per_fit(old, "subscription") == pytest.approx(1)
+
+
 def test_feature_code_pays_back():
     assert sv.code_value(C, {**SPEC, "features": []}) == 1
     loc = next(f["loc"] for f in C["features"] if f["id"] == "user-accounts")

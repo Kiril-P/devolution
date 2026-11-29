@@ -537,6 +537,37 @@ describe("apps", () => {
     }
     expect(curveShare("paid", 0.15)).toBeGreaterThan(curveShare("subscription", 0.15));
   });
+
+  // Playtest 2026-11-28: "Paid Upfront is too OP … lower revenue much faster".
+  it("sells paid apps fast: most of it by a tenth of the lifespan, nearly all by a third", () => {
+    expect(curveShare("paid", 0.1)).toBeGreaterThan(0.75);
+    expect(curveShare("paid", 1 / 3)).toBeGreaterThan(0.99);
+    expect(curveShare("subscription", 1 / 3)).toBeLessThan(0.4);
+  });
+
+  it("gives a paid app paid_lifetime of what the same app earns sold another way", () => {
+    const s = appMaker();
+    // Lifetime and appeal both carry the model's fit; take it out to compare like for like.
+    const perFit = (c: typeof C, model: AppSpec["model"]) => {
+      const q = quote(c, s, spec({ model }));
+      return { lifetime: q.lifetime / q.breakdown.model, appeal: q.appeal / q.breakdown.model };
+    };
+    const paid = perFit(C, "paid");
+    const sub = perFit(C, "subscription");
+    expect(paid.lifetime / sub.lifetime).toBeCloseTo(C.balance.paid_lifetime!, 6);
+    expect(C.balance.paid_lifetime).toBeLessThan(1);
+    // Only the money: the review (and the XP that comes with it) doesn't pay for it.
+    expect(paid.appeal).toBeCloseTo(sub.appeal, 9);
+    // Content cached from a catalog before migration 0011 has no paid_lifetime: read as 1.
+    const old = { ...C, balance: { ...C.balance, paid_lifetime: undefined } };
+    expect(perFit(old, "paid").lifetime / perFit(old, "subscription").lifetime).toBeCloseTo(1, 6);
+  });
+
+  it("keeps the launch week about where it was before the nerf (0.25 of the old lifetime)", () => {
+    const week = C.balance.paid_launch_share * C.balance.paid_lifetime!;
+    expect(week).toBeGreaterThan(0.22);
+    expect(week).toBeLessThan(0.28);
+  });
 });
 
 describe("market", () => {

@@ -434,6 +434,7 @@ BALANCE = obj({
     "devops_bug_floor": share(),
     "app_loc_growth": positive(),
     "paid_launch_share": share(),
+    "paid_lifetime": share(),  # a paid app's lifetime revenue against another model's
     "noise": share(),
     "trend_bonus": positive(),
     "trend_both_bonus": positive(),

@@ -8,6 +8,7 @@ import {
   fitOf,
   missingMustHaves,
   modelFit,
+  modelLifetime,
   quote,
   specProblem,
   synergyKnown,
@@ -47,7 +48,7 @@ const FIT_CLASS: Record<Fit, string> = {
 };
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const MODEL_TEXT: Record<Model, string> = {
-  paid: "Paid upfront: a big launch week, then it fades fast. Best for utility software and games.",
+  paid: "Paid upfront: the biggest launch week, then sales drop off fast. Best for utility software and games.",
   subscription: "Subscription: grows, holds steady, fades at the end. Best for ongoing services.",
   ads: "Ad-supported: like subscription but scales with how many people can reach it. Poor on professional or sensitive topics.",
 };
@@ -345,6 +346,9 @@ export function AppWizard(props: {
                   </span>
                   <span className="muted">
                     {MODEL_TEXT[m]}{" "}
+                    {m === "paid" && modelLifetime(c, m) < 1
+                      ? `Earns ${pct(1 - modelLifetime(c, m))} less over its life. `
+                      : ""}
                     {genreKnown
                       ? `Fit here: ${MODEL_WORD(modelFit(c, { ...spec, model: m }, year))}.`
                       : ""}

@@ -119,7 +119,7 @@ The CI workflow runs on pull requests and non-main branch pushes, and is callabl
 The one-time resource setup is [`infrastructure/azure/provision.sh`](infrastructure/azure/provision.sh). It is run once, by hand, by the Azure owner; after that only CD changes Azure. It expects the resource group `rg-sdd-<class>-g<N>` and the managed identity `sdd-<class>-g<N>-github` to exist already (the course provides both).
 
 1. Install the Azure CLI and `sqlcmd`, then `az login --tenant <IE tenant>`.
-2. Export the inputs in your shell. Never put the passwords in a file in the repository.
+2. Export the inputs in your shell. Never put the passwords in a file in the repository. If one leaks anyway, follow [`docs/leaked-secret.md`](docs/leaked-secret.md).
    ```bash
    export AZURE_SUBSCRIPTION_ID=...  CLASS_CODE=3a  GROUP_NUMBER=1
    export SQL_ADMIN_PASSWORD=...  PROGRESSION_DB_PASSWORD=...  CATALOG_DB_PASSWORD=...
@@ -133,7 +133,7 @@ The one-time resource setup is [`infrastructure/azure/provision.sh`](infrastruct
 
 ## Deployment
 
-Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. The live URLs are at the top of this file; every CD run on `main` since 2026-11-25 21:05 UTC has been green.
+Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. The live URLs are at the top of this file. Since 2026-11-25 21:05 UTC every CD run on `main` that started its jobs has been green, with one exception: on 2026-11-27 at 23:50 UTC GitHub Actions refused to start jobs because of a billing limit on the account, so CD run 51 failed before deploying anything, and some merges in the next hours got no CD run of their own. The repository was made public on 2026-11-28 to get Actions running again, and the next green CD run (16:48 UTC that day) deployed everything merged in between.
 
 After the health gate, [`infrastructure/smoke/smoke-test.sh`](infrastructure/smoke/smoke-test.sh)
 checks the live system end to end: catalog serves its definitions, a new game is created,

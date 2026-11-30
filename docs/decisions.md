@@ -1,6 +1,16 @@
 # Decision Records
 
-> Status of every record: **Proposed** (draft written on 2026-11-18). Mark one **Accepted** once the team has agreed to it at planning. Adjust the Consequences section once you've lived with the decision.
+Status on 2026-11-30, checked against what runs on `main`. There is no ADR-7 or ADR-8. Six records are in force; ADR-3 is kept for the history.
+
+| ADR | Status | Note |
+| --- | --- | --- |
+| ADR-1 Two services | Accepted | Since ADR-9, progression also reads the catalog's content when it checks a save, not only when the player buys something. |
+| ADR-2 Storage | Accepted | |
+| ADR-3 Economy settled from a timestamp | Superseded by ADR-9 | The Release 1 rules. The browser now runs the simulation and progression bounds each save. |
+| ADR-4 Deployment and pipeline | Accepted | Bicep was not built; `provision.sh` is the setup. CD also runs the smoke test after the health gate. |
+| ADR-5 Monitoring and failure isolation | Accepted | |
+| ADR-6 Frontend | Accepted | The admin key is a Container Apps secret (`admin-key`), not a GitHub secret; rotation is in [`leaked-secret.md`](leaked-secret.md). |
+| ADR-9 Studio tycoon (v3) | Accepted | |
 
 ## ADR-1: Two services: progression and catalog
 
@@ -42,7 +52,7 @@
 - **Context:** Static UI on SWA. Game-like interactivity, and a room that should visibly grow with the company. The catalog CRUD is public on the internet.
 - **Decision:** Vite + React + TypeScript built to static files, with runtime `config.js` for service URLs. Look: Night Shift (dark, rainy, CRT-lit pixel art). UI chrome is HTML/CSS with colours from one palette file. The scene is a 480×270 native canvas scaled by whole numbers, built from a background per stage, a station sprite per supervised tier and small sprite sheets (spec §9), with placeholder boxes until the art exists. Catalog writes need an `X-Admin-Key` header, which the editor asks the user for and keeps in `sessionStorage`.
 - **Alternatives:** Plain HTML/JS: fewer tools, but managing state is harder for the shop and editor. CSS-only themes per stage: no room that grows. One generated image per stage: can't change when staff are added. Real auth is out of scope (GA §3c).
-- **Consequences:** CI also has to lint and build the frontend. Code never waits for art, and a new tier needs only its art and one layout entry. The art pipeline is extra work, so it runs alongside the pipeline work, never ahead of it. The admin key is a GitHub secret that we rotate if it leaks.
+- **Consequences:** CI also has to lint and build the frontend. Code never waits for art, and a new tier needs only its art and one layout entry. The art pipeline is extra work, so it runs alongside the pipeline work, never ahead of it. The admin key is a Container Apps secret that we rotate if it leaks ([`leaked-secret.md`](leaked-secret.md)).
 
 ## ADR-9: Studio tycoon (v3); the browser runs the rules, progression checks each save
 

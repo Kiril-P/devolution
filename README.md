@@ -167,7 +167,7 @@ Last check, on 2026-11-30 against images `3b99392`: the workspace, SQL servers, 
 - read-only or default fields Azure fills in (`runningStatus`, `exposedPort`, `stableInboundIP`);
 - the GitHub repository link stored on the Static Web App, which Bicep leaves out.
 
-The image, scale, CPU, memory, environment variables (and their order) and workload profile all match. The DEVOLUTION workbook shows as "to create" because it doesn't exist in the group yet.
+The image, scale, CPU, memory, environment variables (and their order) and workload profile all match. The DEVOLUTION workbook showed as "to create" because it had never been created; it was created the same day with the workbook step of `provision.sh` (`build_workbook.py` and `az resource create`).
 
 ## Deployment
 

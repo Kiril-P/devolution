@@ -1282,6 +1282,23 @@ def test_purchases_need_the_cash_at_the_time():
     assert rejected(s, nxt, mentions="had at most")
 
 
+def test_a_strike_in_the_red_still_saves():
+    # #143, telemetry game fd889a19579d: payroll pushed cash below 0, a strike started,
+    # and the next saves (nothing bought) were refused with "bought 0 worth".
+    s = start(staff={"junior-dev": 3}, cash=-864, strike=True, day=25)  # payday on day 30
+    nxt = later(s, 10)
+    assert nxt["cash"] < -864
+    assert check(s, nxt) == []
+    assert check(nxt, later(nxt, 10)) == []
+
+
+def test_buying_in_the_red_is_still_refused():
+    s = hiring(staff={"intern": 1}, cash=-864, strike=True)
+    price = sv.hire_price(C, C["roles"][0], 1)
+    nxt = later(s, staff={"intern": 2}, cash=-864 - price)
+    assert rejected(s, nxt, mentions="had at most")
+
+
 def test_an_offer_has_one_owner():
     o = offer()
     s = start(serial=3, offers=[o])

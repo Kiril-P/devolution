@@ -151,23 +151,21 @@ Each service writes one JSON line per request to stdout (`svc`, `method`, `path`
 
 ## Team
 
-Workstreams (see [`plan.md`](plan.md) §4) are taken from the `ws-*` labels on each member's assigned issues. Product Owner and Scrum Master per sprint are recorded in [`docs/scrum/`](docs/scrum/).
+The [GitHub Project](https://github.com/users/Kiril-P/projects/4) tracks the team's work. Sprint records are in [`docs/scrum/`](docs/scrum/).
 
-| Name    | GitHub                                           | Workstreams |
+| Name    | GitHub                                           | Workstreams and recorded contributions |
 | ------- | ------------------------------------------------ | ----------- |
 | Kiril   | [Kiril-P](https://github.com/Kiril-P)            | B progression, C catalog, D game screen, E editor, G docs |
 | Nicolas | [nicolas-gls](https://github.com/nicolas-gls)    | A Azure + CD, F CI |
 | Declan  | [Declamski](https://github.com/Declamski)        | D game screen, F CI + monitoring |
 | Georgy  | [G-Lifshitz](https://github.com/G-Lifshitz)      | C catalog, E editor |
-| Rodrigo | [RdrgBlnc](https://github.com/RdrgBlnc)          | TODO(team) |
+| Rodrigo Blanco | [RdrgBlnc](https://github.com/RdrgBlnc)          | Rebalanced upfront app revenue ([#147](https://github.com/Kiril-P/devolution/pull/147)). Merged the backend UI integration ([#57](https://github.com/Kiril-P/devolution/pull/57)) and telemetry build attribution ([#140](https://github.com/Kiril-P/devolution/pull/140)) |
 | Will    | [kaspersen-will](https://github.com/kaspersen-will) | B progression, D game screen, E editor |
 
 ## Repository docs
 
 - [`AGENTS.md`](AGENTS.md): working rules for humans and AI agents
-- [`KICKOFF.md`](KICKOFF.md): the early context files at the root (temporary)
-- [`plan.md`](plan.md): scope, work split, timeline
-- [`game-design.md`](game-design.md): game concept, eras, upgrades, look and feel
+- [`docs/game-design-v3.md`](docs/game-design-v3.md): studio tycoon mechanics and creative direction
 - [`docs/spec.md`](docs/spec.md): API, game rules, data model, conventions
 - [`docs/compliance-matrix.md`](docs/compliance-matrix.md): every requirement and its status
 - [`docs/decisions.md`](docs/decisions.md), [`docs/data-model.md`](docs/data-model.md), [`docs/scrum/`](docs/scrum/), [`AI_USAGE.md`](AI_USAGE.md)

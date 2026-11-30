@@ -264,6 +264,23 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
       // don't grow with the studio yet, #150), and thousands of live apps take minutes.
     }, 900_000);
 
+  it("keeps the early game on the design's targets (§11)", () => {
+    // "12.3 min (8 Jul 2001)" → minutes and year; a mark never reached counts as never.
+    const at = (marks: Record<string, string>, k: string) => {
+      const m = /^([\d.]+) min \(.*(\d{4})\)$/.exec(marks[k] ?? "");
+      return m ? { min: Number(m[1]), year: Number(m[2]) } : { min: Infinity, year: Infinity };
+    };
+    const active = play(PROFILES[0], 60).marks;
+    expect(at(active, "first small app").min, "active: first app").toBeLessThanOrEqual(5);
+    expect(at(active, "first medium app").min, "active: first medium app").toBeLessThanOrEqual(20);
+    expect(at(active, "office Coworking Space").year, "active: Coworking").toBeLessThanOrEqual(
+      2004,
+    );
+    expect(at(active, "first large app").year, "active: first large app").toBeLessThanOrEqual(2008);
+    const casual = play(PROFILES[1], 30).marks;
+    expect(at(casual, "first strike").year, "casual: no strike in 2001-2002").toBeGreaterThan(2002);
+  }, 900_000);
+
   it("takes the casual bot 150-200 minutes to reach level 20 without a long unlock gap", () => {
     const { levelMinutes } = play(PROFILES[1], 210);
     expect(levelMinutes[20]).toBeGreaterThanOrEqual(150);

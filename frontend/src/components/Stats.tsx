@@ -158,7 +158,7 @@ function SoundToggle() {
   return (
     <>
       <h3 className="settings__heading">Sound</h3>
-      <p className="muted">Lo-fi for every room, keyboard clacks and coins.</p>
+      <p className="muted">Lo-fi beats for every room, plus keyboard clacks and coins.</p>
       <button type="button" className="btn" aria-pressed={!muted} onClick={() => setMuted(!muted)}>
         {muted ? "Turn sound on" : "Turn sound off"}
       </button>

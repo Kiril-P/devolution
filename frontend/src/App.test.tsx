@@ -291,4 +291,50 @@ describe("App", () => {
     expect(screen.queryByLabelText(/PROJECTS\.EXE/)).toBeTruthy();
     input.remove();
   });
+  it("says Catalog offline where you buy while catalog is down, and drops it when it's back", async () => {
+    const start = pastTheOpening({ id: "g1" });
+    let catalogUp = false;
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (url.startsWith("http://cat")) {
+          if (!catalogUp) throw new TypeError("network");
+          return json(DEFAULT_CONTENT);
+        }
+        if (url.endsWith("/saves") && init.method === "POST")
+          return json({ id: "g1", revision: 1, save: start }, 201);
+        if (url.includes("/saves/")) return json({ id: "g1", revision: 1, save: start });
+        return json({});
+      }),
+    );
+    window.DEVOLUTION_CONFIG = {
+      progressionUrl: "http://prog",
+      catalogUrl: "http://cat",
+      engine: "http",
+    };
+    try {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      render(<App />);
+      expect(await screen.findByText("The Basement")).toBeTruthy();
+      // Not a toast: the game itself keeps going.
+      expect(screen.queryByText(/catalog offline/i)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /^team$/i }));
+      expect(within(screen.getByLabelText("TEAM.EXE")).getByText(/catalog offline/i)).toBeTruthy();
+      fireEvent.click(screen.getAllByRole("button", { name: /^upgrades$/i })[0]);
+      expect(screen.getAllByText(/catalog offline/i).length).toBeGreaterThan(0);
+      // Catalog wakes up: the next background retry picks it up and the note goes.
+      catalogUp = true;
+      await act(async () => {
+        vi.advanceTimersByTime(16_000);
+      });
+      expect(screen.queryByText(/catalog offline/i)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -252,6 +252,14 @@ export default function App() {
     />
   );
 
+  // Catalog didn't answer: the shop runs on the last copy of its prices and useTycoon
+  // keeps retrying in the background. A calm line where you buy, not a toast (GA §6).
+  const offlineNote = game.contentOffline && (
+    <p className="offline-note" role="status">
+      Catalog offline. Prices are from the last copy; buying still works.
+    </p>
+  );
+
   const body = (t: CompactTab) => {
     switch (t) {
       case "projects":
@@ -303,40 +311,46 @@ export default function App() {
         );
       case "roster":
         return (
-          <Team
-            content={content}
-            save={save}
-            derived={derived}
-            firstOnly={calm?.oneRole}
-            onHire={(id) => {
-              if (act((c, s) => T.hire(c, s, id))) {
-                const art = content.roles.find((r) => r.id === id)?.art;
-                if (art) purchases.bought("hire", art);
-                else audio.play("hire");
-              }
-            }}
-            onFire={(id) => act((c, s) => T.fire(c, s, id))}
-            onBugDuty={(share) => act((c, s) => T.setBugDuty(c, s, share))}
-          />
+          <>
+            {offlineNote}
+            <Team
+              content={content}
+              save={save}
+              derived={derived}
+              firstOnly={calm?.oneRole}
+              onHire={(id) => {
+                if (act((c, s) => T.hire(c, s, id))) {
+                  const art = content.roles.find((r) => r.id === id)?.art;
+                  if (art) purchases.bought("hire", art);
+                  else audio.play("hire");
+                }
+              }}
+              onFire={(id) => act((c, s) => T.fire(c, s, id))}
+              onBugDuty={(share) => act((c, s) => T.setBugDuty(c, s, share))}
+            />
+          </>
         );
       case "upgrades":
         return (
-          <UpgradesTab
-            key={upgradeTab}
-            content={content}
-            save={save}
-            tab={upgradeTab}
-            onBuy={(id) => {
-              if (act((c, s) => T.buyUpgrade(c, s, id))) {
-                const prop = content.upgrades.find((u) => u.id === id)?.prop;
-                if (prop) purchases.bought("upgrade", prop);
-                else audio.play("buy");
-              }
-            }}
-            onUnlock={(kind, id) => act((c, s) => T.unlock(c, s, kind, id)) && audio.play("buy")}
-            onResearch={(g) => act((c, s) => T.research(c, s, g)) && audio.play("buy")}
-            onMove={() => act((c, s) => T.moveOffice(c, s))}
-          />
+          <>
+            {offlineNote}
+            <UpgradesTab
+              key={upgradeTab}
+              content={content}
+              save={save}
+              tab={upgradeTab}
+              onBuy={(id) => {
+                if (act((c, s) => T.buyUpgrade(c, s, id))) {
+                  const prop = content.upgrades.find((u) => u.id === id)?.prop;
+                  if (prop) purchases.bought("upgrade", prop);
+                  else audio.play("buy");
+                }
+              }}
+              onUnlock={(kind, id) => act((c, s) => T.unlock(c, s, kind, id)) && audio.play("buy")}
+              onResearch={(g) => act((c, s) => T.research(c, s, g)) && audio.play("buy")}
+              onMove={() => act((c, s) => T.moveOffice(c, s))}
+            />
+          </>
         );
       case "market":
         return <Market content={content} save={save} />;
@@ -568,8 +582,9 @@ export default function App() {
         />
       )}
 
-      {/* No toast when only catalog is asleep: the cached definitions play the same, and
-          useTycoon swaps the fresh ones in once it wakes up. */}
+      {/* No toast when only catalog is asleep: the cached definitions play the same, the
+          Team and Upgrades windows say so (offlineNote), and useTycoon swaps the fresh ones
+          in once it wakes up. */}
       {game.saveOffline && (
         <p className="toast toast--sticky" role="status">
           Can't reach the server. Your game is saved in this browser for now.

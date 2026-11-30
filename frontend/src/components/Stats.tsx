@@ -129,7 +129,7 @@ export function Settings({
       {onPostcard && (
         <>
           <h3 className="settings__heading">Postcard</h3>
-          <p className="muted">Save a picture of your office, as it is right now.</p>
+          <p className="muted">Save a picture of your office, exactly as it looks right now.</p>
           <button type="button" className="btn" onClick={onPostcard}>
             Save postcard
           </button>

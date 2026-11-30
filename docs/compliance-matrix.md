@@ -1,6 +1,6 @@
 # Compliance Matrix
 
-Every requirement in the assignment, where we meet it, and how far along it is. **GA** = `Group_Assignment.pdf`, **AG** = `a2-azure-deployment-guide.pdf`.
+Every requirement in the assignment, where we meet it, and how far along it is. **GA** = the course’s Group Assignment brief. **AG** = the course’s Azure deployment guide.
 
 The Status column uses five levels: `pending` → `implemented` (code merged) → `local` (checked with compose) → `ci` (checked in CI) → `deployed` (checked on Azure). Only move an item up when the check has really been done. For GitHub settings (branch protection, packages), `deployed` means checked on the live repository.
 
@@ -9,9 +9,9 @@ The last column says what was checked on 2026-11-29 against the live system (dep
 | Ref | Requirement | How we meet it | WS | Status | Checked (2026-11-29) |
 |---|---|---|---|---|---|
 | GA §1 | `main` deployable at all times | Branch protection + CI required + CD health gate | A/F | deployed | Protection on `main` (admins included, no force push); CD deploys only after CI passes, then health gate + smoke test. A failed CI run (27 Nov) skipped publish and deploy. |
-| GA §2 | PO + SM rotate each sprint, recorded | `docs/scrum/sprint-N.md` header | G | pending | Role table in each sprint file, but filled in only for sprint 0; sprints 1–2 say `TODO(team)`, no `sprint-3.md`. |
+| GA §2 | PO + SM rotate each sprint, recorded | `docs/scrum/sprint-N.md` header | G | pending | Roles recorded for sprint 0 (PO Nico, SM Kiril) and sprint 2 (PO Kiril, SM Nico); sprint 1 was not run; sprint 3 roles still `TODO(team)`. |
 | GA §2 | Backlog in GitHub Projects, user stories + acceptance criteria | Issues use the user-story template and are added to the Project | G | implemented | Project board has 40 items; 26 of 57 issues use the user-story template. |
-| GA §2 | Planning/Review/Retro written up | `docs/scrum/sprint-{0,1,2}.md` | G | pending | Sprint 0 written up; sprints 1–2 are still `TODO(team)`. |
+| GA §2 | Planning/Review/Retro written up | `docs/scrum/sprint-{0,1,2,3}.md` | G | implemented | All four sprints written up. Sprint 0 met in person on 18 Nov; later planning, reviews and retros were held in the team's WhatsApp group with tasks on the Project board, so dates and attendees weren't kept. Sprint 3 review and retro are due at the hand-in. |
 | GA §2 | DoD: reviewed PR, CI green, deployed | `docs/scrum/definition-of-done.md`, PR template | G | implemented | `definition-of-done.md` and PR template on `main`. |
 | GA §2 | Every change via PR approved by another member; no direct push | Branch protection: 1 approval, required checks, no bypass | A | deployed | Branch protection: 1 approval, stale reviews dismissed, 5 required checks, `enforce_admins` on, no force push. The last 30 merged PRs each have an approval. |
 | GA §3a | Static UI on Azure Static Web Apps | `frontend/` → SWA `<prefix>-ui` | D/A | deployed | UI and `/editor` return 200 on SWA; live `config.js` points at both services with `engine: "http"`. |
@@ -48,10 +48,10 @@ The last column says what was checked on 2026-11-29 against the live system (dep
 | GA §7 | README: product, live URL, diagram, run/test locally, reproduce Azure, team + GitHub usernames | `README.md` | G/A | implemented | On `main` with live URL, architecture, run/test, Azure, team. Says every CD run since 25 Nov was green, but runs on 27 Nov failed (billing outage). |
 | GA §7 | `docs/decisions.md` (4–6 ADRs) | | G | implemented | 6 ADRs in force (ADR-1, 2, 4, 5, 6, 9), plus ADR-3 kept as **Superseded** by ADR-9 (#145). |
 | GA §7 | `docs/data-model.md` with diagram matching migrations | | B/C | implemented | Mermaid ER diagram matches the tables the migrations leave (`definitions`, `saves`, `save_events`). |
-| GA §7 | `docs/scrum/` DoD + one file per sprint | | G | pending | DoD and sprints 0–2 exist; sprints 1–2 are placeholders, no `sprint-3.md`. |
-| GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Everyone adds rows to it in their own PRs | all | implemented | 77 rows, including the workflows, Dockerfiles and `provision.sh`. |
-| GA §7 | Commit tagged `submission` on `main` before deadline | hand-in day | G | pending | No tags in the repo yet. |
-| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Rehearse before the Sprint Review (`TODO(team)`: date once the new hand-in date is confirmed) | all | pending | Not rehearsed yet (#68). |
+| GA §7 | `docs/scrum/` DoD + one file per sprint | | G | implemented | DoD and sprint records 0–3 are in the repository (#141). Sprint roles and meetings still need team confirmation. |
+| GA §7 | `AI_USAGE.md` incl. workflows, Dockerfiles, IaC | Work is logged in the originating PR | all | implemented | 84 rows, including workflows, Dockerfiles and `provision.sh`. Members still need to confirm outstanding explanations and personal checks. |
+| GA §7 | Commit tagged `submission` on `main` before deadline | Hand-in on 1 December 2026 at 23:59 ([#20](https://github.com/Kiril-P/devolution/issues/20)) | G | pending | No tags in the repo yet. |
+| GA §8 | Live demo, change merged during review going through pipeline, dashboard + SLO, next sprint + retro | Track rehearsal and review evidence in [#68](https://github.com/Kiril-P/devolution/issues/68) | all | pending | Not rehearsed yet (#68). |
 | GA §9 | Individual contribution statement on Blackboard | Each member, by themselves | all | pending | Done by each member outside the repo. |
 | AG step 8 | GHCR packages public, `provenance: false` | After the first deploy | A | deployed | Both `:<sha>` manifests pull anonymously from ghcr.io and are single OCI manifests (no attestation index); `provenance: false` in `cd.yml`. |
 | AG step 8 | UI handles 503 cold start with a clear message | spec §8; `frontend/src/game/http.ts` (8 s timeout, local backup), connecting screen with Retry in `App.tsx` (#13) | D | implemented | Not seen in a browser for this check. |

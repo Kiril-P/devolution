@@ -5,17 +5,17 @@
 
 **Assignment goal for this sprint:** MVP complete, monitoring, documentation
 
-**Deadline change during the sprint:** the hand-in moved from 24 Nov to 1 Dec (`plan.md` §1, updated 23 Nov). The work left in this milestone was finished on 25–26 Nov, inside Sprint 3 (`sprint-3.md`).
+**Deadline change during the sprint:** the hand-in moved from 24 Nov to 1 Dec ([the kickoff plan](https://github.com/Kiril-P/devolution/blob/1036d46/plan.md) §1, updated 23 Nov). The work left in this milestone was finished on 25–26 Nov, inside Sprint 3 (`sprint-3.md`).
 
 | Role | Member |
 |---|---|
-| Product Owner | TODO(team) |
-| Scrum Master | TODO(team) |
+| Product Owner | Kiril |
+| Scrum Master | Nico |
 | Developers | everyone |
 
 ## Sprint Planning
-- **Date / attendees:** TODO(team). `plan.md` §5 planned Sprint 2 Planning for the class session S30 on Thu 19 Nov; no record of it is in the repository.
-- **Sprint Goal:** TODO(team). The goal written down before the sprint (`plan.md` §5, 18 Nov) was "Hello World deployed by the pipeline" by 20 Nov, then the MVP core loop, monitoring and docs by 24 Nov, with pipeline work before features.
+- **Date / attendees:** Held in the team's WhatsApp group (discussion and votes), not as an in-person meeting; tasks were then assigned on the GitHub Project board. Exact dates and attendees weren't written down.
+- **Sprint Goal:** no separate goal was written down. The goal written down before the sprint ([the kickoff plan](https://github.com/Kiril-P/devolution/blob/1036d46/plan.md) §5, 18 Nov) was "Hello World deployed by the pipeline" by 20 Nov, then the MVP core loop, monitoring and docs by 24 Nov, with pipeline work before features.
 - **Items selected:** the 21 issues in the milestone "Sprint 2 (19–24 Nov)". Issues [#1](https://github.com/Kiril-P/devolution/issues/1)–[#18](https://github.com/Kiril-P/devolution/issues/18) were put in it when the backlog was created on 18 Nov; [#26](https://github.com/Kiril-P/devolution/issues/26) (23 Nov), [#30](https://github.com/Kiril-P/devolution/issues/30) and [#37](https://github.com/Kiril-P/devolution/issues/37) (24 Nov) were added during the sprint.
 
 | WS | Items |
@@ -29,7 +29,7 @@
 | G Docs | [#30](https://github.com/Kiril-P/devolution/issues/30) |
 
 ## Sprint Review
-- **Date / attendees:** TODO(team). No Sprint 2 Review is recorded in the repository. The assignment scheduled the review for 25–26 Nov in class; write its date and attendees here only if it took place.
+- **Date / attendees:** Held in the team's WhatsApp group (discussion and votes), not as an in-person meeting; tasks were then assigned on the GitHub Project board. Exact dates and attendees weren't written down.
 - **Done by the end of 24 Nov:**
   - Definition of Done and Sprint 0 record, [#22](https://github.com/Kiril-P/devolution/issues/22) (merged 22 Nov).
   - Azure resources provisioned once with `infrastructure/azure/provision.sh` on 23 Nov (recorded by Nicolas in `AI_USAGE.md`); the CI/CD and provisioning PR [#23](https://github.com/Kiril-P/devolution/issues/23) was opened on 23 Nov and merged on 25 Nov.
@@ -57,15 +57,14 @@
 | [#37](https://github.com/Kiril-P/devolution/issues/37) | [#38](https://github.com/Kiril-P/devolution/issues/38) | 25 Nov |
 
   The milestone was closed on 26 Nov with all 21 items closed.
-- **Stakeholder feedback:** TODO(team)
+- **Stakeholder feedback:** none recorded.
 
 ## Retrospective
-- **Date / attendees:** TODO(team). Not recorded in the repository.
-- **Went well:** TODO(team)
-- **To improve:** TODO(team)
-- **Agreements for next sprint:** TODO(team)
+- **Date / attendees:** Held in the team's WhatsApp group (discussion and votes), not as an in-person meeting; tasks were then assigned on the GitHub Project board. Exact dates and attendees weren't written down.
+- **Went well / to improve:** Not written down; the team discussed the sprint in its WhatsApp group (see the observations below).
+- **Agreements for next sprint:** none written down.
 
-**Observations from the record, to be confirmed by the team** (not the outcome of a meeting):
+**Observations from the record** (not the outcome of a meeting):
 - **Work arrived in one batch at the end.** Only [#21](https://github.com/Kiril-P/devolution/issues/21) and [#22](https://github.com/Kiril-P/devolution/issues/22) were opened before 23 Nov, 16 PRs were opened on 23–24 Nov, and all 21 items were closed between 24 and 26 Nov.
 - **Done before deployed.** [#4](https://github.com/Kiril-P/devolution/issues/4) and [#7](https://github.com/Kiril-P/devolution/issues/7) were closed on 24 Nov, before any CD run had succeeded, so they did not yet meet Definition of Done item 3 ("deployed").
-- **Reviews held.** Every PR merged in this period had an approval from another member (branch protection, `plan.md` §7).
+- **Reviews held.** Every PR merged in this period had an approval from another member (branch protection, [the kickoff plan](https://github.com/Kiril-P/devolution/blob/1036d46/plan.md) §7).

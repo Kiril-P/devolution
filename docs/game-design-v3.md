@@ -22,7 +22,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 | Real history ends | about 2025 (≈ 5 h of play). After that the timeline turns speculative (quantum, aliens, the Singularity) and the end game runs to 2050. |
 | Pause | The player can pause (space bar). Modals (app wizard, bug quiz) do **not** pause time; that is part of the pressure. |
 | Closed tab | **Time stops.** The calendar is the core of the game; an 8-hour absence would skip 40 years and kill every app. On return, a short "while you were away" note is shown only if a month boundary was mid-way. The old 8 h offline settle is removed. |
-| Ticks | The rules are pure functions of `(save, elapsed days)`. A game year is 11.9 real minutes. Salaries run on the 1st of each month, market data refreshes monthly, contract offers refresh every 10 days. |
+| Ticks | The rules are pure functions of `(save, elapsed days)`. A game year is 9 real minutes. Salaries run on the 1st of each month, market data refreshes monthly, contract offers refresh every 10 days. |
 
 ## 2. The two currencies
 
@@ -335,7 +335,7 @@ Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when th
 
 ### 6.8 App experience and studio level
 
-Publishing gives XP: `50 × size (1/12/40) × review / 5` (was 1/3/8 until apps grew with the studio, #150). Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (60 × (L − 1)^2: L2 60, L3 240, L4 540, L5 960, L7 2,160, L10 4,860). The flatter curve slows the early unlocks without leaving a long empty road to level 20.
+Publishing gives XP: `50 × size (1/12/40) × review / 5` (was 1/3/8 until apps grew with the studio, #150). Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (190 × (L − 1)^1.5: L2 190, L3 537, L4 987, L5 1,520, L7 2,792, L10 5,130). The faster calendar is paired with a flatter curve so late levels do not arrive in one long jump.
 
 **The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 

@@ -55,8 +55,8 @@ describe("gameTime", () => {
   });
 
   it("adds the real time a deadline takes", () => {
-    // 1 day = 1.98 s, so 45 days is about 89 s.
-    expect(gameAndRealTime(C, 45)).toBe("6 weeks (≈ 89 s)");
-    expect(gameAndRealTime(C, 10)).toBe("10 days (≈ 20 s)");
+    // 1 day = 1.5 s, so 45 days is about 68 s.
+    expect(gameAndRealTime(C, 45)).toBe("6 weeks (≈ 68 s)");
+    expect(gameAndRealTime(C, 10)).toBe("10 days (≈ 15 s)");
   });
 });

@@ -268,6 +268,10 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
     const { levelMinutes } = play(PROFILES[1], 210);
     expect(levelMinutes[20]).toBeGreaterThanOrEqual(150);
     expect(levelMinutes[20]).toBeLessThanOrEqual(200);
+    expect(
+      levelMinutes[19] - levelMinutes[18],
+      "levels 18 and 19 should not have a long unlock gap",
+    ).toBeLessThanOrEqual(20);
     for (let level = 2; level <= 20; level++)
       expect(unlocksAt(C, level).length, `level ${level} should open something`).toBeGreaterThan(0);
   }, 900_000);

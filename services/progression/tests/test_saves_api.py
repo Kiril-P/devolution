@@ -256,7 +256,7 @@ def test_the_per_save_slack_doesnt_add_up_over_the_game(env):
     res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": save})
     assert res.status_code == 200, res.json()
     clock.advance(10)
-    save["day"] = 16  # fine for this save alone, but 20 s can't hold 16 days
+    save["day"] = 19  # fine for this save alone, but 20 s can't hold 19 days
     res = client.put(f"/saves/{body['id']}", json={"revision": 2, "save": save})
     assert res.status_code == 422
-    assert any("old" in p for p in res.json()["problems"]), res.json()
+    assert any("day:" in p for p in res.json()["problems"]), res.json()

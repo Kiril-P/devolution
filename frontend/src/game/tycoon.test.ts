@@ -139,7 +139,7 @@ describe("project priority", () => {
 });
 
 describe("calendar and prices", () => {
-  it("starts on 1 Jan 2000 and runs 2 s per day", () => {
+  it("starts on 1 Jan 2000 and runs 1.5 s per day", () => {
     expect(dateLabel(C, 0)).toBe("1 Jan 2000");
     expect(dateLabel(C, 45)).toBe("16 Feb 2000");
     expect(yearAt(C, 360)).toBe(2001);
@@ -156,9 +156,9 @@ describe("calendar and prices", () => {
   });
 
   it("levels up on the xp curve", () => {
-    expect(xpFor(C, 2)).toBe(60);
+    expect(xpFor(C, 2)).toBe(190);
     expect(levelOf(C, 0)).toBe(1);
-    expect(levelOf(C, 60)).toBe(2);
+    expect(levelOf(C, 50)).toBe(1);
     expect(levelOf(C, 1e9)).toBe(C.balance.max_level);
   });
 });
@@ -235,7 +235,7 @@ describe("bugs", () => {
     const id = s.projects[0].id;
     s = T.answerBug(C, s, id, false);
     expect(() => T.answerBug(C, s, id, true)).toThrow(/recovering/);
-    s = days(s, 6);
+    s = days(s, 7);
     expect(() => T.answerBug(C, s, id, true)).not.toThrow();
   });
 

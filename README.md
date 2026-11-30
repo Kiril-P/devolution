@@ -162,6 +162,13 @@ az deployment group what-if -g "$RG" --parameters infrastructure/azure/main.bice
 
 Don't run `create` against the live group: Azure is changed only by CD, and a deployment without the current images would put both apps back on the placeholder image.
 
+Last check, on 2026-11-30 against images `3b99392`: the workspace, SQL servers, databases and firewall rules show no change. The two apps, the environment and the Static Web App only show expected noise:
+- values Bicep builds from other resources (SQL host, UI origin, catalog URL, workspace id), which what-if can't resolve before a deployment;
+- read-only or default fields Azure fills in (`runningStatus`, `exposedPort`, `stableInboundIP`);
+- the GitHub repository link stored on the Static Web App, which Bicep leaves out.
+
+The image, scale, CPU, memory, environment variables (and their order) and workload profile all match. The DEVOLUTION workbook shows as "to create" because it doesn't exist in the group yet.
+
 ## Deployment
 
 Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. The live URLs are at the top of this file; every CD run on `main` since 2026-11-25 21:05 UTC has been green.

@@ -67,6 +67,8 @@ resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
       }
     }
     workloadProfiles: workloadProfiles ? [{ name: 'Consumption', workloadProfileType: 'Consumption' }] : null
+    peerAuthentication: { mtls: { enabled: false } }
+    peerTrafficConfiguration: { encryption: { enabled: false } }
   }
 }
 
@@ -149,10 +151,12 @@ resource catalog 'Microsoft.App/containerApps@2024-03-01' = {
     workloadProfileName: workloadProfiles ? 'Consumption' : null
     configuration: {
       activeRevisionsMode: 'Single'
+      maxInactiveRevisions: 100
       ingress: ingress
+      // Azure keeps secrets sorted by name.
       secrets: [
-        { name: 'db-password', value: catalogDbPassword }
         { name: 'admin-key', value: catalogAdminKey }
+        { name: 'db-password', value: catalogDbPassword }
       ]
     }
     template: {
@@ -187,6 +191,7 @@ resource progression 'Microsoft.App/containerApps@2024-03-01' = {
     workloadProfileName: workloadProfiles ? 'Consumption' : null
     configuration: {
       activeRevisionsMode: 'Single'
+      maxInactiveRevisions: 100
       ingress: ingress
       secrets: [
         { name: 'db-password', value: progressionDbPassword }

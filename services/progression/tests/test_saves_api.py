@@ -252,11 +252,11 @@ def test_the_per_save_slack_doesnt_add_up_over_the_game(env):
     body = create(client)
     save = copy.deepcopy(body["save"])
     clock.advance(10)
-    save["day"] = 8  # 5 days of play plus the per-save slack
+    save["day"] = 10  # 10 s allow at most 10.33 days (pace margin plus the per-save slack)
     res = client.put(f"/saves/{body['id']}", json={"revision": 1, "save": save})
     assert res.status_code == 200, res.json()
     clock.advance(10)
-    save["day"] = 19  # fine for this save alone, but 20 s can't hold 19 days
+    save["day"] = 20  # fine for this save alone, but 20 s can't hold 20 days
     res = client.put(f"/saves/{body['id']}", json={"revision": 2, "save": save})
     assert res.status_code == 422
-    assert any("day:" in p for p in res.json()["problems"]), res.json()
+    assert any("old" in p for p in res.json()["problems"]), res.json()

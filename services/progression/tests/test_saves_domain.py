@@ -1103,7 +1103,7 @@ def test_salaries_are_paid_every_month():
 
 def test_skipping_paydays_costs_at_least_a_rehire():
     s = start(staff={"intern": 2}, cash=10000, day=0)
-    # 10 months: 1,200 per intern in salaries, or let go and hired back for at least 400.
+    # 13 months: 1,560 per intern in salaries, or let go and hired back for at least 400.
     nxt = later(s, 600, cash=10000 - 2 * 400)
     assert nxt["paid_month"] == 13
     assert check(s, nxt, 600) == []

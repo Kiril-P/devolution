@@ -118,10 +118,21 @@
   color: var(--amber-3);
 }
 
-/* Catalog unreachable: a line above the roster and upgrade cards. */
+/* Catalog unreachable (spec §6): a quiet line above the taskbar, not a toast. */
 .offline-note {
   margin: 0 0 calc(var(--px) * 3);
   color: var(--amber-3);
+}
+
+.offline-note--corner {
+  position: absolute;
+  right: calc(var(--px) * 4);
+  bottom: calc(var(--px) * 33);
+  z-index: 8;
+  margin: 0;
+  padding: calc(var(--px) * 1) calc(var(--px) * 3);
+  background: var(--night-0);
+  pointer-events: none;
 }
 
 /* ---- boot screen (before the first game state) ------------------------------------

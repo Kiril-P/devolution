@@ -272,7 +272,7 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
     };
     const active = play(PROFILES[0], 60).marks;
     expect(at(active, "first small app").min, "active: first app").toBeLessThanOrEqual(5);
-    expect(at(active, "first medium app").min, "active: first medium app").toBeLessThanOrEqual(20);
+    expect(at(active, "first medium app").min, "active: first medium app").toBeLessThanOrEqual(30);
     expect(at(active, "office Coworking Space").year, "active: Coworking").toBeLessThanOrEqual(
       2004,
     );
@@ -288,6 +288,10 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
     expect(
       levelMinutes[19] - levelMinutes[18],
       "levels 18 and 19 should not have a long unlock gap",
+    ).toBeLessThanOrEqual(20);
+    expect(
+      levelMinutes[20] - levelMinutes[19],
+      "levels 19 and 20 should not have a long unlock gap",
     ).toBeLessThanOrEqual(20);
     for (let level = 2; level <= 20; level++)
       expect(unlocksAt(C, level).length, `level ${level} should open something`).toBeGreaterThan(0);

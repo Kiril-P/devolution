@@ -156,10 +156,10 @@ describe("calendar and prices", () => {
   });
 
   it("levels up on the xp curve", () => {
-    expect(xpFor(C, 2)).toBe(50);
+    expect(xpFor(C, 2)).toBe(90);
     expect(levelOf(C, 0)).toBe(1);
     expect(levelOf(C, 49)).toBe(1);
-    expect(levelOf(C, 50)).toBe(2);
+    expect(levelOf(C, 90)).toBe(2);
     expect(levelOf(C, 1e9)).toBe(C.balance.max_level);
   });
 });

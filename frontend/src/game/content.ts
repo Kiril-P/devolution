@@ -72,7 +72,7 @@ export const BALANCE: Balance = {
   sequel_start_users: 0.6,
   research_cost: 2500,
   xp_base: 50,
-  xp_power: 2,
+  xp_power: 2.02,
   max_level: 20,
   rnd_discount_per_level: 0.03,
   // The unlock order (docs/game-design-v3.md §6.8). Apps open at apps.small.level; the
@@ -127,7 +127,7 @@ export const BALANCE: Balance = {
       lifespan_months: [36, 60],
       roi: 1.9,
       level: 6,
-      xp: 40,
+      xp: 35,
       target_seconds: 600,
     },
   },

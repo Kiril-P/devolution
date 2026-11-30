@@ -94,8 +94,8 @@ describe("apps against contracts, per LOC of work", () => {
         // Must-have penalties make an unplanned app less valuable, especially in the early market.
         expect(r.plain).toBeGreaterThan(0.35);
         expect(r.plain).toBeLessThan(1.5);
-        // Picking the features whose sales beat their code pays more, and about breaks
-        // even with the contract even in the 2001-2003 bust against the incumbents…
+        // Picking the features whose sales beat their code pays more, despite the must-have
+        // penalty, and comes close to breaking even with the contract in the early bust…
         expect(r.labelled).toBeGreaterThan(r.plain);
         expect(r.labelled).toBeGreaterThan(0.6);
         // …and a well-designed app clearly beats it, without making contracts pointless.

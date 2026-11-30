@@ -2,10 +2,12 @@
 
 queries.kql is the only place the queries live; this turns each `// @query` block into a
 workbook panel, so the dashboard and the file can't drift apart. provision.sh runs it and
-creates the workbook with `az resource create`. Standard library only.
+creates the workbook with `az resource create`; the Bicep path (main.bicep) takes only the
+workbook content, with a placeholder that Bicep swaps for the workspace id. Standard library only.
 
     python3 monitoring/build_workbook.py --source-id <workspace resource id> \
         --location westeurope > workbook.json
+    python3 monitoring/build_workbook.py --serialized-data   # for main.bicep
 """
 
 import argparse
@@ -18,6 +20,8 @@ QUERIES = Path(__file__).with_name("queries.kql")
 HEADER = re.compile(r"^// @query (?P<title>.+?) \| (?P<chart>table|timechart|barchart|tiles)$")
 # Fixed, so running provision.sh again updates the same workbook instead of adding one.
 WORKBOOK_NAME = str(uuid.uuid5(uuid.NAMESPACE_URL, "devolution/monitoring/workbook"))
+# main.bicep replaces this with the Log Analytics workspace id it creates.
+WORKSPACE_PLACEHOLDER = "__WORKSPACE_ID__"
 
 
 def parse_queries(text: str) -> list[dict]:
@@ -86,9 +90,16 @@ def main() -> None:
     parser.add_argument("--source-id", help="Log Analytics workspace resource id")
     parser.add_argument("--location")
     parser.add_argument("--print-name", action="store_true", help="print the workbook name")
+    parser.add_argument(
+        "--serialized-data",
+        action="store_true",
+        help="print only the workbook content, for main.bicep",
+    )
     args = parser.parse_args()
     if args.print_name:
         print(WORKBOOK_NAME)
+    elif args.serialized_data:
+        print(build(WORKSPACE_PLACEHOLDER, "")["properties"]["serializedData"])
     elif args.source_id and args.location:
         print(json.dumps(build(args.source_id, args.location), indent=2))
     else:

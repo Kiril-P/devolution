@@ -65,6 +65,7 @@ flowchart LR
   CD2 --> CD3["OIDC login,<br/>update both Container Apps,<br/>deploy UI to Static Web Apps"]
   CD3 --> CD4["wait for both /health = 200<br/>(migrations run on startup)"]
   CD4 --> CD5["smoke test:<br/>catalog content, new save,<br/>read it back"]
+  CD5 --> CD6["tag v0.N and<br/>a GitHub release"]
 ```
 
 - The two services only talk over HTTP: progression reads the definitions from catalog to check saves. If catalog is down, it falls back to the last copy it read (or the built-in defaults) and the game keeps working.
@@ -140,6 +141,8 @@ checks the live system end to end: catalog serves its definitions, a new game is
 5 clicks are written and the game reads back with them. Any failure fails the CD run. Each
 run leaves one small game in the production database. It also runs against compose:
 `PROGRESSION_URL=http://localhost:8001 CATALOG_URL=http://localhost:8002 infrastructure/smoke/smoke-test.sh`.
+
+When the whole deploy job passed (health gate and smoke test included), the `release` job tags the deployed commit with the next `v0.N` and creates a GitHub release whose notes list the PRs merged since the previous one, so the latest release is what is live. A failed deploy creates no tag, and re-running an already tagged deploy keeps its tag.
 
 ## Monitoring
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { MODELS, featureFit, featurePayback, quote, specProblem } from "./apps";
 import { DEFAULT_CONTENT as C } from "./content";
 import { platformReach } from "./market";
+import { unlocksAt } from "./levels";
 import { hash } from "./rng";
 import type { AppSpec, Save, Tier } from "./model";
 import {
@@ -117,9 +118,16 @@ function play(p: Profile, minutes: number) {
   let earnedAt2004: number | null = null;
   const useDuty = !process.env.SIM_NO_DUTY;
   const snaps: string[] = [];
+  const levelMinutes: Record<number, number> = { 1: 0 };
+  let lastLevel = 1;
   for (let t = 0; t < minutes * 60; t += 1) {
     s = T.advance(C, s, 1);
     const now = T.derive(C, s);
+    const currentLevel = levelOf(C, s.xp);
+    if (currentLevel > lastLevel) {
+      for (let level = lastLevel + 1; level <= currentLevel; level++) levelMinutes[level] = t / 60;
+      lastLevel = currentLevel;
+    }
     if (now.headcount >= now.desks + now.remoteSeats) {
       const office = C.offices.find((o) => o.number === s.office)!.name;
       fullMinutes[office] = (fullMinutes[office] ?? 0) + 1 / 60;
@@ -237,7 +245,7 @@ function play(p: Profile, minutes: number) {
   }
   marks["waiting on bugs"] =
     `${(waiting / 60).toFixed(1)} min (${Math.round((100 * waiting) / (minutes * 60))}% of play)`;
-  return { s, log: [...snaps, ...log], marks };
+  return { s, log: [...snaps, ...log], marks, levelMinutes };
 }
 
 describe.skipIf(!process.env.SIM)("balance bot", () => {
@@ -255,4 +263,12 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
       // With bug duty the active bot ships an app every few seconds late in the game (apps
       // don't grow with the studio yet, #150), and thousands of live apps take minutes.
     }, 900_000);
+
+  it("takes the casual bot 150-200 minutes to reach level 20 without a long unlock gap", () => {
+    const { levelMinutes } = play(PROFILES[1], 210);
+    expect(levelMinutes[20]).toBeGreaterThanOrEqual(150);
+    expect(levelMinutes[20]).toBeLessThanOrEqual(200);
+    for (let level = 2; level <= 20; level++)
+      expect(unlocksAt(C, level).length, `level ${level} should open something`).toBeGreaterThan(0);
+  }, 900_000);
 });

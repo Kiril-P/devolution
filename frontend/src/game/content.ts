@@ -29,7 +29,8 @@ const ym = (y: number, m: number) => 2000 + ((y - 2000) * 360 + (m - 1) * 30) / 
 export const BALANCE: Balance = {
   start_cash: 2000,
   start_year: 2000,
-  seconds_per_day: 2,
+  // A year takes 11.9 real minutes; XP is tuned separately so the unlock road takes longer.
+  seconds_per_day: 1.98,
   days_per_month: 30,
   click_loc: 4,
   assumed_clicks: 1.5,
@@ -69,8 +70,8 @@ export const BALANCE: Balance = {
   sequel_rush_months: 12,
   sequel_start_users: 0.6,
   research_cost: 2500,
-  xp_base: 40,
-  xp_power: 2.2,
+  xp_base: 60,
+  xp_power: 2,
   max_level: 20,
   rnd_discount_per_level: 0.03,
   // The unlock order (docs/game-design-v3.md §6.8). Apps open at apps.small.level; the

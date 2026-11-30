@@ -409,6 +409,13 @@ function step(c: Content, s: Save, dt: number, end?: number): void {
 /** Headlines for rival launches and macro events, once each. */
 function announce(c: Content, s: Save): void {
   const year = yearAt(c, s.day);
+  for (const f of c.features) {
+    if (f.expected_from === null || year < f.expected_from) continue;
+    const announcement = `must-have:${f.id}`;
+    if (s.announced.includes(announcement)) continue;
+    s.announced.push(announcement);
+    addNews(s, "info", `${f.name} is now a must-have. Users expect it in their apps.`);
+  }
   for (const ev of activeEvents(c, year)) {
     if (s.announced.includes(ev.id)) continue;
     s.announced.push(ev.id);

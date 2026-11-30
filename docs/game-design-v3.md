@@ -278,7 +278,7 @@ Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +1
 | Dark Mode | 2019 | 3% | 0 | (Good for all) | |
 | AI Assistant | Dec 2022 | 15% | 3 | (Good for all; trending 2023–2026) | |
 
-**Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Accounting, Project Manager and Spreadsheet from 2016, Dark Mode from 2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names the must-haves an app is missing and tags them in the feature list.
+**Expected features:** from a set year, apps without a feature that "everyone has" lose **15% each** (the `missing_expected` multiplier is 0.85). The first ten expectations begin in the early 2000s: User Accounts (2002), Multiplayer (2003, games and chat), Search (2003, office apps), Export to PDF and Offline Mode (2004), Localization (2007), Real-time Collaboration (2008), Cloud Sync (2014), Two-Factor for Accounting, Project Manager and Spreadsheet (2016), and Dark Mode (2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names each missing must-have and tags it in the feature list; the news ticker announces the month each expectation starts.
 
 All features beyond the starting four are R&D unlocks gated by studio level and price; their release year only decides when the market starts to expect them.
 
@@ -493,7 +493,7 @@ A window with four tabs, refreshed on the 1st of each month:
 - **Trending:** the 2 genres and 2 topics with the highest current multiplier (popularity × events × seasonal). Releasing into a trend gives `trend = 1.2` (×1.35 for genre and topic both trending).
 - **Saturated / declining:** a segment (genre, or genre + topic) with 3 or more launches (yours and rivals') in the last 12 months is **Saturated**: `trend = 0.8`. A genre whose popularity has fallen for 2 years in a row is **Declining**.
 - **Rivals:** recent rival launches with quality, launch date, and an estimated market share bar; yours appear next to them.
-- **Expected features:** the features that cost you 5% if missing, from 2 years before they are expected, with whether you own them (§6.5).
+- **Expected features:** the features that cost you 15% if missing, from 2 years before they are expected, with whether you own them (§6.5).
 
 ## 9. Screen layout
 

@@ -63,7 +63,7 @@ export const BALANCE: Balance = {
   trend_both_bonus: 1.25,
   saturated: 0.8,
   saturation_launches: 3,
-  missing_expected: 0.95,
+  missing_expected: 0.85,
   mobile_penalty: 0.4,
   mobile_from: 2010,
   sequel_bonus: 1.2,
@@ -1260,6 +1260,7 @@ export const FEATURES: Feature[] = [
     bugs: 1,
     great: ["social-media", "dating-app", "team-chat"],
     good: ["project-manager", "fitness-tracker", "delivery-app"],
+    expected_from: 2002,
   }),
   feature({
     id: "search",
@@ -1270,6 +1271,8 @@ export const FEATURES: Feature[] = [
     bugs: 0,
     great: ["word-processor", "spreadsheet", "project-manager"],
     good: ["team-chat", "social-media", "delivery-app"],
+    expected_from: 2003,
+    expected_genres: ["word-processor", "spreadsheet", "project-manager"],
   }),
   feature({
     id: "export-pdf",
@@ -1281,6 +1284,8 @@ export const FEATURES: Feature[] = [
     great: ["word-processor", "spreadsheet", "accounting"],
     good: ["project-manager"],
     bad: ["video-game", "dating-app"],
+    expected_from: 2004,
+    expected_genres: ["word-processor", "spreadsheet", "accounting"],
   }),
   feature({
     id: "offline-mode",
@@ -1292,6 +1297,8 @@ export const FEATURES: Feature[] = [
     great: ["word-processor", "video-game", "fitness-tracker"],
     good: ["spreadsheet", "accounting"],
     bad: ["social-media", "team-chat"],
+    expected_from: 2004,
+    expected_genres: ["word-processor", "video-game", "fitness-tracker"],
   }),
   feature({
     id: "multiplayer",
@@ -1305,6 +1312,8 @@ export const FEATURES: Feature[] = [
     great: ["video-game", "team-chat"],
     good: ["fitness-tracker"],
     bad: ["accounting"],
+    expected_from: 2003,
+    expected_genres: ["video-game", "team-chat"],
   }),
   feature({
     id: "localization",
@@ -1316,6 +1325,7 @@ export const FEATURES: Feature[] = [
     loc: 0.08,
     bugs: 1,
     good: "all",
+    expected_from: 2007,
   }),
   feature({
     id: "realtime-collab",
@@ -1329,6 +1339,8 @@ export const FEATURES: Feature[] = [
     great: ["project-manager", "word-processor", "spreadsheet"],
     good: ["team-chat"],
     bad: ["dating-app"],
+    expected_from: 2008,
+    expected_genres: ["project-manager", "word-processor", "spreadsheet"],
   }),
   feature({
     id: "cloud-sync",

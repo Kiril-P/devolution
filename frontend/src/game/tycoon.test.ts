@@ -817,6 +817,21 @@ describe("market", () => {
     s = days(s, 10);
     expect(s.news.some((n) => n.text.startsWith("Facelog launched"))).toBe(true);
   });
+
+  it("announces a must-have when users start expecting it", () => {
+    let s = { ...fresh(), day: 360 * 2 - 0.5 };
+    s = days(s, 1);
+    expect(
+      s.news.some(
+        (n) => n.text === "User Accounts is now a must-have. Users expect it in their apps.",
+      ),
+    ).toBe(true);
+    const count = s.news.filter((n) => n.text.includes("User Accounts is now a must-have")).length;
+    s = days(s, 1);
+    expect(s.news.filter((n) => n.text.includes("User Accounts is now a must-have"))).toHaveLength(
+      count,
+    );
+  });
 });
 
 describe("determinism", () => {

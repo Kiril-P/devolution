@@ -3,13 +3,12 @@
 This file is the **single source of instructions** for any AI coding agent working in this repo. Don't add tool-specific instruction files or agent config folders to the repo. If your tool needs a pointer to this file, keep it outside version control (for example in `.git/info/exclude` or your global config).
 
 ## Read first, in this order
-0. `KICKOFF.md`: what the early context files at the repo root are, and that they are temporary.
-1. `plan.md`: where we are, scope cuts, who owns what, timeline.
-2. `docs/spec.md`: **the contract**: architecture, API, game rules, data model, conventions.
-3. `docs/compliance-matrix.md`: every assignment requirement and its status.
-4. The GitHub issue you're working on (user story + acceptance criteria).
+1. [GitHub Project](https://github.com/users/Kiril-P/projects/4) and `docs/scrum/` for current scope, ownership and sprint records.
+2. `docs/spec.md` for architecture, API, game rules, data model and conventions.
+3. `docs/compliance-matrix.md` for assignment requirements and their verification status.
+4. The GitHub issue you're working on for its acceptance criteria.
 
-The assignment PDFs (`Group_Assignment.pdf`, `a2-azure-deployment-guide.pdf`, at the repo root) are the final authority. `game-design.md` is the creative direction for the game. If the spec disagrees with them, stop and tell the human.
+The course’s Group Assignment brief and Azure deployment guide are the final authority. See `docs/game-design-v3.md` for the current creative direction. If the spec disagrees with the course requirements, stop and tell the human.
 
 ## Hard rules (graded or deadline-critical)
 - **Exactly two backend services** (`services/progression`, `services/catalog`), each with its own DB. No third container, no other database, cache, queue, auth provider or cloud service.
@@ -36,4 +35,4 @@ The assignment PDFs (`Group_Assignment.pdf`, `a2-azure-deployment-guide.pdf`, at
 - The person who opens a PR must be able to explain every line of it in the review Q&A. Keep the code simple enough for that.
 
 ## Scope discipline
-If an idea is not in `plan.md` §3 "In", it waits until the MVP is deployed and documented. Pipeline and compliance work comes before visual polish, every time.
+Use the GitHub Project and technical spec to confirm scope. Pipeline and compliance work comes before visual polish.

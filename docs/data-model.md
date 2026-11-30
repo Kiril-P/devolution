@@ -56,6 +56,7 @@ erDiagram
 - `0008_desks_remote.sql` (hand-written, #111) changes the seed in place with `JSON_MODIFY`, touching only its own keys: each office's `cap` becomes `desks` + `remote` (an office added in the editor keeps its cap as remote seats), the balance gains `remote_output` and loses `qa_tester_speedup`, the `qa-tester` and `ai-debugger` roles are deleted and an `ai-debugger` R&D upgrade is inserted.
 - `0011_paid_upfront.sql` (generated) upserts the balance row: `paid_lifetime` 0.7 (new), `paid_launch_share` 0.35 (was 0.25).
 - `0012_apps_grow_with_studio.sql` (generated) upserts the balance row: each app size gains `target_seconds` (60 / 240 / 600) and medium and large apps give 12 and 40 XP (were 3 and 8).
+- `0013_medium_apps_level_3.sql` (generated) upserts the balance row: medium apps open at studio level 3 (was 4), from the live balance pass (#66).
 
 ## progression: `saves`
 

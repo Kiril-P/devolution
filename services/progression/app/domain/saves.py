@@ -1682,11 +1682,13 @@ def check_cash(t: Transition) -> list[str]:
             f"cash: {t.next['cash']:.0f} is more than {most:.0f} (had {t.prev['cash']:.0f}, "
             f"spent {paid:.0f}, apps {apps:.0f}, contracts at most {contracts:.0f})"
         ]
-    # Every purchase needs the cash at the time (only salaries can push cash below 0),
-    # so purchases can't cost more than the cash there was plus everything that came in.
+    # Every purchase needs the cash at the time (only salaries can push cash below 0,
+    # which starts a strike), so purchases can't cost more than the cash there was plus
+    # everything that came in. A save that buys nothing is never refused here, however
+    # far below 0 the cash is (#143).
     bought = spend(t)
     could = t.prev["cash"] + apps + contracts + bonus
-    if bought > could + slack:
+    if bought > 0 and bought > could + slack:
         return [f"cash: bought {bought:.0f} worth, but had at most {could:.0f} to spend"]
     return []
 

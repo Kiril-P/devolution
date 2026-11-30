@@ -606,7 +606,7 @@ describe("apps", () => {
   it("checks the spec", () => {
     const s = appMaker();
     expect(specProblem(C, s, spec())).toBeNull();
-    expect(specProblem(C, s, spec({ size: "medium" }))).toMatch(/level 4/);
+    expect(specProblem(C, s, spec({ size: "medium" }))).toMatch(/level 3/);
     expect(specProblem(C, s, spec({ genre: "social-media" }))).toMatch(/genre/);
     expect(specProblem(C, s, spec({ platforms: [] }))).toMatch(/platform/);
     expect(specProblem(C, s, spec({ features: ["search", "export-pdf", "offline-mode"] }))).toMatch(

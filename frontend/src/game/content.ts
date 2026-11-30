@@ -112,7 +112,9 @@ export const BALANCE: Balance = {
       platform_bugs: 4,
       lifespan_months: [12, 24],
       roi: 1.6,
-      level: 4,
+      // Level 3, was 4: the live balance pass (#66) found a casual player waiting 35 min in a
+      // full Coworking Space; medium apps a level earlier get them to the Tech Campus in 37.
+      level: 3,
       // XP follows the time an app takes now that it grows with the studio (#150).
       xp: 12,
       target_seconds: 240,

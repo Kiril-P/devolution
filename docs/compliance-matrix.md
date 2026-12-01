@@ -4,11 +4,11 @@ Every requirement in the assignment, where we meet it, and how far along it is. 
 
 The Status column uses five levels: `pending` → `implemented` (code merged) → `local` (checked with compose) → `ci` (checked in CI) → `deployed` (checked on Azure). Only move an item up when the check has really been done. For GitHub settings (branch protection, packages), `deployed` means checked on the live repository.
 
-The last column says what was checked on 2026-11-29 against the live system (deployed commit `8bd982e`, CD run 46172523109), CI logs, GitHub settings and the code on `main`, for #59. Nothing on Azure was changed. The group's Azure resources can't be listed from a member's own `az` login, so rows that need that stay at `implemented` or `ci`.
+The last column records checks made on the dates shown in each row, against the live system, CI logs, GitHub settings and the code on `main`, including the original #59 review on 2026-11-29 and the live check on 2026-12-01. Nothing on Azure was changed. The group's Azure resources can't be listed from a member's own `az` login, so rows that need that stay at `implemented` or `ci`.
 
 **Issue #59 live check (2026-12-01):** the published UI and `/editor` returned 200; progression `/health` and catalog `/health` returned `200` with `db: ok`; catalog `/content` returned v3 definitions; and `infrastructure/smoke/smoke-test.sh` passed against both live services, covering a new save, progression validation on PUT, revision 2 read-back, and the catalog content path. Interactive browser actions (write code, hire, upgrade, expand, reload and offline progress) were not run because browser automation was unavailable. The catalog was not stopped because Azure resources must not be changed from a workstation, so the catalog-outage behavior remains `ci`-verified only.
 
-| Ref | Requirement | How we meet it | WS | Status | Checked (2026-11-29) |
+| Ref | Requirement | How we meet it | WS | Status | Evidence checked |
 |---|---|---|---|---|---|
 | GA §1 | `main` deployable at all times | Branch protection + CI required + CD health gate | A/F | deployed | Protection on `main` (admins included, no force push); CD deploys only after CI passes, then health gate + smoke test. A failed CI run (27 Nov) skipped publish and deploy. |
 | GA §2 | PO + SM rotate each sprint, recorded | `docs/scrum/sprint-N.md` header | G | pending | Roles recorded for sprint 0 (PO Nico, SM Kiril) and sprint 2 (PO Kiril, SM Nico); sprint 1 was not run; sprint 3 roles still `TODO(team)`. |

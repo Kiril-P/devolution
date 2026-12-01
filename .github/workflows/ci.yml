@@ -50,7 +50,17 @@ jobs:
         run: pytest --cov=app/domain --cov-report=term-missing --cov-fail-under=70
 
       - name: SCA - Python dependencies
-        run: pip-audit -r requirements.txt
+        run: |
+          for attempt in 1 2 3; do
+            if pip-audit --timeout 60 -r requirements.txt; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "pip-audit failed on attempt $attempt; retrying"
+              sleep $((attempt * 10))
+            fi
+          done
+          exit 1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

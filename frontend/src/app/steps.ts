@@ -31,6 +31,24 @@ export interface Step {
   say?: string[];
 }
 
+const STRIKE_ADVICE = "strike-recovery";
+
+/** A strike that has survived a payday needs a visible way out for a stuck player. */
+function strikeAdvice(c: Content, save: Save): Step | null {
+  if (!save.strike) return null;
+  const started = save.news.find((n) => n.tone === "bad" && n.text.startsWith("Payroll bounced."));
+  if (!started || save.day - started.day <= c.balance.days_per_month) return null;
+  return {
+    id: STRIKE_ADVICE,
+    text: "The strike has lasted a payday. Let one person go in Team to cut payroll.",
+    focus: "roster",
+    say: [
+      "The team has stopped because payroll bounced, and waiting will not fix the books.",
+      "Let one person go in Team, then keep delivering work until the strike is over.",
+    ],
+  };
+}
+
 const KEYBOARD = "mech-keyboard";
 
 /** The steps of the hand-coded opening, while nobody works for the studio yet. */
@@ -104,6 +122,8 @@ function opening(c: Content, save: Save): Step {
 
 export function nextStep(c: Content, save: Save, d: Derived): Step | null {
   const st = save.stats;
+  const strike = strikeAdvice(c, save);
+  if (strike) return strike;
   if (d.headcount === 0 && st.contracts_done < HIRE_AFTER_CONTRACTS) return opening(c, save);
   if (d.headcount === 0)
     return {

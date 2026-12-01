@@ -61,6 +61,36 @@ describe("the hand-coded opening", () => {
   });
 });
 
+describe("strike recovery", () => {
+  it("asks the player to reduce payroll after a strike lasts a payday", () => {
+    const started = {
+      day: 10,
+      tone: "bad" as const,
+      text: "Payroll bounced. The team is on strike.",
+    };
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: 10 + C.balance.days_per_month + 0.1,
+      news: [started],
+    };
+    expect(step(s)).toMatchObject({ id: "strike-recovery", focus: "roster" });
+    expect(step(s)!.text).toMatch(/Let one person go/);
+  });
+
+  it("does not give the recovery advice before the extra payday", () => {
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: C.balance.days_per_month,
+      news: [{ day: 0, tone: "bad" as const, text: "Payroll bounced. The team is on strike." }],
+    };
+    expect(step(s)?.id).not.toBe("strike-recovery");
+  });
+});
+
 describe("openingCalm", () => {
   it("opens the screen one part at a time", () => {
     const s = fresh();

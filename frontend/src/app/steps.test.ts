@@ -79,6 +79,17 @@ describe("strike recovery", () => {
     expect(step(s)!.text).toMatch(/Let one person go/);
   });
 
+  it("still gives the advice when the strike's headline has scrolled out of the news", () => {
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: 400,
+      news: [{ day: 399, tone: "info" as const, text: "A rival shipped an app." }],
+    };
+    expect(step(s)?.id).toBe("strike-recovery");
+  });
+
   it("does not give the recovery advice before the extra payday", () => {
     const s = {
       ...done(fresh(), HIRE_AFTER_CONTRACTS),

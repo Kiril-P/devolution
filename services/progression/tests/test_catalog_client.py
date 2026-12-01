@@ -3,7 +3,7 @@
 import json
 import logging
 
-import httpx
+import httpx2 as httpx
 import pytest
 
 from app.clients.catalog import HttpContent, load_default_content, looks_like_content

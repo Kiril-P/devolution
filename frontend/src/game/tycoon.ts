@@ -44,6 +44,7 @@ import {
   headcount,
   hireBlock,
   hirePrice,
+  isAvailable,
   levelOf,
   locPerClick,
   monthIndex,
@@ -402,13 +403,30 @@ function step(c: Content, s: Save, dt: number, end?: number): void {
 
   s.offers = s.offers.filter((o) => o.expires_day > s.day);
   refreshOffers(c, s);
-  announce(c, s);
+  announce(c, s, d0);
   checkAchievements(c, s);
 }
 
 /** Headlines for rival launches and macro events, once each. */
-function announce(c: Content, s: Save): void {
+function announce(c: Content, s: Save, fromDay = s.day): void {
   const year = yearAt(c, s.day);
+  for (const f of c.features) {
+    if (f.expected_from === null || year < f.expected_from) continue;
+    const announcement = `must-have:${f.id}`;
+    if (s.announced.includes(announcement)) continue;
+    const applies =
+      f.expected_genres.length === 0 ||
+      f.expected_genres.some((genre) => isAvailable(c, s, "genre", genre));
+    s.announced.push(announcement);
+    // A save loaded after the start date gets the marker but not a backlog of headlines.
+    if (!applies || fromDay > dayOfYear(c, f.expected_from)) continue;
+    const scope = f.expected_genres.length
+      ? ` for ${f.expected_genres
+          .map((id) => c.genres.find((genre) => genre.id === id)?.name ?? id)
+          .join(", ")}`
+      : "";
+    addNews(s, "info", `${f.name} is now a must-have${scope}. Users expect it in their apps.`);
+  }
   for (const ev of activeEvents(c, year)) {
     if (s.announced.includes(ev.id)) continue;
     s.announced.push(ev.id);

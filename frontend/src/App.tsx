@@ -9,6 +9,7 @@ import { Coins, Confetti, Dialog, MovingDay } from "./app/overlays";
 import { hotkey, isTextEntry, spaceAction } from "./app/keys";
 import { dropInOverride, useProfessor } from "./app/professor";
 import { TABS, Tabs, Taskbar, Window, type Tab } from "./app/shell";
+import { CatalogNote } from "./components/CatalogNote";
 import { AppWizard } from "./components/AppWizard";
 import { BugQuiz } from "./components/BugQuiz";
 import { Coach } from "./components/Coach";
@@ -568,8 +569,9 @@ export default function App() {
         />
       )}
 
-      {/* No toast when only catalog is asleep: the cached definitions play the same, and
-          useTycoon swaps the fresh ones in once it wakes up. */}
+      {/* Catalog asleep: no toast, the cached definitions play the same and useTycoon
+          swaps the fresh ones in once it wakes up. Just a quiet note until then. */}
+      <CatalogNote offline={game.contentOffline && !game.saveOffline} />
       {game.saveOffline && (
         <p className="toast toast--sticky" role="status">
           Can't reach the server. Your game is saved in this browser for now.

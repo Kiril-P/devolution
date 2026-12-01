@@ -29,7 +29,9 @@ const ym = (y: number, m: number) => 2000 + ((y - 2000) * 360 + (m - 1) * 30) / 
 export const BALANCE: Balance = {
   start_cash: 2000,
   start_year: 2000,
-  seconds_per_day: 2,
+  // A year takes 9 real minutes (#151). xp_base and xp_power keep the first levels quick and
+  // put level 20 at about 2.5 h for a casual player (trade-off in game-design-v3.md §6.8).
+  seconds_per_day: 1.5,
   days_per_month: 30,
   click_loc: 4,
   assumed_clicks: 1.5,
@@ -61,7 +63,7 @@ export const BALANCE: Balance = {
   trend_both_bonus: 1.25,
   saturated: 0.8,
   saturation_launches: 3,
-  missing_expected: 0.95,
+  missing_expected: 0.85,
   mobile_penalty: 0.4,
   mobile_from: 2010,
   sequel_bonus: 1.2,
@@ -69,8 +71,8 @@ export const BALANCE: Balance = {
   sequel_rush_months: 12,
   sequel_start_users: 0.6,
   research_cost: 2500,
-  xp_base: 40,
-  xp_power: 2.2,
+  xp_base: 50,
+  xp_power: 2.02,
   max_level: 20,
   rnd_discount_per_level: 0.03,
   // The unlock order (docs/game-design-v3.md §6.8). Apps open at apps.small.level; the
@@ -127,7 +129,7 @@ export const BALANCE: Balance = {
       lifespan_months: [36, 60],
       roi: 1.9,
       level: 6,
-      xp: 40,
+      xp: 35,
       target_seconds: 600,
     },
   },
@@ -1260,6 +1262,7 @@ export const FEATURES: Feature[] = [
     bugs: 1,
     great: ["social-media", "dating-app", "team-chat"],
     good: ["project-manager", "fitness-tracker", "delivery-app"],
+    expected_from: 2002,
   }),
   feature({
     id: "search",
@@ -1270,6 +1273,8 @@ export const FEATURES: Feature[] = [
     bugs: 0,
     great: ["word-processor", "spreadsheet", "project-manager"],
     good: ["team-chat", "social-media", "delivery-app"],
+    expected_from: 2003,
+    expected_genres: ["word-processor", "spreadsheet", "project-manager"],
   }),
   feature({
     id: "export-pdf",
@@ -1281,6 +1286,8 @@ export const FEATURES: Feature[] = [
     great: ["word-processor", "spreadsheet", "accounting"],
     good: ["project-manager"],
     bad: ["video-game", "dating-app"],
+    expected_from: 2004,
+    expected_genres: ["word-processor", "spreadsheet", "accounting"],
   }),
   feature({
     id: "offline-mode",
@@ -1292,6 +1299,8 @@ export const FEATURES: Feature[] = [
     great: ["word-processor", "video-game", "fitness-tracker"],
     good: ["spreadsheet", "accounting"],
     bad: ["social-media", "team-chat"],
+    expected_from: 2004,
+    expected_genres: ["word-processor", "video-game", "fitness-tracker"],
   }),
   feature({
     id: "multiplayer",
@@ -1305,6 +1314,8 @@ export const FEATURES: Feature[] = [
     great: ["video-game", "team-chat"],
     good: ["fitness-tracker"],
     bad: ["accounting"],
+    expected_from: 2003,
+    expected_genres: ["video-game", "team-chat"],
   }),
   feature({
     id: "localization",
@@ -1316,6 +1327,7 @@ export const FEATURES: Feature[] = [
     loc: 0.08,
     bugs: 1,
     good: "all",
+    expected_from: 2007,
   }),
   feature({
     id: "realtime-collab",
@@ -1329,6 +1341,8 @@ export const FEATURES: Feature[] = [
     great: ["project-manager", "word-processor", "spreadsheet"],
     good: ["team-chat"],
     bad: ["dating-app"],
+    expected_from: 2008,
+    expected_genres: ["project-manager", "word-processor", "spreadsheet"],
   }),
   feature({
     id: "cloud-sync",

@@ -18,8 +18,8 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 | Rule | Value |
 |---|---|
 | Start date | Mon 1 Jan 2000 |
-| Speed | 1 in-game day = **2 real seconds** → 1 month ≈ 1 min, 1 year = 12 min *(tune)* |
-| Real history ends | about 2025 (≈ 5 h of play). After that the timeline turns speculative (quantum, aliens, the Singularity) and the end game runs to 2050. |
+| Speed | 1 in-game day = **1.5 real seconds** → 1 month = 45 s, 1 year = 9 min (#151; was 2 s, 12 min) |
+| Real history ends | about 2025 (≈ 3.75 h of play). After that the timeline turns speculative (quantum, aliens, the Singularity) and the end game runs to 2050. |
 | Pause | The player can pause (space bar). Modals (app wizard, bug quiz) do **not** pause time; that is part of the pressure. |
 | Closed tab | **Time stops.** The calendar is the core of the game; an 8-hour absence would skip 40 years and kill every app. On return, a short "while you were away" note is shown only if a month boundary was mid-way. The old 8 h offline settle is removed. |
 | Ticks | The rules are pure functions of `(save, elapsed days)`. A game year is 9 real minutes. Salaries run on the 1st of each month, market data refreshes monthly, contract offers refresh every 10 days. |

@@ -57,6 +57,7 @@ erDiagram
 - `0011_paid_upfront.sql` (generated) upserts the balance row: `paid_lifetime` 0.7 (new), `paid_launch_share` 0.35 (was 0.25).
 - `0012_apps_grow_with_studio.sql` (generated) upserts the balance row: each app size gains `target_seconds` (60 / 240 / 600) and medium and large apps give 12 and 40 XP (were 3 and 8).
 - `0013_pacing_balance.sql` (generated) upserts the balance row: 1.5 real seconds per game day (was 2), and XP uses `50 × (level − 1)^2` (was `40 × (level − 1)^2.2`).
+- `0014_must_have_features.sql` (generated) upserts the balance and feature rows for the early-2000s must-have schedule, changes the missing-feature multiplier to 0.85 (15% loss), and retunes app XP for the 150–200 minute casual balance target.
 
 ## progression: `saves`
 

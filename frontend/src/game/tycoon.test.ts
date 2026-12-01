@@ -817,6 +817,36 @@ describe("market", () => {
     s = days(s, 10);
     expect(s.news.some((n) => n.text.startsWith("Facelog launched"))).toBe(true);
   });
+
+  it("announces a must-have when users start expecting it", () => {
+    let s = { ...fresh(), day: 360 * 2 - 0.5 };
+    s = days(s, 1);
+    expect(
+      s.news.some(
+        (n) => n.text === "User Accounts is now a must-have. Users expect it in their apps.",
+      ),
+    ).toBe(true);
+    const count = s.news.filter((n) => n.text.includes("User Accounts is now a must-have")).length;
+    s = days(s, 1);
+    expect(s.news.filter((n) => n.text.includes("User Accounts is now a must-have"))).toHaveLength(
+      count,
+    );
+  });
+
+  it("scopes genre must-haves and does not backfill old headlines", () => {
+    let s = {
+      ...fresh(),
+      day: dayOfYear(C, 2008) + 1,
+      unlocked: ["genre:video-game"],
+    };
+    s = days(s, 1);
+    expect(s.news.some((n) => n.text.includes("Search is now a must-have"))).toBe(false);
+    expect(
+      s.news.some((n) => n.text.includes("Multiplayer is now a must-have for Video Game")),
+    ).toBe(false);
+    expect(s.announced).toContain("must-have:search");
+    expect(s.announced).toContain("must-have:multiplayer");
+  });
 });
 
 describe("determinism", () => {

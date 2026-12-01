@@ -70,4 +70,8 @@
 
 ## Next sprint
 
-What the team would do in a next sprint is presented at the Sprint Review (GA §8 point 4). `TODO(team)`: agree it before the review.
+What the team would do in a next sprint is presented at the Sprint Review (GA §8 point 4). Proposed from what the record still shows as weak; the team confirms it at the review:
+
+- **Pacing gaps the balance bot found.** A casual player waits about 36 minutes on level 3 and about 27 on level 14 (review of [#158](https://github.com/Kiril-P/devolution/pull/158)), and no test checks those gaps yet.
+- **A human playtest of the late game** (2025–2050), which so far only the balance bot has played through.
+- **More players in the telemetry.** `/telemetry/summary` splits playtests by build, so the next balance changes can be measured on real games instead of the bot alone.

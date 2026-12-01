@@ -50,6 +50,12 @@ describe("useTycoon catalog retry", () => {
     await flush();
     expect(result.current.status).toBe("ready");
     expect(result.current.contentOffline).toBe(true);
+    expect(result.current.contentWaking).toBe(true);
+    let allowed = false;
+    act(() => {
+      allowed = result.current.act((_c, s) => ({ ...s, cash: s.cash + 1 }));
+    });
+    expect(allowed).toBe(true);
     expect(calls.content).toBe(1);
 
     await wait(CONTENT_RETRY_MS[0] - 1);
@@ -61,6 +67,7 @@ describe("useTycoon catalog retry", () => {
     await wait(CONTENT_RETRY_MS[1]);
     expect(calls.content).toBe(3); // awake
     expect(result.current.contentOffline).toBe(false);
+    expect(result.current.contentWaking).toBe(false);
     expect(result.current.content).toBe(fresh);
 
     // Online now: no more retries, only the once-a-minute check.
@@ -84,9 +91,11 @@ describe("useTycoon catalog retry", () => {
     const { result } = renderHook(() => useTycoon(api));
     await flush();
     expect(result.current.contentOffline).toBe(false);
+    expect(result.current.contentWaking).toBe(false);
     await wait(5 * 60_000);
     expect(calls.content).toBe(1 + (5 * 60_000) / CONTENT_CHECK_MS); // checks, no retries
     expect(result.current.contentOffline).toBe(false);
+    expect(result.current.contentWaking).toBe(false);
   });
 });
 
@@ -119,10 +128,12 @@ describe("useTycoon catalog outage mid-session", () => {
     await wait(CONTENT_CHECK_MS);
     expect(calls.content).toBe(3);
     expect(result.current.contentOffline).toBe(true);
+    expect(result.current.contentWaking).toBe(false);
 
     await wait(CONTENT_RETRY_MS[0]);
     expect(calls.content).toBe(4);
     expect(result.current.contentOffline).toBe(false);
+    expect(result.current.contentWaking).toBe(false);
   });
 
   it("doesn't check catalog from a hidden tab", async () => {

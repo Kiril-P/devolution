@@ -31,6 +31,8 @@ export interface Tycoon {
   derived: Derived | null;
   /** Definitions came from a cache because catalog was unreachable. */
   contentOffline: boolean;
+  /** The initial catalog request missed while the service was waking from zero replicas. */
+  contentWaking: boolean;
   /** The last save couldn't reach the server. */
   saveOffline: boolean;
   notice: string | null;
@@ -46,6 +48,7 @@ export function useTycoon(api: TycoonApi): Tycoon {
   const [content, setContent] = useState<Content | null>(null);
   const [save, setSave] = useState<Save | null>(null);
   const [contentOffline, setContentOffline] = useState(false);
+  const [contentWaking, setContentWaking] = useState(false);
   const [saveOffline, setSaveOffline] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -86,6 +89,7 @@ export function useTycoon(api: TycoonApi): Tycoon {
         ref.current = s;
         setContent(c);
         setContentOffline(offline);
+        setContentWaking(offline);
         setSave(s);
         setStatus("ready");
       } catch {
@@ -115,6 +119,7 @@ export function useTycoon(api: TycoonApi): Tycoon {
         contentRef.current = c;
         setContent(c);
         setContentOffline(false);
+        setContentWaking(false);
       }, ms);
     };
     wait(0);
@@ -226,6 +231,7 @@ export function useTycoon(api: TycoonApi): Tycoon {
     save,
     derived,
     contentOffline,
+    contentWaking,
     saveOffline,
     notice,
     act,

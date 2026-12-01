@@ -571,7 +571,7 @@ export default function App() {
 
       {/* Catalog asleep: no toast, the cached definitions play the same and useTycoon
           swaps the fresh ones in once it wakes up. Just a quiet note until then. */}
-      <CatalogNote offline={game.contentOffline && !game.saveOffline} />
+      <CatalogNote offline={game.contentOffline && !game.saveOffline} waking={game.contentWaking} />
       {game.saveOffline && (
         <p className="toast toast--sticky" role="status">
           Can't reach the server. Your game is saved in this browser for now.

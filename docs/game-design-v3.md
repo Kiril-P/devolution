@@ -343,8 +343,8 @@ Publishing gives XP: `50 × size (1/12/35) × review / 5` (was 1/3/8 until apps 
 |---|---|---|
 | 1 | Freelancer | Contracts (Small), office upgrades (keyboard, mouse), Team (Intern, Junior Dev) after 3 contracts delivered by hand |
 | 2 | Side Project | **Apps** (Small), the Garage, Dual Monitors, Espresso Machine |
-| 3 | Studio | **R&D** (first genres, topics, platforms, Multiplayer), Medium contracts, Medium apps (#66; was level 4), Senior Dev |
-| 4 | Indie | QA Automation, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
+| 3 | Studio | **R&D** (first genres, topics, platforms, Multiplayer), Medium contracts, Senior Dev |
+| 4 | Indie | Medium apps, QA Automation, **Market** and Market Research, Fiber Internet, Ergonomic Chairs |
 | 5 | Agency | **DevOps** (Version Control, Design Patterns, Unit Tests), Version 2.0 sequels, Coworking Space, mobile platforms and most 2007–2010 features (still on their dates) |
 | 6 | Scale-up | Large apps, **Training**, Reverse Proxy, CI/CD, Offshore Dev Farm |
 | 7 | Enterprise | Large contracts, Load Balancer, Tech Campus, Scrum Team |
@@ -656,23 +656,29 @@ The Orbital HQ price ($300M) stays: both bots reach it about when they did. With
 
 ## Balance pass on the live build (2026-11-30, #66)
 
-**Live check.** The live catalog serves exactly the content on `main` after migrations 0011 and 0012 (same values for every definition; only the order of the upgrades differs, which is the database's). A new game on the live URL played through Borja's opening by hand: first contract taken, coded, its bug fixed in the quiz and delivered for $500 and 10 XP, and the save accepted by the live progression service (it answered in 0.1 s). The catalog took 16.5 s to answer the first request of the day (it scales to zero; the game waits on its cached copy meanwhile).
+**Live check.** The live catalog served exactly the content on `main` after migrations 0011 and 0012 (same values for every definition; only the order of the upgrades differs, which is the database's). A new game on the live URL played through Borja's opening by hand: first contract taken, coded, its bug fixed in the quiz and delivered for $500 and 10 XP, and the save accepted by the live progression service (it answered in 0.1 s). The catalog took 16.5 s to answer the first request of the day (it scales to zero; the game waits on its cached copy meanwhile).
 
-**Time to each stage.** The live numbers are `main`'s, so the balance bot (`SIM=1 SIM_MINUTES=180 npx vitest run balance.sim`) times every stage on them. Targets from §11: first app by minute 5, first medium app by minute 20, Coworking Space by 2004, a large app by 2008, positive cash for a casual player through 2001–2002.
+**Time to each stage.** The balance bot (`SIM=1 SIM_MINUTES=180 npx vitest run balance.sim`) timed every stage on 2026-11-30, and again on 2026-12-01 after the pacing pass (#151, 1.5 s a day and the new XP curve) and the early must-haves (#152). Targets from §11: first app by minute 5, first medium app by minute 20, Coworking Space by 2004, a large app by 2008, positive cash for a casual player through 2001–2002.
 
-| Stage | Active, before | Active, after | Casual, before | Casual, after |
+| Stage | Active, 30 Nov | Active, now | Casual, 30 Nov | Casual, now |
 |---|---|---|---|---|
-| First small app / The Garage | 1.6 min | 1.6 min | 5.5 min | 5.5 min |
-| First medium app (target ≤ 20 min) | 13.7 min | 5.8 min | **29.3 min** | 16.6 min |
-| Coworking Space (target ≤ 2004) | 13.7 min (Feb 2001) | 9.6 min (Oct 2000) | 29.3 min (Jun 2002) | 16.6 min (May 2001) |
-| Tech Campus | 40.1 min (May 2003) | 38.3 min (Mar 2003) | **66.8 min** (Jul 2005) | 36.9 min (Jan 2003) |
-| First large app (target ≤ 2008) | 62.4 min (2005) | 60.4 min (2005) | 78.0 min (2006) | 36.9 min (2003) |
-| Orbital HQ | 75.6 min (Apr 2006) | 75.3 min (Apr 2006) | 116.4 min (Sep 2009) | 99.3 min (Apr 2008) |
-| Apps' share of income from 2004 | 68% | 69% | 47% | 69% |
+| First small app / The Garage | 1.6 min | 1.9 min | 5.5 min | 7.1 min |
+| First medium app (target ≤ 20 min) | 13.7 min | 15.0 min | 29.3 min | 39.5 min |
+| Coworking Space (target ≤ 2004) | 13.7 min (Feb 2001) | 15.0 min (Aug 2001) | 29.3 min (Jun 2002) | 45.7 min (Jan 2005) |
+| Tech Campus | 40.1 min (May 2003) | 35.7 min (Dec 2003) | **66.8 min** (Jul 2005) | 63.7 min (Jan 2007) |
+| First large app (target ≤ 2008) | 62.4 min (2005) | 35.7 min (Dec 2003) | 78.0 min (2006) | 92.4 min (Apr 2010) |
+| Orbital HQ | 75.6 min (Apr 2006) | 70.6 min (Nov 2007) | 116.4 min (Sep 2009) | 136.0 min (Feb 2015) |
+| Apps' share of income from 2004 | 68% | 84% | 47% | 64% |
 
-**The wall.** A casual player sat in a full Coworking Space (40 staff) from 2002 to 2005, about 35 minutes: level 7 already, but $100–550k against the Tech Campus's $1M, because most of their money came from contracts (apps 5% of income in 2004). Medium apps opened at level 4, after the first medium-app target.
+**The wall, on 30 Nov.** A casual player sat in a full Coworking Space (40 staff) from 2002 to 2005, about 35 minutes: level 7 already, but $100–550k against the Tech Campus's $1M, because most of their money came from contracts (apps 5% of income in 2004). Medium apps opened at level 4, after the first medium-app target.
 
-**The change.** Medium apps open at **level 3** (was 4), with medium contracts (migration `0013_medium_apps_level_3.sql`). Medium apps pay back in years rather than weeks, so a player who can build them earlier builds the income that pays for the Tech Campus. Tried and not kept: the Tech Campus at $300–600k (the wait moved to the level-16 gate of the Orbital HQ, and the active bot reached it 20–30 minutes later) and the Orbital HQ at level 14 (no gain once medium apps open earlier).
+**Now.** That wall is gone: the casual player spends 18 minutes in the Coworking Space before the Tech Campus, and apps bring 64% of their income from 2004. The active player meets every §11 target, and the casual player keeps positive cash through 2001–2002. The flat stretches left are the waits between levels from §6.8 (levels 3→4, 15→16 and 19→20, up to 32 min), which need steadier XP rather than a cheaper office or an earlier unlock.
 
-**Still open.** The no-quiz bot (`designer`) goes on strike in July 2001 and never recovers: three interns at a quarter speed, bugs never fixed, contracts paid late. A human would let someone go; Borja could say so (follow-up). Levels still come too slowly for the casual bot to reach level 20 by 2012; that is #151 (pacing).
+**Tried and not kept.**
+- Medium apps at level 3 (was 4). On 30 Nov it got the casual player to the Tech Campus in 37 minutes instead of 67. On the current build it breaks the pacing targets: the casual player goes on strike in November 2001, reaches level 20 at 140 minutes (target 150–200), and waits 36 minutes between levels 18 and 19.
+- The Tech Campus at $300–600k: the wait moved to the level-16 gate of the Orbital HQ, and the active player reached it 20–30 minutes later.
+- The Orbital HQ at level 14: no gain.
 
+So this pass changes no numbers: `main` already meets the targets it checked.
+
+**Still open.** The no-quiz bot (`designer`) goes on strike in January 2002 and never recovers: three interns at a quarter speed, bugs never fixed, contracts paid late. A human would let someone go; Borja could say so (follow-up).

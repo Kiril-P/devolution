@@ -21,10 +21,8 @@ describe("level roadmap", () => {
     expect(steps[0].unlocks).toEqual([]);
     expect(unlocksAt(C, 2)[0]).toBe("Opens Apps");
     expect(unlocksAt(C, 2).join(" ")).toMatch(/The Garage/);
-    expect(unlocksAt(C, 3).join(" ")).toMatch(/R&D in Upgrades.*Medium apps.*Senior Dev/);
-    expect(unlocksAt(C, 3).join(" ")).toMatch(/Medium contracts/);
-    expect(unlocksAt(C, 4).join(" ")).toMatch(/Market/);
-    expect(unlocksAt(C, 4).join(" ")).not.toMatch(/Medium apps/);
+    expect(unlocksAt(C, 3).join(" ")).toMatch(/R&D in Upgrades.*Medium contracts.*Senior Dev/);
+    expect(unlocksAt(C, 4).join(" ")).toMatch(/Market.*Medium apps/);
     // No dates: the level is the only gate.
     expect(unlocksAt(C, 5).join(" ")).toMatch(/iOS,/);
     expect(unlocksAt(C, 5).join(" ")).not.toMatch(/\d{4}\)/);

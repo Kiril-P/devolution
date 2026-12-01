@@ -58,7 +58,6 @@ erDiagram
 - `0012_apps_grow_with_studio.sql` (generated) upserts the balance row: each app size gains `target_seconds` (60 / 240 / 600) and medium and large apps give 12 and 40 XP (were 3 and 8).
 - `0013_pacing_balance.sql` (generated) upserts the balance row: 1.5 real seconds per game day (was 2), and XP uses `50 × (level − 1)^2` (was `40 × (level − 1)^2.2`).
 - `0014_must_have_features.sql` (generated) upserts the balance and feature rows for the early-2000s must-have schedule, changes the missing-feature multiplier to 0.85 (15% loss), and retunes app XP for the 150–200 minute casual balance target.
-- `0015_medium_apps_level_3.sql` (generated) upserts the balance row to open medium apps at studio level 3, preserving the balance values from migrations 0013 and 0014.
 
 ## progression: `saves`
 

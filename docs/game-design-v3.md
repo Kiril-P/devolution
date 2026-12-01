@@ -681,4 +681,4 @@ The Orbital HQ price ($300M) stays: both bots reach it about when they did. With
 
 So this pass changes no numbers: `main` already meets the targets it checked.
 
-**Still open.** The no-quiz bot (`designer`) goes on strike in January 2002 and never recovers: three interns at a quarter speed, bugs never fixed, contracts paid late. A human would let someone go; Borja could say so (follow-up).
+**Strikes (#174).** The no-quiz bot (`designer`) goes on strike in January 2002: three interns at a quarter speed, bugs never fixed, contracts paid late. Before #174 it never recovered. Now, once a strike has lasted a payday, Borja suggests letting one person go; the bot follows that advice in April 2002 and is off strike before the month ends.

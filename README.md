@@ -189,7 +189,7 @@ When the whole deploy job passed (health gate and smoke test included), the `rel
 Each service writes one JSON line per request to stdout (`svc`, `method`, `path`, `route`, `status`, `duration_ms`; never bodies or headers). The Container Apps environment sends stdout to the Log Analytics workspace `<prefix>-logs`, table `ContainerAppConsoleLogs_CL`.
 
 - **Queries:** [`monitoring/queries.kql`](monitoring/queries.kql): request count, error rate (5xx %), errors by route and status, and p50/p95 latency per service and route, plus the SLO. Paste any of them into the workspace's *Logs* blade.
-- **Dashboard:** the Azure Workbook **DEVOLUTION** in the group resource group (Azure portal → Monitor → Workbooks). `provision.sh` creates it from `queries.kql` with [`monitoring/build_workbook.py`](monitoring/build_workbook.py), so the file and the dashboard can't drift apart. CI checks that the file still builds. `TODO(F)`: link to the workbook once it exists.
+- **Dashboard:** the Azure Workbook **DEVOLUTION** in the group resource group (Azure portal → Monitor → Workbooks). `provision.sh` creates it from `queries.kql` with [`monitoring/build_workbook.py`](monitoring/build_workbook.py), so the file and the dashboard can't drift apart. CI checks that the file still builds. It was created in `rg-sdd-3a-g1` on 30 Nov 2026, with `provision.sh`'s workbook step.
 - **SLO:** over a rolling 7 days, **99% of `GET /saves/{save_id}` answer in under 500 ms**. It is measured on the `route` field by the "SLO" query, which shows `met` or `missed`. `/health` is left out of the error rate, latency and SLO, because CD and the cold-start polling hit it while the database is still waking up.
 
 ## Team

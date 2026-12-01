@@ -34,12 +34,14 @@ export interface Step {
 const STRIKE_ADVICE = "strike-recovery";
 
 /** A strike that has survived a payday needs a visible way out for a stuck player. The
- * news list keeps the last 40 headlines, so a strike whose start has scrolled out of it is
- * an old one too. */
+ * news list keeps only the last 40 headlines (newest first). If the strike's own headline
+ * has dropped out, the strike began before the oldest headline still kept, so that day is
+ * a safe lower bound on its age. With no headlines at all its age is unknown: no advice. */
 function strikeAdvice(c: Content, save: Save): Step | null {
   if (!save.strike) return null;
   const started = save.news.find((n) => n.tone === "bad" && n.text.startsWith("Payroll bounced."));
-  if (started && save.day - started.day <= c.balance.days_per_month) return null;
+  const since = started ? started.day : Math.min(...save.news.map((n) => n.day));
+  if (!Number.isFinite(since) || save.day - since <= c.balance.days_per_month) return null;
   return {
     id: STRIKE_ADVICE,
     text: "The strike has lasted a payday. Let one person go in Team to cut payroll.",

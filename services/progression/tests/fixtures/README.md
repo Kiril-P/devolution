@@ -4,7 +4,7 @@
 |---|---|---|
 | `content.json` | The default v3 definitions (`frontend/src/game/content.ts`) | `node frontend/scripts/export-content.ts <out.json>` |
 | `engine_transitions.json` | Real autosave transitions from the TS engine; `validate_transition` must accept every one | `frontend/scripts/record-transitions.ts` (see its header) |
-| `engine_transitions_stress.json` | 7 transitions from a stress run: someone hired and let go within one autosave, people let go across a payday and hired back, cancelled projects | the patch below |
+| `engine_transitions_stress.json` | 181 transitions from a stress run: someone hired and let go within one autosave, people let go across a payday and hired back, cancelled projects | the patch below |
 | `engine_quotes.json` | 360 engine quotes (`apps.ts` `quote()` and `appLoc()`) for random specs, days, open bugs, upgrades and achievements; `saves.py`'s appeal, review and lifetime bounds must never be below them, and `app_loc` must equal them | the script below |
 
 All of them are written by `frontend/scripts/fixture-json.ts`: compact JSON, one list item
@@ -125,8 +125,7 @@ console.log(`wrote ${rows.length} quotes to ${out}`);
 
 Apply this patch to a copy of `record-transitions.ts` (as `frontend/scripts/record-stress.ts`),
 bundle it like the original and run `node /tmp/stress.mjs <out.json> 99 180` (seed, minutes).
-It keeps every transition; the fixture is transitions 1, 2, 5, 8, 21, 50 and 101 (paydays
-with people let go, and cancelled projects in 21, 50 and 101). Other seeds
+It keeps every autosave transition. Other seeds
 and longer runs must be accepted too (seeds 1, 7, 99 and 12345 for 180 minutes were: 724
 transitions, 99 hire-and-let-go cycles each).
 

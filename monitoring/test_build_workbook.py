@@ -5,6 +5,7 @@ Run: python3 -m unittest discover -s monitoring (CI job "monitoring checks").
 
 import json
 import unittest
+from pathlib import Path
 
 import build_workbook as wb
 
@@ -41,6 +42,16 @@ class BuildWorkbookTest(unittest.TestCase):
 
     def test_name_is_stable_so_reruns_update_the_same_workbook(self):
         self.assertEqual(wb.WORKBOOK_NAME, "5b0e2183-4940-5ab9-a5e5-496953614f48")
+
+    def test_bicep_creates_the_same_workbook(self):
+        bicep = (Path(__file__).parents[1] / "infrastructure/azure/main.bicep").read_text()
+        self.assertIn(f"var workbookName = '{wb.WORKBOOK_NAME}'", bicep)
+        self.assertIn(f"'{wb.WORKSPACE_PLACEHOLDER}', logs.id", bicep)
+        data = wb.build(wb.WORKSPACE_PLACEHOLDER, "")["properties"]["serializedData"]
+        panels = [i for i in json.loads(data)["items"] if i["type"] == 3]
+        self.assertEqual(
+            panels[0]["content"]["crossComponentResources"], [wb.WORKSPACE_PLACEHOLDER]
+        )
 
 
 if __name__ == "__main__":

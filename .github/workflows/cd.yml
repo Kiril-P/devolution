@@ -112,11 +112,39 @@ jobs:
       - name: Set build id
         run: echo "BUILD_ID=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
 
-      - name: Update progression Container App
-        run: az containerapp update --name "$PROGRESSION_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-progression:${{ github.sha }}" --set-env-vars "APP_BUILD=$BUILD_ID"
+      - name: Update Container Apps
+        run: |
+          set -euo pipefail
+          update_container_app() {
+            local app_name="$1"
+            local image="$2"
+            local env_vars="${3:-}"
+            local attempt
+            local -a args=(containerapp update --name "$app_name" --resource-group "$AZURE_RESOURCE_GROUP" --image "$image")
+            if [ -n "$env_vars" ]; then
+              args+=(--set-env-vars "$env_vars")
+            fi
+            for attempt in 1 2 3; do
+              echo "Updating $app_name (attempt $attempt/3)"
+              if az "${args[@]}"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "Azure Container Apps update failed; retrying in $((attempt * 15)) seconds"
+                sleep $((attempt * 15))
+              fi
+            done
+            echo "::error::Azure Container Apps update failed after 3 attempts for $app_name"
+            return 1
+          }
 
-      - name: Update catalog Container App
-        run: az containerapp update --name "$CATALOG_APP" --resource-group "$AZURE_RESOURCE_GROUP" --image "ghcr.io/$IMAGE_OWNER/devolution-catalog:${{ github.sha }}"
+          update_container_app \
+            "$PROGRESSION_APP" \
+            "ghcr.io/$IMAGE_OWNER/devolution-progression:${{ github.sha }}" \
+            "APP_BUILD=$BUILD_ID"
+          update_container_app \
+            "$CATALOG_APP" \
+            "ghcr.io/$IMAGE_OWNER/devolution-catalog:${{ github.sha }}"
 
       - name: Write runtime UI configuration
         run: |

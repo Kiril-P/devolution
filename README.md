@@ -132,6 +132,44 @@ The one-time resource setup is [`infrastructure/azure/provision.sh`](infrastruct
 4. Add these GitHub Actions secrets in the repository settings (never in a committed file): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `AZURE_PROGRESSION_APP`, `AZURE_CATALOG_APP`, `AZURE_PROGRESSION_URL`, `AZURE_CATALOG_URL`, and `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 5. Merge to `main` (or re-run CD). On the very first deployment the image pull can fail because the GHCR packages don't exist until the first push. Following the group guide, make both packages public after that failed pull, then re-run the failed job. Later deployments pull without registry credentials.
 
+### The same setup as Bicep
+
+[`infrastructure/azure/main.bicep`](infrastructure/azure/main.bicep) describes the resources `provision.sh` creates (#69): the Log Analytics workspace, the Container Apps environment, the two SQL servers with their serverless databases and firewall rule, the two Container Apps with their secrets and settings, the Static Web App and the DEVOLUTION workbook. [`main.bicepparam`](infrastructure/azure/main.bicepparam) reads the same shell variables as step 2, so no password goes in a file. CI builds and lints both files on every PR.
+
+Bicep can't do three things, so they stay as before:
+- the contained database users (they are created inside SQL): [`db-users.sh`](infrastructure/azure/db-users.sh), which `provision.sh` also runs;
+- the OIDC federated credential, which lives in the identity's own resource group: `provision.sh`;
+- the GitHub secrets (step 4). The deployment prints their values as outputs.
+
+**New group.** With the variables from step 2 exported:
+
+```bash
+export WORKBOOK_SERIALIZED_DATA=$(python3 monitoring/build_workbook.py --serialized-data)
+az deployment group create -g "rg-sdd-$CLASS_CODE-g$GROUP_NUMBER" \
+  --parameters infrastructure/azure/main.bicepparam
+infrastructure/azure/db-users.sh
+```
+
+**Check it against the live group (read only).** `what-if` lists what a deployment would change without changing anything. Pass the images CD last deployed, because CD owns them:
+
+```bash
+RG="rg-sdd-$CLASS_CODE-g$GROUP_NUMBER"; P="sdd-$CLASS_CODE-g$GROUP_NUMBER"
+export PROGRESSION_IMAGE=$(az containerapp show -g "$RG" -n "$P-progression" --query "properties.template.containers[0].image" -o tsv)
+export CATALOG_IMAGE=$(az containerapp show -g "$RG" -n "$P-catalog" --query "properties.template.containers[0].image" -o tsv)
+export APP_BUILD=$(az containerapp show -g "$RG" -n "$P-progression" --query "properties.template.containers[0].env[?name=='APP_BUILD'].value | [0]" -o tsv)
+export WORKBOOK_SERIALIZED_DATA=$(python3 monitoring/build_workbook.py --serialized-data)
+az deployment group what-if -g "$RG" --parameters infrastructure/azure/main.bicepparam
+```
+
+Don't run `create` against the live group: Azure is changed only by CD, and a deployment without the current images would put both apps back on the placeholder image.
+
+Last check, on 2026-11-30 against images `3b99392`: the workspace, SQL servers, databases and firewall rules show no change. The two apps, the environment and the Static Web App only show expected noise:
+- values Bicep builds from other resources (SQL host, UI origin, catalog URL, workspace id), which what-if can't resolve before a deployment;
+- read-only or default fields Azure fills in (`runningStatus`, `exposedPort`, `stableInboundIP`);
+- the GitHub repository link stored on the Static Web App, which Bicep leaves out.
+
+The image, scale, CPU, memory, environment variables (and their order) and workload profile all match. The DEVOLUTION workbook showed as "to create" because it had never been created; it was created the same day with the workbook step of `provision.sh` (`build_workbook.py` and `az resource create`).
+
 ## Deployment
 
 Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images to GHCR, updates both Container Apps, deploys the UI to Static Web Apps, and waits for both `/health` endpoints to return 200. Migrations run during service startup before the health endpoint becomes ready. CD requires the GitHub OIDC secrets listed above; it does not store Azure credentials in the repository. The live URLs are at the top of this file; every CD run on `main` since 2026-11-25 21:05 UTC has been green.

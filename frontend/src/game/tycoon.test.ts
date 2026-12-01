@@ -139,7 +139,7 @@ describe("project priority", () => {
 });
 
 describe("calendar and prices", () => {
-  it("starts on 1 Jan 2000 and runs 2 s per day", () => {
+  it("starts on 1 Jan 2000 and runs 1.5 s per day", () => {
     expect(dateLabel(C, 0)).toBe("1 Jan 2000");
     expect(dateLabel(C, 45)).toBe("16 Feb 2000");
     expect(yearAt(C, 360)).toBe(2001);
@@ -156,9 +156,10 @@ describe("calendar and prices", () => {
   });
 
   it("levels up on the xp curve", () => {
-    expect(xpFor(C, 2)).toBe(40);
+    expect(xpFor(C, 2)).toBe(50);
     expect(levelOf(C, 0)).toBe(1);
-    expect(levelOf(C, 40)).toBe(2);
+    expect(levelOf(C, 49)).toBe(1);
+    expect(levelOf(C, 50)).toBe(2);
     expect(levelOf(C, 1e9)).toBe(C.balance.max_level);
   });
 });
@@ -235,7 +236,7 @@ describe("bugs", () => {
     const id = s.projects[0].id;
     s = T.answerBug(C, s, id, false);
     expect(() => T.answerBug(C, s, id, true)).toThrow(/recovering/);
-    s = days(s, 6);
+    s = days(s, 7);
     expect(() => T.answerBug(C, s, id, true)).not.toThrow();
   });
 
@@ -456,6 +457,11 @@ describe("team and money", () => {
     expect(hireBlock(C, s, C.roles[0])).toMatch(/\(2\/3\)/);
     s = { ...s, stats: { ...s.stats, contracts_done: HIRE_AFTER_CONTRACTS } };
     expect(T.hire(C, s, "intern").staff.intern).toBe(1);
+  });
+
+  it("refuses to buy anything while cash is below zero (#143)", () => {
+    const s = { ...hiring(), cash: -864, strike: true };
+    expect(() => T.hire(C, s, "intern")).toThrow(/costs/);
   });
 
   it("hires within the office cap and pays salaries monthly", () => {
@@ -810,6 +816,36 @@ describe("market", () => {
     let s = { ...fresh(), day: 360 * 4 + 25 };
     s = days(s, 10);
     expect(s.news.some((n) => n.text.startsWith("Facelog launched"))).toBe(true);
+  });
+
+  it("announces a must-have when users start expecting it", () => {
+    let s = { ...fresh(), day: 360 * 2 - 0.5 };
+    s = days(s, 1);
+    expect(
+      s.news.some(
+        (n) => n.text === "User Accounts is now a must-have. Users expect it in their apps.",
+      ),
+    ).toBe(true);
+    const count = s.news.filter((n) => n.text.includes("User Accounts is now a must-have")).length;
+    s = days(s, 1);
+    expect(s.news.filter((n) => n.text.includes("User Accounts is now a must-have"))).toHaveLength(
+      count,
+    );
+  });
+
+  it("scopes genre must-haves and does not backfill old headlines", () => {
+    let s = {
+      ...fresh(),
+      day: dayOfYear(C, 2008) + 1,
+      unlocked: ["genre:video-game"],
+    };
+    s = days(s, 1);
+    expect(s.news.some((n) => n.text.includes("Search is now a must-have"))).toBe(false);
+    expect(
+      s.news.some((n) => n.text.includes("Multiplayer is now a must-have for Video Game")),
+    ).toBe(false);
+    expect(s.announced).toContain("must-have:search");
+    expect(s.announced).toContain("must-have:multiplayer");
   });
 });
 

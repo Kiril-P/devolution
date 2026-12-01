@@ -16,6 +16,11 @@ const NOTICE_MS = 3500;
  * last wait repeats) instead of playing the whole session on cached definitions.
  */
 export const CONTENT_RETRY_MS = [15_000, 30_000, 60_000];
+/**
+ * While catalog answers, how often to check it is still there (only while the tab is
+ * visible), so an outage mid-session shows the offline note too, not only one at start-up.
+ */
+export const CONTENT_CHECK_MS = 60_000;
 
 export type Status = "loading" | "ready" | "error";
 
@@ -119,6 +124,22 @@ export function useTycoon(api: TycoonApi): Tycoon {
     };
   }, [status, contentOffline, api]);
 
+  // Catalog answered: keep checking it, and hand over to the retry loop above when it
+  // stops answering. The definitions in play stay the same either way.
+  useEffect(() => {
+    if (status !== "ready" || contentOffline) return;
+    let stopped = false;
+    const id = window.setInterval(async () => {
+      if (document.hidden) return;
+      const { offline } = await api.loadContent().catch(() => ({ offline: true }));
+      if (!stopped && offline) setContentOffline(true);
+    }, CONTENT_CHECK_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [status, contentOffline, api]);
+
   // The clock: the calendar only moves while this tab is open and visible.
   useEffect(() => {
     if (status !== "ready") return;
@@ -158,7 +179,7 @@ export function useTycoon(api: TycoonApi): Tycoon {
         // A rejection can mean the definitions changed in catalog: pick up the new ones.
         if (result.reason === "rejected")
           void api.loadContent().then(({ content: c, offline }) => {
-            if (offline) return;
+            if (offline) return setContentOffline(true);
             contentRef.current = c;
             setContent(c);
           });

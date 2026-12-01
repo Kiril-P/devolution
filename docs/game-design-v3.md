@@ -22,7 +22,7 @@ It is **1 January 2000**. You are one developer in a basement with $2,000. You c
 | Real history ends | about 2025 (≈ 5 h of play). After that the timeline turns speculative (quantum, aliens, the Singularity) and the end game runs to 2050. |
 | Pause | The player can pause (space bar). Modals (app wizard, bug quiz) do **not** pause time; that is part of the pressure. |
 | Closed tab | **Time stops.** The calendar is the core of the game; an 8-hour absence would skip 40 years and kill every app. On return, a short "while you were away" note is shown only if a month boundary was mid-way. The old 8 h offline settle is removed. |
-| Ticks | The rules are pure functions of `(save, elapsed days)`. Salaries run on the 1st of each month, market data refreshes monthly, contract offers refresh every 10 days. |
+| Ticks | The rules are pure functions of `(save, elapsed days)`. A game year is 9 real minutes. Salaries run on the 1st of each month, market data refreshes monthly, contract offers refresh every 10 days. |
 
 ## 2. The two currencies
 
@@ -278,7 +278,7 @@ Each feature adds LOC, bugs, and appeal that depends on the genre. Fit: Great +1
 | Dark Mode | 2019 | 3% | 0 | (Good for all) | |
 | AI Assistant | Dec 2022 | 15% | 3 | (Good for all; trending 2023–2026) | |
 
-**Expected features:** from a set year, apps without a feature that "everyone has" lose 5% each (Cloud Sync from 2014, Two-Factor for Accounting, Project Manager and Spreadsheet from 2016, Dark Mode from 2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names the must-haves an app is missing and tags them in the feature list.
+**Expected features:** from a set year, apps without a feature that "everyone has" lose **15% each** (the `missing_expected` multiplier is 0.85). The first ten expectations begin in the early 2000s: User Accounts (2002), Multiplayer (2003, games and chat), Search (2003, office apps), Export to PDF and Offline Mode (2004), Localization (2007), Real-time Collaboration (2008), Cloud Sync (2014), Two-Factor for Accounting, Project Manager and Spreadsheet (2016), and Dark Mode (2021). The market panel lists a must-have only once the feature is out (it can be bought in R&D) and at most 2 years before it is expected, and only when it applies to every app or to a genre you own (`mustHaves()` in `market.ts`). The wizard names each missing must-have and tags it in the feature list; the news ticker announces the month each expectation starts.
 
 All features beyond the starting four are R&D unlocks gated by studio level and price; their release year only decides when the market starts to expect them.
 
@@ -335,7 +335,7 @@ Platform LOC extras are *not* in `base_LOC`, so extra platforms only pay when th
 
 ### 6.8 App experience and studio level
 
-Publishing gives XP: `50 × size (1/12/40) × review / 5` (was 1/3/8 until apps grew with the studio, #150). Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (40 × (L − 1)^2.2: L2 40, L3 184, L4 448, L5 841, L7 2,060, L10 5,020).
+Publishing gives XP: `50 × size (1/12/35) × review / 5` (was 1/3/8 until apps grew with the studio, #150). Contracts give 10/30/80. Levels 1–20; level L needs `xp_base × (L − 1)^xp_power` XP (`50 × (L − 1)^2.02`: L2 about 50, L3 about 203, L4 about 464, L5 about 825, L7 about 1,866, L10 about 4,200, L20 about 19,100; was 40 × (L − 1)^2.2 before #151). With the faster calendar (1.5 s a day, #151) and the early-2000s must-have penalty, the balance bot reaches its first medium app at 15.0 min (active) and about 39.5 min (casual), and the casual bot reaches level 20 in the 150–200 minute target window. **Trade-off:** #151 asks for at most 20 minutes without an unlock, but the bot earns XP in lumps (a large app at once), so levels often arrive several at a time; the current curve keeps the longest simulated wait to about 32 minutes while level 20 stays in the target window. Removing the remaining long waits needs a change to how XP is earned (smaller, steadier amounts), not just another curve; that is left for the next balance pass.
 
 **The studio level is the main gate** (playtest 2026-11-27: "locked by level more than locked by date"). Every role, office, upgrade and R&D unlock has a `level`, and the level plus the price is the only gate: nothing waits for a date (playtest 2026-11-27: "some things are blocked by time"). The `year` on a definition is history for the market: popularity, must-haves, a platform's reach (bought before release, it reaches what it did at release) and discontinued platforms (Windows Phone from 2018). AI-era and sci-fi roles, the Orbital HQ and AR Glasses open at levels 11-19, so levels past 10 still open something. Whole parts of the game open at `balance.system_levels`, so a new player meets them one at a time:
 
@@ -493,7 +493,7 @@ A window with four tabs, refreshed on the 1st of each month:
 - **Trending:** the 2 genres and 2 topics with the highest current multiplier (popularity × events × seasonal). Releasing into a trend gives `trend = 1.2` (×1.35 for genre and topic both trending).
 - **Saturated / declining:** a segment (genre, or genre + topic) with 3 or more launches (yours and rivals') in the last 12 months is **Saturated**: `trend = 0.8`. A genre whose popularity has fallen for 2 years in a row is **Declining**.
 - **Rivals:** recent rival launches with quality, launch date, and an estimated market share bar; yours appear next to them.
-- **Expected features:** the features that cost you 5% if missing, from 2 years before they are expected, with whether you own them (§6.5).
+- **Expected features:** the features that cost you 15% if missing, from 2 years before they are expected, with whether you own them (§6.5).
 
 ## 9. Screen layout
 

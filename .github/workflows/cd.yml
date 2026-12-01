@@ -163,3 +163,34 @@ jobs:
 
       - name: Record migration behavior
         run: echo 'Migrations are applied by each service during container startup before health becomes ready.'
+
+  # Credited extra (GA §5, #60): name what is live. Runs only when the whole deploy job
+  # passed, health gate and smoke test included, so a failed deploy creates no tag.
+  release:
+    name: Tag the release
+    needs: deploy
+    if: ${{ needs.deploy.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create the next v0.N tag and its release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # A re-run of a deploy that was already tagged keeps its tag.
+          existing=$(git tag --points-at "$GITHUB_SHA" --list 'v0.*' | head -n 1)
+          if [ -n "$existing" ]; then
+            echo "$GITHUB_SHA is already released as $existing"
+            exit 0
+          fi
+          last=$(git tag --list 'v0.*' | sed -n 's/^v0\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
+          tag="v0.$(( ${last:-0} + 1 ))"
+          # --generate-notes lists the PRs merged since the previous release.
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+          echo "Released $tag at ${GITHUB_SHA::7}" >> "$GITHUB_STEP_SUMMARY"

@@ -10,8 +10,8 @@
 | Role | Member |
 |---|---|
 | Product Owner | Kiril |
-| Scrum Master | Nico |
-| Developers | everyone |
+| Scrum Master | Declan |
+| Developers | Nico, Georgy, Will, Rodrigo |
 
 ## Sprint Planning
 - **Date / attendees:** Held in the team's WhatsApp group (discussion and votes), not as an in-person meeting; tasks were then assigned on the GitHub Project board. Exact dates and attendees weren't written down.

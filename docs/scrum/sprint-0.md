@@ -8,7 +8,7 @@
 | ------------- | -------- |
 | Product Owner | Nico     |
 | Scrum Master  | Kiril    |
-| Developers    | everyone |
+| Developers    | Georgy, Declan, Will, Rodrigo |
 
 ## What really happened
 

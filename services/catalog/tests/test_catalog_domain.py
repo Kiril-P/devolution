@@ -216,7 +216,11 @@ def test_id_must_match_the_url():
         ("feature", {"good": "most"}, 'good must be a list of ids or "all".'),
         ("feature", {"trend": [2027, 2023]}, "trend must have low <= high."),
         ("feature", {"trend": [2023]}, "trend must be a list of 2: [low, high] or null."),
-        ("feature", {"expected_genres": ["video-game"]}, "expected_genres needs expected_from."),
+        (
+            "feature",
+            {"expected_from": None, "expected_genres": ["video-game"]},
+            "expected_genres needs expected_from.",
+        ),
         ("contract", {"tier": "huge"}, "tier must be one of: small, medium, large."),
         ("contract", {"scripted": "yes"}, "scripted must be true or false."),
         ("contract", {"until": 1999}, "until must be >= year."),

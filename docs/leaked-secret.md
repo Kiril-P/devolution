@@ -17,7 +17,7 @@ Tell the team in the group chat straight away: what leaked, where, and when. Who
 
 ## 2. Rotate the secret
 
-The names below follow `infrastructure/azure/provision.sh`: `PREFIX=sdd-<class>-g<group>`, resource group `rg-$PREFIX`. Generate new values with something like `openssl rand -base64 32` and keep them only in your shell or a password manager.
+The names below follow `infrastructure/azure/provision.sh` and `db-users.sh`: `PREFIX=sdd-<class>-g<group>`, resource group `rg-$PREFIX`. Generate new values with something like `openssl rand -base64 32` and keep them only in your shell or a password manager.
 
 A Container Apps secret change does **not** restart the running app. After `az containerapp secret set`, restart the active revision so the new value is read:
 
@@ -29,13 +29,13 @@ az containerapp revision restart -g "rg-$PREFIX" -n <app> \
 | Secret | Where it lives | How to rotate |
 | --- | --- | --- |
 | Catalog admin key (`CATALOG_ADMIN_KEY`) | Container Apps secret `admin-key` on `$PREFIX-catalog` | `az containerapp secret set -g "rg-$PREFIX" -n "$PREFIX-catalog" --secrets admin-key="$NEW_KEY"`, then restart the catalog revision. Give the new key to the people who use the editor; the old key in their browser's `sessionStorage` stops working. |
-| Database password of `progression_app` or `catalog_app` | Contained user in its own database, and Container Apps secret `db-password` on that service | 1. Open your IP on that SQL server's firewall (`az sql server firewall-rule create ... --name ProvisioningClient`). 2. `sqlcmd -S <server>.database.windows.net -d <database> -U devolutionadmin -N -C -Q "ALTER USER [progression_app] WITH PASSWORD = '<new>'"` (or `catalog_app`). 3. `az containerapp secret set ... --secrets db-password="<new>"` on the same service, then restart its revision. 4. Delete the firewall rule again. The service is down between steps 2 and 3, so do them together. |
+| Database password of `progression_app` or `catalog_app` | Contained user in its own database, and Container Apps secret `db-password` on that service | Either re-run `infrastructure/azure/db-users.sh` with the new password exported (it runs `ALTER USER` and handles the firewall), or by hand: 1. Open your IP on that SQL server's firewall (`az sql server firewall-rule create ... --name ProvisioningClient`). 2. `sqlcmd -S <server>.database.windows.net -d <database> -U devolutionadmin -N -C -Q "ALTER USER [progression_app] WITH PASSWORD = '<new>'"` (or `catalog_app`). 3. `az containerapp secret set ... --secrets db-password="<new>"` on the same service, then restart its revision. 4. Delete the firewall rule again. The service is down between steps 2 and 3, so do them together. |
 | SQL admin password (`SQL_ADMIN_PASSWORD`) | Both SQL servers; not used by the apps | `az sql server update -g "rg-$PREFIX" -n "$PREFIX-progression-sql" --admin-password "<new>"`, and the same for `$PREFIX-catalog-sql`. Nothing else needs to change. |
 | Static Web Apps deployment token (`AZURE_STATIC_WEB_APPS_API_TOKEN`) | GitHub Actions secret, used by CD | `az staticwebapp secrets reset-api-key -g "rg-$PREFIX" -n "$PREFIX-ui"`, read the new token with `az staticwebapp secrets list`, and save it with `gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN`. Re-run CD to check it. |
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, app names and URLs | GitHub Actions secrets | These are identifiers, not credentials: OIDC only accepts tokens for `main` of this repository. Nothing to rotate. If the federated credential itself looks misused, delete it on the managed identity and re-run that step of `provision.sh`. |
 | A member's personal token (GitHub PAT, Azure login) | That member's machine | The owner revokes it in GitHub or Azure settings and makes a new one. |
 
-`provision.sh` is idempotent and can also rotate everything at once (it runs `ALTER USER`, `az sql server update` and `az containerapp secret set` on an existing setup), but it needs all four secrets exported, so the targeted commands above are usually quicker. Restart both revisions afterwards.
+`provision.sh` is idempotent and can also rotate everything at once (on an existing setup it runs `az sql server update`, `db-users.sh` and `az containerapp secret set`), but it needs all four secrets exported, so the targeted commands above are usually quicker. Restart both revisions afterwards.
 
 ## 3. Check
 

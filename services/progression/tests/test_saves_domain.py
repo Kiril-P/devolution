@@ -910,11 +910,11 @@ def test_published_apps_keep_their_launch_numbers():
 
 
 def test_an_app_started_and_published_between_two_saves():
-    s = start(serial=2, staff={"intern": 1})
+    s = start(serial=2, staff={"intern": 1}, xp=sv.xp_for(C, 2))
     day = 2000
     lifetime = legit_lifetime(day)
     app = published("a3", day, lifetime)
-    nxt = later(s, day=day, serial=4, apps=[app], xp=50)
+    nxt = later(s, day=day, serial=4, apps=[app], xp=sv.xp_for(C, 2) + 50)
     nxt["cash"] += app["earned"]
     nxt["stats"].update(apps_shipped=1, best_review=5)
     assert check(s, nxt, 4000) == []
@@ -1103,9 +1103,9 @@ def test_salaries_are_paid_every_month():
 
 def test_skipping_paydays_costs_at_least_a_rehire():
     s = start(staff={"intern": 2}, cash=10000, day=0)
-    # 10 months: 1,200 per intern in salaries, or let go and hired back for at least 400.
+    # 13 months: 1,560 per intern in salaries, or let go and hired back for at least 400.
     nxt = later(s, 600, cash=10000 - 2 * 400)
-    assert nxt["paid_month"] == 10
+    assert nxt["paid_month"] == 13
     assert check(s, nxt, 600) == []
     assert rejected(s, {**nxt, "cash": 10000 - 2 * 400 + 10}, 600, mentions="cash:")
 
@@ -1120,9 +1120,9 @@ def test_whoever_was_let_go_isnt_charged():
 
 def test_an_app_started_and_published_in_between_pays_its_real_loc():
     spec = {**SPEC, "platforms": ["windows", "mac", "linux"]}
-    s = start(serial=2, unlocked=["platform:mac", "platform:linux"])
+    s = start(serial=2, unlocked=["platform:mac", "platform:linux"], xp=sv.xp_for(C, 2))
     app = published("a3", 5, legit_lifetime(5, spec), spec)
-    nxt = later(s, serial=4, apps=[app], xp=50, researched=["word-processor"])
+    nxt = later(s, serial=4, apps=[app], xp=sv.xp_for(C, 2) + 50, researched=["word-processor"])
     nxt["cash"] += app["earned"]
     nxt["known_pairs"] = ["word-processor:finance"]
     nxt["stats"].update(apps_shipped=1, best_review=5, clean_ships=1)
@@ -1279,6 +1279,23 @@ def test_purchases_need_the_cash_at_the_time():
     s = start(cash=2_000)
     # Three juniors (1,500 + 1,680 + 1,882) on $2,000, ending deep in the red.
     nxt = later(s, staff={"junior-dev": 3}, cash=2_000 - 1500 - 1680 - 1882)
+    assert rejected(s, nxt, mentions="had at most")
+
+
+def test_a_strike_in_the_red_still_saves():
+    # #143, telemetry game fd889a19579d: payroll pushed cash below 0, a strike started,
+    # and the next saves (nothing bought) were refused with "bought 0 worth".
+    s = start(staff={"junior-dev": 3}, cash=-864, strike=True, day=25)  # payday on day 30
+    nxt = later(s, 10)
+    assert nxt["cash"] < -864
+    assert check(s, nxt) == []
+    assert check(nxt, later(nxt, 10)) == []
+
+
+def test_buying_in_the_red_is_still_refused():
+    s = hiring(staff={"intern": 1}, cash=-864, strike=True)
+    price = sv.hire_price(C, C["roles"][0], 1)
+    nxt = later(s, staff={"intern": 2}, cash=-864 - price)
     assert rejected(s, nxt, mentions="had at most")
 
 

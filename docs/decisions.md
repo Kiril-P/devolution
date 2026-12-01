@@ -7,7 +7,7 @@ Status on 2026-11-30, checked against what runs on `main`. There is no ADR-7 or 
 | ADR-1 Two services | Accepted | Since ADR-9, progression also reads the catalog's content when it checks a save, not only when the player buys something. |
 | ADR-2 Storage | Accepted | |
 | ADR-3 Economy settled from a timestamp | Superseded by ADR-9 | The Release 1 rules. The browser now runs the simulation and progression bounds each save. |
-| ADR-4 Deployment and pipeline | Accepted | Bicep was not built; `provision.sh` is the setup. CD also runs the smoke test after the health gate. |
+| ADR-4 Deployment and pipeline | Accepted | `provision.sh` is still the setup; the same resources were later described in Bicep (`infrastructure/azure/main.bicep`, #69). CD also runs the smoke test after the health gate. |
 | ADR-5 Monitoring and failure isolation | Accepted | |
 | ADR-6 Frontend | Accepted | The admin key is a Container Apps secret (`admin-key`), not a GitHub secret; rotation is in [`leaked-secret.md`](leaked-secret.md). |
 | ADR-9 Studio tycoon (v3) | Accepted | |

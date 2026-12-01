@@ -50,7 +50,17 @@ jobs:
         run: pytest --cov=app/domain --cov-report=term-missing --cov-fail-under=70
 
       - name: SCA - Python dependencies
-        run: pip-audit -r requirements.txt
+        run: |
+          for attempt in 1 2 3; do
+            if pip-audit --timeout 60 -r requirements.txt; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "pip-audit failed on attempt $attempt; retrying"
+              sleep $((attempt * 10))
+            fi
+          done
+          exit 1
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -79,6 +89,32 @@ jobs:
       # Standard library only: queries.kql parses and the workbook builds from it.
       - name: Workbook builds from queries.kql
         run: python -m unittest discover -s monitoring -v
+
+  infrastructure:
+    name: infrastructure checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # main.bicep (#69) compiles and lints clean, and the parameter file builds. The real
+      # values only exist in the Azure owner's shell, so CI uses placeholders.
+      - name: Bicep builds and lints
+        env:
+          CLASS_CODE: 3a
+          GROUP_NUMBER: '1'
+          SQL_ADMIN_PASSWORD: placeholder
+          PROGRESSION_DB_PASSWORD: placeholder
+          CATALOG_DB_PASSWORD: placeholder
+          CATALOG_ADMIN_KEY: placeholder
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/bicep" https://github.com/Azure/bicep/releases/download/v0.49.2/bicep-linux-x64
+          chmod +x "$RUNNER_TEMP/bicep"
+          "$RUNNER_TEMP/bicep" build infrastructure/azure/main.bicep --stdout > /dev/null
+          "$RUNNER_TEMP/bicep" lint infrastructure/azure/main.bicep
+          "$RUNNER_TEMP/bicep" build-params infrastructure/azure/main.bicepparam --stdout > /dev/null
+
+      - name: Shell scripts pass shellcheck
+        run: shellcheck infrastructure/azure/*.sh infrastructure/smoke/*.sh
 
   progression-sql:
     # The SQL Server tests for progression (locking, round trips). A throwaway SQL Server

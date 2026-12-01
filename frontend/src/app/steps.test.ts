@@ -61,6 +61,79 @@ describe("the hand-coded opening", () => {
   });
 });
 
+describe("strike recovery", () => {
+  it("asks the player to reduce payroll after a strike lasts a payday", () => {
+    const started = {
+      day: 10,
+      tone: "bad" as const,
+      text: "Payroll bounced. The team is on strike.",
+    };
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: 10 + C.balance.days_per_month + 0.1,
+      news: [started],
+    };
+    expect(step(s)).toMatchObject({ id: "strike-recovery", focus: "roster" });
+    expect(step(s)!.text).toMatch(/Let one person go/);
+  });
+
+  it("still gives the advice when an old strike's headline has scrolled out of the news", () => {
+    // 40 newer headlines, the oldest from day 300: the strike began before that.
+    const news = Array.from({ length: 40 }, (_, i) => ({
+      day: 399 - i * 2.5,
+      tone: "info" as const,
+      text: "A rival shipped an app.",
+    }));
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: 400,
+      news,
+    };
+    expect(step(s)?.id).toBe("strike-recovery");
+  });
+
+  it("waits when a recent strike's headline is missing", () => {
+    // The oldest headline left is 5 days old, so the strike may be only days old.
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: 400,
+      news: [
+        { day: 399, tone: "info" as const, text: "A rival shipped an app." },
+        { day: 395, tone: "info" as const, text: "A rival shipped an app." },
+      ],
+    };
+    expect(step(s)?.id).not.toBe("strike-recovery");
+  });
+
+  it("waits when there are no headlines to date the strike", () => {
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: 400,
+      news: [],
+    };
+    expect(step(s)?.id).not.toBe("strike-recovery");
+  });
+
+  it("does not give the recovery advice before the extra payday", () => {
+    const s = {
+      ...done(fresh(), HIRE_AFTER_CONTRACTS),
+      staff: { intern: 3 },
+      strike: true,
+      day: C.balance.days_per_month,
+      news: [{ day: 0, tone: "bad" as const, text: "Payroll bounced. The team is on strike." }],
+    };
+    expect(step(s)?.id).not.toBe("strike-recovery");
+  });
+});
+
 describe("openingCalm", () => {
   it("opens the screen one part at a time", () => {
     const s = fresh();

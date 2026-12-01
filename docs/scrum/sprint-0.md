@@ -28,7 +28,7 @@ The Repository was created on the 18 Nov 2026. We met up and discussed what we c
 
 - **Went well:** We all had great ideas, split the work without any complaints or issues (everybody got the part that they wanted)
 - **To improve:** Set up a meeting earlier, we waited too long to decide on what we wanted to build.
-- **Agreements for next sprint:** TODO(team)
+- **Agreements for next sprint** (written into [the kickoff plan](https://github.com/Kiril-P/devolution/blob/1036d46/plan.md), merged the same day through [#21](https://github.com/Kiril-P/devolution/issues/21)): split the work into workstreams A–G, each owning its own folders (§4); pipeline first, with "Hello World deployed by the pipeline" by 20 Nov before any feature (§5); every change through a PR approved by another member (§6), checked against the Definition of Done drafted that day.
 
 ## From the repository record
 

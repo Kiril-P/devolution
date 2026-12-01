@@ -13,4 +13,4 @@ A backlog item is **Done** only when **all** of these are true:
 
 ## History
 - **18 Nov 2026:** first draft committed with the kickoff files (`afe04c6`); discussed at the Sprint 0 meeting the same day (`sprint-0.md`).
-- **22 Nov 2026:** the "draft" note was removed by [#22](https://github.com/Kiril-P/devolution/issues/22), so the list above is the agreed version. TODO(team): confirm the date the team agreed it, and who was there.
+- **22 Nov 2026:** the "draft" note was removed by [#22](https://github.com/Kiril-P/devolution/issues/22), so the list above is the agreed version. The team agreed it at the Sprint 0 meeting on 18 Nov, with everybody there (`sprint-0.md`); Nicolas wrote it up in [#22](https://github.com/Kiril-P/devolution/issues/22) and Will approved and merged it.

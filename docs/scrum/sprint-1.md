@@ -26,12 +26,12 @@ The main outcome of the sprint was a product decision. The first version of the 
 The Sprint 1 goal was reached later, in Sprint 2 and Sprint 3: the first CD run that deployed to Azure succeeded on 25 Nov (after the GHCR image-publishing fix in [#54](https://github.com/Kiril-P/devolution/issues/54)), and the first core feature (create a game, write code) was deployed with [#50](https://github.com/Kiril-P/devolution/issues/50) and [#57](https://github.com/Kiril-P/devolution/issues/57) on 25–26 Nov.
 
 ## Sprint Planning
-- **Date / attendees:** TODO(team).
-- **Sprint Goal:** TODO(team).
+- **Date / attendees:** no separate meeting. The work was planned at the in-person kickoff on 18 Nov with everybody (`sprint-0.md`), and written into [the kickoff plan](https://github.com/Kiril-P/devolution/blob/1036d46/plan.md) the same day.
+- **Sprint Goal:** the one in [the kickoff plan](https://github.com/Kiril-P/devolution/blob/1036d46/plan.md) §5: "Hello World deployed by the pipeline" (both `/health` 200 on Azure, the UI on Static Web Apps, CD green) by 20 Nov, "the milestone everything else depends on".
 - **Items selected:** none in GitHub. No issue existed before 18 Nov, and the backlog created that day went straight into the milestone "Sprint 2 (19–24 Nov)".
 
 ## Sprint Review
-- **Date / attendees:** held in the team's WhatsApp group, after the team tested the clicker game together. Exact date and attendees: TODO(team).
+- **Date / attendees:** held in the team's WhatsApp group (discussion and votes), after the team tested the clicker game together. Probably 26 Nov: the clicker was complete on `main` that morning ([#57](https://github.com/Kiril-P/devolution/issues/57), 11:59), Kiril's v3 design work is logged in `AI_USAGE.md` on 26 Nov, and the design reached `main` on 27 Nov. Who took part wasn't written down.
 - **Done:** repository, kickoff docs and backlog ([#21](https://github.com/Kiril-P/devolution/issues/21), [#1](https://github.com/Kiril-P/devolution/issues/1)–[#20](https://github.com/Kiril-P/devolution/issues/20)), all on 18 Nov; the first playable version, a clicker game, which the team tested (on `main` 24–26 Nov, see the date note).
 - **Not done (and why):** pipeline deploy to Azure ([#3](https://github.com/Kiril-P/devolution/issues/3), done 25 Nov) and the first core feature end to end ([#9](https://github.com/Kiril-P/devolution/issues/9), done 25 Nov). Why: the team started work on 18 Nov.
 - **Feedback (from the team's own test):** change the clicker into a studio tycoon with this vision:
@@ -44,8 +44,8 @@ The Sprint 1 goal was reached later, in Sprint 2 and Sprint 3: the first CD run 
   - **What came of it:** design v3 and ADR-9, built in [#92](https://github.com/Kiril-P/devolution/issues/92)–[#95](https://github.com/Kiril-P/devolution/issues/95) (27 Nov).
 
 ## Retrospective
-- **Date / attendees:** TODO(team).
-- **Went well / to improve:** TODO(team). The Sprint 0 retrospective (18 Nov) covered the late start.
+- **Date / attendees:** no separate retrospective was written down; it was part of the WhatsApp discussion above.
+- **Went well / to improve** (from the record, not a meeting outcome): testing the game together showed early that the clicker was not the game we wanted, so the team changed course before building more on it. The cost was rebuilding the engine as v3 ([#92](https://github.com/Kiril-P/devolution/issues/92)–[#95](https://github.com/Kiril-P/devolution/issues/95)) four days before the hand-in. The late start was already covered by the Sprint 0 retrospective (18 Nov).
 - **Agreements for next sprint:** none written down.
 
 **Observations from the record** (not the outcome of a meeting):

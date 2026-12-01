@@ -39,7 +39,7 @@ Reviewer for the demo PR: Declan (approved #164 on 1 Dec); Nicolas lifts his loc
 
 Parts 3 and 4 fill the CD wait. Start the stopwatch at *Merge* and stop it when the new line shows.
 
-**If CD fails or takes over 12 min:** show the failing step in the run log (the gate doing its job), then play the recording. One deploy on 1 Dec failed at *Update progression Container App* and the next one passed ([#172](https://github.com/Kiril-P/devolution/issues/172)); re-running the failed job is the quick way out.
+**If CD fails or takes over 12 min:** show the failing step in the run log (the gate doing its job), then play the recording. Since #177 CD retries each Container App update three times, because one deploy on 1 Dec failed there on a temporary Azure error ([#172](https://github.com/Kiril-P/devolution/issues/172)); if it still fails, *Re-run failed jobs* on the same run.
 
 ## Rehearsal (30 Nov)
 

@@ -107,6 +107,8 @@ function play(p: Profile, minutes: number) {
   };
   let clickDebt = 0;
   let quizClock = 0;
+  let strikeAdviceTaken = false;
+  let strikeRecovered = false;
   // Pacing numbers for the summary: real minutes spent in a full office, and a snapshot
   // of the studio every 15 minutes.
   const fullMinutes: Record<string, number> = {};
@@ -123,6 +125,26 @@ function play(p: Profile, minutes: number) {
   for (let t = 0; t < minutes * 60; t += 1) {
     s = T.advance(C, s, 1);
     const now = T.derive(C, s);
+    const strikeStart = s.news.find(
+      (n) => n.tone === "bad" && n.text.startsWith("Payroll bounced."),
+    );
+    if (
+      !strikeAdviceTaken &&
+      s.strike &&
+      strikeStart &&
+      s.day - strikeStart.day > C.balance.days_per_month
+    ) {
+      const role = Object.entries(s.staff).find(([, count]) => count > 0)?.[0];
+      if (role) {
+        s = T.fire(C, s, role);
+        strikeAdviceTaken = true;
+        mark("strike advice");
+      }
+    }
+    if (strikeAdviceTaken && !s.strike) {
+      strikeRecovered = true;
+      mark("strike recovered");
+    }
     const currentLevel = levelOf(C, s.xp);
     if (currentLevel > lastLevel) {
       for (let level = lastLevel + 1; level <= currentLevel; level++) levelMinutes[level] = t / 60;
@@ -245,6 +267,8 @@ function play(p: Profile, minutes: number) {
   }
   marks["waiting on bugs"] =
     `${(waiting / 60).toFixed(1)} min (${Math.round((100 * waiting) / (minutes * 60))}% of play)`;
+  if (strikeAdviceTaken) marks["strike advice"] ??= "taken";
+  if (strikeRecovered) marks["strike recovered"] ??= "yes";
   return { s, log: [...snaps, ...log], marks, levelMinutes };
 }
 
@@ -297,5 +321,12 @@ describe.skipIf(!process.env.SIM)("balance bot", () => {
     expect(longest, `longest wait is before level ${at}`).toBeLessThanOrEqual(32);
     for (let level = 2; level <= 20; level++)
       expect(unlocksAt(C, level).length, `level ${level} should open something`).toBeGreaterThan(0);
+  }, 900_000);
+
+  it("lets the no-quiz designer recover from a long strike", () => {
+    const { s, marks } = play(PROFILES[2], 210);
+    expect(marks["strike advice"]).toBeDefined();
+    expect(marks["strike recovered"]).toBeDefined();
+    expect(s.strike).toBe(false);
   }, 900_000);
 });

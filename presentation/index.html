@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEVOLUTION Sprint Review</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* Night Shift palette (frontend/src/theme/palette.css). One font: Inter, embedded in fonts.css. */
+:root {
+  --night-0:#050a22; --night-1:#0e132b; --night-2:#192641; --night-4:#33426e; --night-5:#4f5f8f;
+  --amber-3:#f0a94a; --amber-4:#ffd98a; --cyan-2:#3fb8b0; --cyan-3:#7fe8e0;
+  --beige-2:#cac3bc; --ivory:#f3ead8; --teal:#4fc3a1; --wine-3:#c4505a;
+  /* type scale: the only sizes used anywhere */
+  --t-label: 600 26px/1.2 "Inter", sans-serif;   /* chrome, window titles, tags */
+  --t-body: 400 44px/1.35 "Inter", sans-serif;   /* everything people read */
+  --t-head: 800 64px/1.12 "Inter", sans-serif;   /* one headline per slide */
+  --t-hero: 800 132px/1 "Inter", sans-serif;     /* title slide only */
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--night-0); overflow: hidden; }
+body { font: var(--t-body); color: var(--ivory); }
+h1, h2, p, ul { margin: 0; }
+img, .strip { image-rendering: pixelated; }
+.label { font: var(--t-label); text-transform: uppercase; letter-spacing: .08em; }
+
+#stage { position: absolute; width: 1920px; height: 1080px; left: 50%; top: 50%; transform-origin: 0 0; overflow: hidden; background: var(--night-0); }
+
+/* ---- rooms: native 480×270 at ×4, cross-faded ---- */
+.room { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform: scale(4); transform-origin: 0 0; transition: opacity .25s ease; }
+.room > * { position: absolute; }
+.room .bg, .room .light, .room .fg { left: 0; top: 0; width: 480px; height: 270px; }
+.room .light { mix-blend-mode: screen; }
+.strip { background-repeat: no-repeat; }
+.desk { width: 80px; height: 64px; background-image: url(../frontend/src/assets/founder/desk.png); }
+.founder { width: 32px; height: 48px; background-image: url(../frontend/src/assets/founder/sheet.png); animation: type6 .9s steps(6) infinite; }
+@keyframes type6 { to { background-position: -192px 0 } }
+.cat { width: 24px; height: 16px; background-image: url(../frontend/src/assets/founder/cat.png); animation: cat6 2.4s steps(6) infinite; }
+@keyframes cat6 { to { background-position: -144px 0 } }
+.prof { width: 32px; height: 48px; background-image: url(../frontend/src/assets/fx/professor.png); background-position: -256px 0; transform: scaleX(-1); }
+.prof.talk { animation: talk2 .3s steps(2) 4; }
+@keyframes talk2 { from { background-position: -256px 0 } to { background-position: -320px 0 } }
+
+/* ---- top bar ---- */
+#hud { position: absolute; left: 16px; right: 16px; top: 14px; height: 76px; display: flex; align-items: center; gap: 24px; padding: 0 16px;
+  border-style: solid; border-width: 12px 20px 24px 12px; border-image: url(../frontend/src/assets/ui/hud.png) 3 5 6 3 fill stretch; z-index: 20; }
+#hud .brand { color: var(--amber-4); }
+#hud .sec { color: var(--cyan-3); }
+#hud .who { color: var(--amber-3); }
+#hud .spacer { flex: 1; }
+#hud .muted { color: var(--beige-2); font-variant-numeric: tabular-nums; }
+
+/* ---- taskbar ---- */
+#taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 92px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  border-style: solid; border-width: 12px 8px 4px 8px; border-image: url(../frontend/src/assets/ui/taskbar.png) 3 2 1 2 fill stretch; z-index: 20; }
+.tb { color: var(--beige-2); height: 64px; padding: 0 20px; display: flex; align-items: center; gap: 12px; cursor: pointer; background: none; white-space: nowrap;
+  border-style: solid; border-width: 8px 8px 12px 8px; border-image: url(../frontend/src/assets/ui/taskbar-button.png) 2 2 3 2 fill stretch; }
+.tb img { width: 40px; height: 40px; }
+.tb:hover { border-image-source: url(../frontend/src/assets/ui/taskbar-button-hover.png); }
+.tb.on { border-image-source: url(../frontend/src/assets/ui/taskbar-button-active.png); color: var(--amber-4); }
+
+/* ---- the slide layer (fades) ---- */
+#slide { position: absolute; inset: 0; z-index: 10; transition: opacity .12s ease; }
+#slide.out { opacity: 0; }
+
+/* one content window, always in the same place */
+.win { position: absolute; left: 80px; top: 136px; width: 1060px; height: 816px; display: flex; flex-direction: column;
+  border-style: solid; border-width: 56px 28px 28px 20px; border-image: url(../frontend/src/assets/ui/window-active.png) 14 7 7 5 fill stretch; }
+.win.hero { top: 236px; height: 600px; }
+.win__bar { position: absolute; top: -48px; left: 8px; right: 0; height: 40px; display: flex; align-items: center; justify-content: space-between; }
+.win__title { color: var(--amber-4); }
+.win__lights { width: 52px; height: 20px; margin-right: 12px; background: url(../frontend/src/assets/ui/window-lights.png) 0 0 / 100% 100% no-repeat; }
+.win__body { flex: 1; padding: 28px 36px; display: flex; flex-direction: column; gap: 32px; }
+
+.head { font: var(--t-head); color: var(--ivory); }
+.head em { font-style: normal; color: var(--amber-3); }
+.tag { align-self: flex-start; color: var(--night-0); background: var(--cyan-2); padding: 6px 14px; }
+.tag.draft { background: var(--wine-3); color: var(--ivory); }
+.muted { color: var(--beige-2); }
+.cyan { color: var(--cyan-3); }
+.list { list-style: none; padding: 0; display: grid; gap: 16px; }
+.list li { display: flex; gap: 24px; align-items: baseline; }
+.list li::before { content: ""; flex: none; width: 18px; height: 18px; background: var(--amber-3); transform: translateY(-6px); }
+.list.done li::before { background: var(--teal); }
+.list.todo li::before { background: var(--night-5); }
+.btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 14px; font: var(--t-body); font-weight: 700; color: var(--night-0); text-decoration: none; padding: 0 28px 4px;
+  border-style: solid; border-width: 16px 12px 20px 12px; border-image: url(../frontend/src/assets/ui/button.png) 4 3 5 3 fill stretch; }
+.btn:hover { border-image-source: url(../frontend/src/assets/ui/button-hover.png); }
+.panel { border-style: solid; border-width: 8px; border-image: url(../frontend/src/assets/ui/panel.png) 2 fill stretch; padding: 16px 24px; }
+
+/* title slide */
+.hero-title { font: var(--t-hero); color: var(--amber-3); letter-spacing: .02em; text-shadow: 8px 8px 0 var(--night-0); text-align: center; }
+.hero-sub { text-align: center; color: var(--beige-2); }
+
+/* rows (pipeline, monitoring) */
+.rows { display: grid; gap: 14px; }
+.row { display: grid; grid-template-columns: 34px 220px 1fr; gap: 24px; align-items: center; }
+.row .dot { width: 34px; height: 34px; background: var(--night-4); box-shadow: inset -6px -6px 0 var(--night-2); transition: background .15s; }
+.row.lit .dot { background: var(--teal); box-shadow: inset -6px -6px 0 #2d7f6a; }
+.row b { font-weight: 800; color: var(--amber-4); }
+.row span { color: var(--beige-2); }
+.slo { display: flex; flex-direction: column; gap: 8px; }
+.slo .big { font: var(--t-head); color: var(--teal); }
+
+/* architecture diagram (964 × 520) */
+.arch { position: relative; width: 964px; height: 520px; }
+.arch svg { position: absolute; inset: 0; overflow: visible; shape-rendering: crispEdges; }
+.node { position: absolute; text-align: center; }
+.node .label { color: var(--amber-4); display: block; margin-bottom: 4px; }
+.node .db { color: var(--cyan-3); }
+.flow { stroke-dasharray: 16 12; animation: flow .8s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -28 } }
+
+/* Prof. Borja's speech bubble (ui/bubble.png, slices 3, at ×4) */
+.bubble { position: absolute; left: 1200px; width: 680px; padding: 8px 16px; color: var(--night-1); font-weight: 600;
+  border-style: solid; border-width: 12px; border-image: url(../frontend/src/assets/ui/bubble.png) 3 fill stretch; }
+.bubble .label { display: block; color: var(--night-4); margin-bottom: 6px; }
+.bubble::after { content: ""; position: absolute; top: calc(100% + 12px); left: var(--tail); width: 20px; height: 16px;
+  background: url(../frontend/src/assets/ui/bubble-tail.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+
+#notes { position: absolute; left: 40px; right: 40px; bottom: 110px; z-index: 30; background: var(--night-0); border: 4px solid var(--cyan-2); padding: 20px 28px; font: 400 30px/1.4 "Inter", sans-serif; color: var(--beige-2); display: none; }
+#notes.on { display: block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="rooms"></div>
+  <div id="hud" class="label">
+    <span class="brand">DEVOLUTION</span>
+    <span class="sec" id="hudSec"></span>
+    <span class="spacer"></span>
+    <span class="who" id="hudWho"></span>
+    <span class="muted" id="hudTime">00:00</span>
+    <span class="muted" id="hudCount"></span>
+  </div>
+  <div id="slide"></div>
+  <div id="taskbar" class="label"></div>
+  <div id="notes"></div>
+</div>
+
+<script>
+/* ================= CONTENT (edit here) ================= */
+const LIVE = "https://witty-sea-05c0b2903.3.azurestaticapps.net";
+const REPO = "https://github.com/Kiril-P/devolution";
+
+/* Rooms of the game. desk = founder desk (native px); Borja stands right of it, facing the slides. */
+const ROOMS = {
+  1: { desk: [330, 172] }, 2: { desk: [308, 172] }, 3: { desk: [308, 168] }, 4: { desk: [312, 186] }, 5: { desk: [312, 190] },
+};
+
+/* Fill in who presents each section; it shows in the top bar. */
+const SECTIONS = [
+  { name: "Intro",       room: 1, icon: "stage-1", who: "" },
+  { name: "Product",     room: 2, icon: "stage-2", who: "" },
+  { name: "Pipeline",    room: 3, icon: "stage-3", who: "" },
+  { name: "Monitoring",  room: 4, icon: "stage-4", who: "" },
+  { name: "Next sprint", room: 5, icon: "stage-5", who: "" },
+];
+
+const SLIDES = [
+  { sec: 0, cls: "hero", title: "devolution.exe",
+    body: `<div class="hero-title">DEVOLUTION</div>
+           <p class="hero-sub">Sprint Review · DevOps group assignment</p>
+           <p class="hero-sub muted label" style="margin-top:8px">Kiril · Nicolas · Declan · Georgy · Rodrigo · Will</p>`,
+    borja: "Ten minutes. I'm timing you.",
+    notes: "Open on the basement: one tired developer, one CRT, one cat. The game starts here, and so does this talk." },
+
+  { sec: 0, title: "readme.txt",
+    body: `<h1 class="head">A studio tycoon about software <em>devolving</em></h1>
+           <ul class="list">
+             <li>Run a software studio from the year 2000</li>
+             <li>Take contracts, ship apps, fix bugs</li>
+             <li>Grow from this basement to orbit</li>
+           </ul>
+           <p class="muted">This talk moves house the same way.</p>`,
+    borja: "In my day we wrote the code ourselves.",
+    notes: "One-line pitch, then: every section of this review is one room of the game." },
+
+  { sec: 1, title: "sprint-2.txt",
+    body: `<span class="tag label">Sprint 2 goal</span>
+           <h1 class="head">Build the studio tycoon we chose, and hand in</h1>
+           <ul class="list done">
+             <li>Game engine, game screen and editor</li>
+             <li>Catalog: every definition as data, full CRUD</li>
+             <li>The server checks every save in Python</li>
+             <li>Guided opening, code review, telemetry</li>
+             <li>Bicep IaC and v0.N release tags</li>
+           </ul>`,
+    borja: "Everything done? I can read the git history, you know.",
+    notes: "PO Will, SM Declan. Milestone 'Sprint 2 (27 Nov–1 Dec)'. #92–#99 v3, #87 code review, #109 levels and onboarding, #126 telemetry, #165 Bicep, #162 release tags." },
+
+  { sec: 1, title: "live.exe",
+    body: `<h1 class="head">Let's play it <em>live</em></h1>
+           <a class="btn" href="${LIVE}" target="_blank">▶ Open the live game</a>
+           <ul class="list">
+             <li>Take a contract, hire, ship an app</li>
+             <li>Catalog editor: create, edit, delete</li>
+             <li>Beyond CRUD: the server validates each save</li>
+           </ul>`,
+    borja: "If it crashes, I saw nothing.",
+    notes: "Demo in a new tab. CRUD entity = catalog definitions. Beyond CRUD = progression validates every save transition with pure Python rules." },
+
+  { sec: 2, title: "architecture.exe",
+    body: `<h1 class="head">Two services, two databases, one static UI</h1>
+      <div class="arch">
+        <svg width="964" height="520" viewBox="0 0 964 520">
+          <g stroke="#7fe8e0" stroke-width="6" fill="none">
+            <path class="flow" d="M482 112 V170 H190 V220" />
+            <path class="flow" d="M482 112 V170 H774 V220" />
+            <path class="flow" d="M380 300 H584" stroke="#f0a94a" />
+            <path d="M190 344 V408" /><path d="M774 344 V408" />
+          </g>
+        </svg>
+        <div class="node panel" style="left:212px;top:0;width:540px"><span class="label">Static Web App</span>React UI, runs the game</div>
+        <div class="node panel" style="left:0;top:220px;width:380px"><span class="label">Progression</span>FastAPI</div>
+        <div class="node panel" style="left:584px;top:220px;width:380px"><span class="label">Catalog</span>FastAPI</div>
+        <div class="node label" style="left:380px;top:244px;width:204px;color:var(--amber-3)">HTTP · 2 s</div>
+        <div class="node panel" style="left:40px;top:408px;width:300px"><span class="label db">Azure SQL</span>saves</div>
+        <div class="node panel" style="left:624px;top:408px;width:300px"><span class="label db">Azure SQL</span>catalog</div>
+      </div>`,
+    borja: "Exactly two services. I counted.",
+    notes: "Each service: own Container App, own Azure SQL DB, migrations on startup, GET /health, one JSON log line per request. CORS limited to the SWA origin. Why split: catalog = content the team edits; progression = player saves and rules." },
+
+  { sec: 2, title: "pipeline.exe", pipeline: true,
+    body: `<h1 class="head">Every merge <em>ships itself</em></h1>
+      <div class="rows" id="pipe">
+        <div class="row"><i class="dot"></i><b>PR</b><span>reviewed by a teammate</span></div>
+        <div class="row"><i class="dot"></i><b>CI</b><span>lint, format, tests ≥ 70%, build</span></div>
+        <div class="row"><i class="dot"></i><b>GHCR</b><span>images tagged by SHA</span></div>
+        <div class="row"><i class="dot"></i><b>Azure</b><span>2 Container Apps + the UI</span></div>
+        <div class="row"><i class="dot"></i><b>/health</b><span>200, or the run fails</span></div>
+        <div class="row"><i class="dot"></i><b>Release</b><span>tagged v0.N on GitHub</span></div>
+      </div>`,
+    borja: "And if /health says no? Then the pipeline fails you. Not me.",
+    notes: "CI on every PR and push. CD on merge: push images :sha, deploy both Container Apps and the SWA, migrations run on startup, poll /health, tag v0.N with a GitHub release. CD retries temporary Azure errors (#177)." },
+
+  { sec: 2, title: "live-change.exe",
+    body: `<h1 class="head">One change, merged now, <em>live in minutes</em></h1>
+           <a class="btn" href="${REPO}/actions" target="_blank">▶ Open GitHub Actions</a>
+           <ul class="list">
+             <li>Merge the demo pull request</li>
+             <li>Watch CI, then CD</li>
+             <li>Reload the live game</li>
+           </ul>
+           <p class="muted">Recorded run ready if time is short.</p>`,
+    borja: "Take your time. I have tenure.",
+    notes: "GA §8 item 2. TODO(team): pick the demo change (#68) and have the recording ready." },
+
+  { sec: 3, title: "monitor.exe",
+    body: `<h1 class="head">We watch every request</h1>
+      <div class="rows">
+        <div class="row lit"><i class="dot"></i><b>Requests</b><span>per service, 5-minute bins</span></div>
+        <div class="row lit"><i class="dot"></i><b>Errors</b><span>5xx rate per service</span></div>
+        <div class="row lit"><i class="dot"></i><b>Latency</b><span>p50 and p95 per route</span></div>
+      </div>
+      <div class="slo panel">
+        <span class="label cyan">Our SLO</span>
+        <span class="big">99% of GET /saves under 500 ms</span>
+        <span class="muted">over 7 days, measured by one query</span>
+      </div>`,
+    borja: "99%? I'll run the query myself.",
+    notes: "Switch to Azure: Monitor → Workbooks → DEVOLUTION. Built from monitoring/queries.kql. Logs: one JSON line per request → Log Analytics. /health is left out. Cold starts (DB waking up) do show in the SLO; say so." },
+
+  { sec: 3, title: "failure.log",
+    body: `<h1 class="head">Catalog down? <em>The game keeps running.</em></h1>
+           <ul class="list">
+             <li>2-second timeout on every catalog call</li>
+             <li>A quiet "Catalog offline" note, no crash</li>
+             <li>Retries in the background</li>
+             <li>Errors are clean JSON, never a stack trace</li>
+           </ul>`,
+    borja: "Like students in exam week. Down, but still running.",
+    notes: "Partial failure (GA §6). Retries at 15 s, 30 s, then every 60 s. Optional live: stop the catalog and show the note." },
+
+  { sec: 4, title: "next-sprint.txt",
+    body: `<span class="tag label draft">Draft · team to confirm</span>
+           <h1 class="head">Next sprint: make the <em>first ten minutes</em> great</h1>
+           <ul class="list todo">
+             <li>Only 2 of 13 playtesters got past the start</li>
+             <li>Tame the late-game economy</li>
+             <li>Keep the catalog warm (no cold starts)</li>
+           </ul>`,
+    borja: "Next sprint. Of course there's a next sprint.",
+    notes: "From the record: telemetry 29 Nov (2 of 13 games past the start screen), one 78-minute run went from $180k to $196M, catalog cold start 37–86 s." },
+
+  { sec: 4, title: "retro.txt",
+    body: `<span class="tag label draft">Draft · team to confirm</span>
+           <span class="label cyan">Main retro agreement</span>
+           <h1 class="head">Finish and document before we add scope</h1>
+           <p class="muted">Scope grew while docs were still open. Next time, done means documented.</p>`,
+    borja: "Written down. I will quote this back to you.",
+    notes: "TODO(team): the retro hasn't been held yet; this is a draft from the sprint record. Went well: pipeline green all sprint, every PR reviewed." },
+
+  { sec: 4, cls: "hero", title: "party.exe",
+    body: `<div class="hero-title">QUESTIONS?</div>
+           <p class="hero-sub muted label">Kiril · Nicolas · Declan · Georgy · Rodrigo · Will</p>
+           <a class="btn" style="align-self:center" href="${LIVE}" target="_blank">▶ Play DEVOLUTION</a>`,
+    borja: "I have a few.",
+    notes: "Q&A. Anyone can be asked about any part." },
+];
+
+/* ================= ENGINE ================= */
+const A = "../frontend/src/assets/";
+const $ = (s) => document.querySelector(s);
+const stage = $("#stage"), slideEl = $("#slide"), roomsEl = $("#rooms");
+let cur = -1, roomNow = 0, pipeTimer = null, started = 0;
+
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `translate(${-960 * s}px, ${-540 * s}px) scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+
+// preload every room so switching is instant
+for (let n = 1; n <= 5; n++) for (const f of ["", "-light", "-fg"]) new Image().src = `${A}stages/${n}${f}.png`;
+
+// taskbar
+SECTIONS.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.className = "tb label"; b.dataset.sec = i;
+  b.innerHTML = `<img src="${A}ui/icons/${s.icon}.png" alt="">${s.name}`;
+  b.onclick = () => go(SLIDES.findIndex((x) => x.sec === i));
+  $("#taskbar").appendChild(b);
+});
+
+// talk timer: starts on the first move past the title
+setInterval(() => {
+  if (!started) return;
+  const t = Math.floor((Date.now() - started) / 1000);
+  $("#hudTime").textContent = String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+}, 500);
+
+function room(n) {
+  const [dx, dy] = ROOMS[n].desk;
+  const el = document.createElement("div");
+  el.className = "room";
+  el.innerHTML = `<img class="bg" src="${A}stages/${n}.png" alt="">
+    <div class="desk strip" style="left:${dx}px;top:${dy}px"></div>
+    <div class="founder strip" style="left:${dx + 12}px;top:${dy + 16}px"></div>
+    <div class="cat strip" style="left:${dx + 33}px;top:${dy}px"></div>
+    <div class="prof strip" style="left:${dx + 88}px;top:${dy + 16}px"></div>
+    <img class="light" src="${A}stages/${n}-light.png" alt="">
+    <img class="fg" src="${A}stages/${n}-fg.png" alt="">`;
+  return el;
+}
+
+function setRoom(n, animate) {
+  if (n === roomNow) return;
+  roomNow = n;
+  const next = room(n), old = roomsEl.lastElementChild;
+  if (animate && old) {
+    next.style.opacity = 0;
+    roomsEl.appendChild(next);
+    requestAnimationFrame(() => requestAnimationFrame(() => (next.style.opacity = 1)));
+    setTimeout(() => old.remove(), 300);
+  } else { roomsEl.innerHTML = ""; roomsEl.appendChild(next); }
+}
+
+function render(s) {
+  const [dx, dy] = ROOMS[SECTIONS[s.sec].room].desk;
+  const headX = (dx + 88 + 16) * 4;              // Borja's head, in stage px
+  const bubbleBottom = 1080 - (dy + 16) * 4 + 24; // just above his head
+  slideEl.innerHTML = `
+    <div class="win ${s.cls || ""}">
+      <div class="win__bar"><span class="win__title label">${s.title}</span><span class="win__lights"></span></div>
+      <div class="win__body" ${s.cls === "hero" ? 'style="justify-content:center;gap:28px"' : ""}>${s.body}</div>
+    </div>
+    ${s.borja ? `<div class="bubble" style="bottom:${bubbleBottom}px;--tail:${headX - 1200 - 22}px"><span class="label">Prof. Borja</span>${s.borja}</div>` : ""}`;
+  const prof = roomsEl.lastElementChild.querySelector(".prof");
+  prof.classList.remove("talk"); void prof.offsetWidth; prof.classList.add("talk");
+  clearInterval(pipeTimer);
+  if (s.pipeline) {
+    const rows = [...slideEl.querySelectorAll("#pipe .row")];
+    let i = 0;
+    pipeTimer = setInterval(() => { i = (i + 1) % (rows.length + 2); rows.forEach((r, j) => r.classList.toggle("lit", j < i)); }, 550);
+  }
+}
+
+function go(n, first) {
+  if (n < 0 || n >= SLIDES.length || n === cur) return;
+  if (cur === 0 && n > 0 && !started) started = Date.now();
+  cur = n;
+  const s = SLIDES[n];
+  history.replaceState(null, "", "#" + (n + 1));
+  const sec = SECTIONS[s.sec];
+  $("#hudSec").textContent = sec.name;
+  $("#hudWho").textContent = sec.who;
+  $("#hudCount").textContent = `${n + 1} / ${SLIDES.length}`;
+  document.querySelectorAll(".tb").forEach((b) => b.classList.toggle("on", +b.dataset.sec === s.sec));
+  $("#notes").textContent = s.notes || "";
+  if (first) { setRoom(sec.room, false); render(s); return; }
+  slideEl.classList.add("out");
+  setRoom(sec.room, true);
+  setTimeout(() => { render(s); slideEl.classList.remove("out"); }, 120);
+}
+
+addEventListener("keydown", (e) => {
+  if (["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"].includes(e.key)) { e.preventDefault(); go(cur + 1); }
+  else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); go(cur - 1); }
+  else if (e.key === "n" || e.key === "N") $("#notes").classList.toggle("on");
+  else if (e.key === "f" || e.key === "F") document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  else if (/^[1-5]$/.test(e.key)) go(SLIDES.findIndex((x) => x.sec === +e.key - 1));
+});
+
+document.fonts.ready.then(() => go(Math.max(0, Math.min(SLIDES.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1)), true));
+</script>
+</body>
+</html>

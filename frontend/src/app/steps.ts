@@ -108,7 +108,7 @@ function opening(c: Content, save: Save): Step {
       text: "Take the bakery job in Contracts.",
       focus: "jobs",
       say: [
-        "Welcome to my course. A basement? How... cozy.",
+        "Welcome to the Sprint Review. A basement? How... cozy.",
         "Before anyone works for you, you code with your own two hands. Like I did.",
         "Clients pay for finished code. Start with the easy one.",
       ],

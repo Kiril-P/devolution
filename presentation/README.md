@@ -25,4 +25,4 @@ All content is at the top of the `<script>` in `index.html`:
 - `SECTIONS`: put each presenter's name in `who`, and it shows in the top bar.
 - `SLIDES`: one entry per slide, with `body` (the window), `borja` (his line) and `notes` (speaker notes).
 
-Still to do (TODO(team)): the presenters, the demo change for the live merge, and confirming the next-sprint items and the retro agreement (both marked as drafts).
+Still to do (TODO(team)): the presenters, the demo change for the live merge.

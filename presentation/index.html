@@ -102,7 +102,7 @@ img, .strip { image-rendering: pixelated; }
 .slo .big { font: var(--t-head); color: var(--teal); }
 
 /* architecture diagram (964 × 520) */
-.arch { position: relative; width: 964px; height: 520px; }
+.arch { position: relative; width: 964px; height: 460px; }
 .arch svg { position: absolute; inset: 0; overflow: visible; shape-rendering: crispEdges; }
 .node { position: absolute; text-align: center; }
 .node .label { color: var(--amber-4); display: block; margin-bottom: 4px; }
@@ -117,6 +117,19 @@ img, .strip { image-rendering: pixelated; }
 .bubble::after { content: ""; position: absolute; top: calc(100% + 12px); left: var(--tail); width: 20px; height: 16px;
   background: url(../frontend/src/assets/ui/bubble-tail.png) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
 
+.arch .panel { padding: 8px 20px; }
+.stats { display: grid; gap: 28px; }
+.stat { display: grid; grid-template-columns: 250px 1fr; gap: 28px; align-items: center; }
+.stat .big { font: var(--t-head); color: var(--amber-3); }
+.stat p { line-height: 1.25; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.cols .panel { display: flex; flex-direction: column; gap: 16px; }
+.cols .list { gap: 12px; }
+.cols .list li { line-height: 1.25; }
+.plan { display: grid; gap: 26px; }
+.plan .item { display: grid; grid-template-columns: 170px 1fr; gap: 24px; align-items: center; }
+.plan .item .label { color: var(--night-0); background: var(--cyan-2); padding: 8px 0; text-align: center; }
+.plan .item p { line-height: 1.25; }
 #notes { position: absolute; left: 40px; right: 40px; bottom: 110px; z-index: 30; background: var(--night-0); border: 4px solid var(--cyan-2); padding: 20px 28px; font: 400 30px/1.4 "Inter", sans-serif; color: var(--beige-2); display: none; }
 #notes.on { display: block; }
 </style>
@@ -202,20 +215,20 @@ const SLIDES = [
   { sec: 2, title: "architecture.exe",
     body: `<h1 class="head">Two services, two databases, one static UI</h1>
       <div class="arch">
-        <svg width="964" height="520" viewBox="0 0 964 520">
+        <svg width="964" height="460" viewBox="0 0 964 460">
           <g stroke="#7fe8e0" stroke-width="6" fill="none">
-            <path class="flow" d="M482 112 V170 H190 V220" />
-            <path class="flow" d="M482 112 V170 H774 V220" />
-            <path class="flow" d="M380 300 H584" stroke="#f0a94a" />
-            <path d="M190 344 V408" /><path d="M774 344 V408" />
+            <path class="flow" d="M482 126 V146 H190 V166" />
+            <path class="flow" d="M482 126 V146 H774 V166" />
+            <path class="flow" d="M380 229 H584" stroke="#f0a94a" />
+            <path d="M190 292 V332" /><path d="M774 292 V332" />
           </g>
         </svg>
-        <div class="node panel" style="left:212px;top:0;width:540px"><span class="label">Static Web App</span>React UI, runs the game</div>
-        <div class="node panel" style="left:0;top:220px;width:380px"><span class="label">Progression</span>FastAPI</div>
-        <div class="node panel" style="left:584px;top:220px;width:380px"><span class="label">Catalog</span>FastAPI</div>
-        <div class="node label" style="left:380px;top:244px;width:204px;color:var(--amber-3)">HTTP · 2 s</div>
-        <div class="node panel" style="left:40px;top:408px;width:300px"><span class="label db">Azure SQL</span>saves</div>
-        <div class="node panel" style="left:624px;top:408px;width:300px"><span class="label db">Azure SQL</span>catalog</div>
+        <div class="node panel" style="left:162px;top:0;width:640px"><span class="label">Static Web App</span>React UI, runs the game</div>
+        <div class="node panel" style="left:0;top:166px;width:380px"><span class="label">Progression</span>FastAPI</div>
+        <div class="node panel" style="left:584px;top:166px;width:380px"><span class="label">Catalog</span>FastAPI</div>
+        <div class="node label" style="left:380px;top:180px;width:204px;color:var(--amber-3)">HTTP · 2 s</div>
+        <div class="node panel" style="left:40px;top:332px;width:300px"><span class="label db">Azure SQL</span>saves</div>
+        <div class="node panel" style="left:624px;top:332px;width:300px"><span class="label db">Azure SQL</span>catalog</div>
       </div>`,
     borja: "Exactly two services. I counted.",
     notes: "Each service: own Container App, own Azure SQL DB, migrations on startup, GET /health, one JSON log line per request. CORS limited to the SWA origin. Why split: catalog = content the team edits; progression = player saves and rules." },
@@ -240,10 +253,9 @@ const SLIDES = [
              <li>Merge the demo pull request</li>
              <li>Watch CI, then CD</li>
              <li>Reload the live game</li>
-           </ul>
-           <p class="muted">Recorded run ready if time is short.</p>`,
+           </ul>`,
     borja: "Take your time. I have tenure.",
-    notes: "GA §8 item 2. TODO(team): pick the demo change (#68) and have the recording ready." },
+    notes: "GA §8 item 2. Merge PR #190 (Borja's new welcome line). CD takes 5–8 min: move on to monitoring, then open the game in a private window before Q&A." },
 
   { sec: 3, title: "monitor.exe",
     body: `<h1 class="head">We watch every request</h1>
@@ -272,21 +284,27 @@ const SLIDES = [
     notes: "Partial failure (GA §6). Retries at 15 s, 30 s, then every 60 s. Optional live: stop the catalog and show the note." },
 
   { sec: 4, title: "next-sprint.txt",
-    body: `<h1 class="head">Next sprint: make the <em>first ten minutes</em> great</h1>
-           <ul class="list todo">
-             <li>Only 2 of 13 playtesters got past the start</li>
-             <li>Tame the late-game economy</li>
-             <li>Keep the catalog warm (no cold starts)</li>
-           </ul>`,
+    body: `<h1 class="head">Sprint 3: <em>ship safer</em></h1>
+           <div class="plan" style="gap:22px">
+             <div class="item"><span class="label">Canary</span><p>Canary deploys on revisions<br><span class="muted">10% first, roll back on 5xx</span></p></div>
+             <div class="item"><span class="label">Alerts</span><p>Alerts on 5xx and SLO burn<br><span class="muted">today only the dashboard shows it</span></p></div>
+             <div class="item"><span class="label">Cache</span><p>Cache the catalog<br><span class="muted">paused DB took up to 86 s to wake</span></p></div>
+             <div class="item"><span class="label">Tests</span><p>Economy simulation in CI<br><span class="muted">one run went from $180k to $196M</span></p></div>
+           </div>`,
     borja: "Next sprint. Of course there's a next sprint.",
-    notes: "From the record: telemetry 29 Nov (2 of 13 games past the start screen), one 78-minute run went from $180k to $196M, catalog cold start 37–86 s." },
+    notes: "Canary: Container Apps multiple-revision mode, send 10% to the new :sha revision, promote after /health and the 5xx query pass, else shift traffic back. Alerts: Azure Monitor log alerts on the 5xx rate and the GET /saves SLO burn rate. Cache: catalog definitions cached in memory in the service and in the browser, so the serverless DB waking up (37–86 s) doesn't block the game. Tests: run thousands of simulated games through the engine in CI and fail if money grows past a limit. Also: a telemetry funnel query (only 2 of 13 playtest games got past the start screen) and let CD update the workbook." },
 
   { sec: 4, title: "retro.txt",
     body: `<span class="label cyan">Main retro agreement</span>
            <h1 class="head">Finish and document before we add scope</h1>
-           <p class="muted">Scope grew while docs were still open. Next time, done means documented.</p>`,
+           <div class="cols">
+             <div class="panel"><span class="label cyan">Went well</span>
+               <ul class="list done"><li>Pipeline green all sprint</li><li>Every PR reviewed</li></ul></div>
+             <div class="panel"><span class="label" style="color:var(--wine-3)">To improve</span>
+               <ul class="list todo"><li>Scope grew while docs were open</li><li>Big changes reviewed late</li></ul></div>
+           </div>`,
     borja: "Written down. I will quote this back to you.",
-    notes: "Went well: pipeline green all sprint, every PR reviewed." },
+    notes: "Next time, done means documented. v3 needed several review rounds after it was built (see the Review commits)." },
 
   { sec: 4, cls: "hero", title: "party.exe",
     body: `<div class="hero-title">QUESTIONS?</div>

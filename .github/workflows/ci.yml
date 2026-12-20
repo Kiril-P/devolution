@@ -143,7 +143,7 @@ jobs:
           echo "::add-mask::$pw"
           echo "TEST_DB_PASSWORD=$pw" >> "$GITHUB_ENV"
           docker run -d --name mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$pw" \
-            -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+            -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
           for i in $(seq 60); do
             docker exec mssql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$pw" \
               -Q 'SELECT 1' -b >/dev/null 2>&1 && exit 0

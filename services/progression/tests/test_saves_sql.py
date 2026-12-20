@@ -8,7 +8,7 @@ separate one):
 
     docker run -d --rm --name devolution-test-mssql --platform linux/amd64 \
       -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$PW" -p 127.0.0.1:14330:1433 \
-      mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+      mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
     TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=14330 TEST_DB_PASSWORD="$PW" pytest tests/test_saves_sql.py
     docker stop devolution-test-mssql
 """

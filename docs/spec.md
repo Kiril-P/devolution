@@ -38,7 +38,7 @@ It is 1 January 2000. You are one developer in a basement with $2,000. Clicking 
 | Dependencies | `requirements.txt` = runtime only (goes in the image); `requirements-dev.txt` = `-r requirements.txt` + test/lint tools (CI installs this) |
 | Security scan | pip-audit, npm audit, and Bandit SAST (recommended by the assignment) |
 | Frontend | Vite + React + TypeScript, built to static files; eslint + prettier; vitest |
-| Local DB | `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` in compose (pinned to a cumulative update) |
+| Local DB | `mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04` in Docker Compose and the progression SQL tests in CI |
 | Images | `ghcr.io/<owner>/devolution-progression:<sha>`, `ghcr.io/<owner>/devolution-catalog:<sha>`, built with `provenance: false` |
 
 ## 3. Shared conventions (both services)

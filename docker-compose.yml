@@ -2,9 +2,8 @@
 # UI: http://localhost:5173   progression: http://localhost:8001/health   catalog: http://localhost:8002/health
 
 x-mssql: &mssql
-  # Pinned to a cumulative update (what 2022-latest was on 2026-11-24): a new CU can't
-  # change local SQL Server for some teammates and not others.
-  image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+  # Keep both local databases on the same SQL Server build as the progression CI job.
+  image: mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04
   platform: linux/amd64 # no arm64 image; Docker Desktop runs it via Rosetta on Apple Silicon
   environment:
     ACCEPT_EULA: "Y"

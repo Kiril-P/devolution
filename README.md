@@ -1,12 +1,26 @@
 # DEVOLUTION
 
-A developer-tycoon game about how software engineering devolves, from one tired developer in a basement on 1 January 2000 to an AI that writes code nobody reads.
+It’s January 2000. You have $2,000, a basement office and a cat. Rosa’s Bakery needs a website. So far the cat has written zero lines of code.
 
-Write code (click **WRITE CODE**, or let your team do it) into client **contracts** for quick cash and into **apps of your own** that earn money for months after launch. Squash the **bugs** that crawl in with a quick code quiz, hire and train a team, unlock genres, platforms and features through R&D, and compete with parody versions of real apps as the calendar runs from 2000 into a bleak AI future. Design: [`docs/game-design-v3.md`](docs/game-design-v3.md).
+**[Play the standalone edition on itch.io](https://kirilp.itch.io/devolution)** · [Open the Azure course build](https://witty-sea-05c0b2903.3.azurestaticapps.net) · [Run locally](#run-locally) · [Architecture](#architecture) · [Team](#team)
 
-> **Status:** Release 1 is deployed on Azure. The one-time Azure resource provisioning ran on 2026-11-23. Every merge to `main` since then deploys through CD; the run for #46 on 2026-11-26 passed the `/health` gate on both services and the smoke test (new game, write code, read state). The v3 studio tycoon (`docs/game-design-v3.md`, ADR-9) replaces that game; it has not been deployed yet, and its migrations have only run in unit tests, not against SQL Server.
+![A lone developer writes code in a basement. The studio grows into a team with a wall of monitors, a launch plan and a monthly payroll.](docs/media/studio.gif)
 
-**Live URL:** https://witty-sea-05c0b2903.3.azurestaticapps.net
+The GIF and screenshot show the standalone edition. This repo contains the **Azure course build**. The browser runs the simulation, and two FastAPI services manage game content and validate saves.
+
+## From your first contract to your first hire
+
+1. Open **Contracts** and take the bakery job. It needs 200 lines of code and has one bug.
+2. Press **Space** or click the desk to write code. Choose **Fix bug** to open a timed quiz. Pick the line that works, then press **Deliver** when the site is ready.
+3. Spend your first payment on a **Mechanical Keyboard** in **Upgrades**. Finish two more contracts to unlock **Team**. An intern can keep writing code while you fix bugs, but now you owe wages on the first of every month.
+
+![A bug in the bakery project opens a timed quiz asking which Java expression runs without throwing.](docs/media/bug-quiz.png)
+
+Contracts pay once. Your own apps can pay for months, until interest fades or a rival launches. A few decades later you might have an orbital office full of AI writing code nobody reads.
+
+[Game design](docs/game-design-v3.md) · [Simulation](frontend/src/game/tycoon.ts) · [Save validation](services/progression/app/domain/saves.py) · [Run the tests](#run-the-tests)
+
+## Azure course build
 
 | Part | URL |
 |---|---|
@@ -94,24 +108,33 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 ## Run the tests
 
-Needs Python 3.12 and Node 22 (the versions CI uses). The same commands CI runs:
+Use Python 3.12 and Node 22, as in CI. Run each block from the repository root.
 
 ```bash
-# each backend service (repeat for services/catalog)
-cd services/progression
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-ruff check . && ruff format --check .
-pytest --cov=app/domain --cov-fail-under=70
+(
+  set -e
+  for service in progression catalog; do
+    (
+      cd "services/$service"
+      python3.12 -m venv .venv
+      source .venv/bin/activate
+      python -m pip install -r requirements-dev.txt
+      ruff check .
+      ruff format --check .
+      pytest --cov=app/domain --cov-fail-under=70
+    )
+  done
+)
+```
 
-# frontend
+```bash
 cd frontend
 npm ci
 npm run lint && npm run format:check
 npm run coverage && npm run build
 ```
 
-The progression SQL tests (`tests/test_games_sql.py`) need a SQL Server (`TEST_DB_HOST` and friends); without one they are skipped. CI starts a throwaway SQL Server 2022 container for them. To check the whole stack end to end, start compose and run the smoke test (see [Deployment](#deployment)).
+The [progression SQL tests](services/progression/tests/test_saves_sql.py) need a SQL Server (`TEST_DB_HOST` and friends); without one they are skipped. CI starts a throwaway SQL Server 2022 container for them. To check the whole stack end to end, start compose and run the smoke test (see [Deployment](#deployment)).
 
 The CI workflow runs on pull requests and non-main branch pushes, and is callable by CD before deployment. It installs each service's locked development requirements, runs Ruff, pytest with 70% domain coverage per service, frontend lint/format/tests/build, Python dependency audits, and Bandit SAST. The production npm dependency audit is blocking; a full npm audit also runs as a report because the current Vite/Vitest development toolchain has advisories that do not ship in the UI image. CI also builds both backend images. Bandit is the enforced SAST check; CodeQL is not enabled because repository code scanning is disabled.
 
@@ -177,9 +200,9 @@ Every merge to `main` re-runs the reusable CI workflow, pushes `:<sha>` images t
 If an update still fails, inspect the failed step before changing application code or secrets. An Azure Resource Manager `503 Service Unavailable` response containing an HTML page, followed by an Azure CLI JSON decoding error, indicates a transient Azure control-plane outage; wait for Azure to recover and use **Re-run failed jobs** on the same CD run. If the retries and rerun continue to fail, check Azure service health and the Container App resource before escalating.
 
 After the health gate, [`infrastructure/smoke/smoke-test.sh`](infrastructure/smoke/smoke-test.sh)
-checks the live system end to end: catalog serves its definitions, a new game is created,
-5 clicks are written and the game reads back with them. Any failure fails the CD run. Each
-run leaves one small game in the production database. It also runs against compose:
+fetches the catalog, creates a save, submits it for validation and reads it back at revision 2.
+A failed check fails the CD run. Each run leaves one small save in the production database.
+To run the same check against local Compose services:
 `PROGRESSION_URL=http://localhost:8001 CATALOG_URL=http://localhost:8002 infrastructure/smoke/smoke-test.sh`.
 
 When the whole deploy job passed (health gate and smoke test included), the `release` job tags the deployed commit with the next `v0.N` and creates a GitHub release whose notes list the PRs merged since the previous one, so the latest release is what is live. A failed deploy creates no tag, and re-running an already tagged deploy keeps its tag.
